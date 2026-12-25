@@ -50,9 +50,13 @@ antes da análise: dois canais de uma interface são dois microfones, e dois mic
 - **Desconexão.** Se um some, a música e os outros seguem. Ele volta sozinho quando reaparece, mesmo
   em outra porta USB, onde o Windows lhe dá outra identidade: é reconhecido pelo nome, a menos que
   haja dois iguais.
-- **Desconto da música.** O programa sabe o que as caixas tocam e retira isso do microfone com um
-  filtro adaptativo no domínio da frequência, que alcança 256 ms de eco da sala. O atraso medido na
-  calibração diz a ele onde procurar.
+- **Desconto da música.** O programa sabe o que as caixas tocam e retira isso do microfone com
+  filtros adaptativos no domínio da frequência, que alcançam 256 ms de eco da sala. O atraso medido na
+  calibração diz a eles onde procurar. São dois: o que vale aprende devagar e não se deixa levar por
+  quem canta a mesma melodia que a banda toca; o outro aprende depressa e só toma o lugar do primeiro
+  depois de provar, por meio segundo, que desconta bem melhor. É o que acontece quando o microfone é
+  ligado no meio da música ou muda de lugar. Quanto da música vaza é medido nos primeiros instantes,
+  para a primeira nota cantada já ser ouvida.
 - **Redução de ruído.** Moderada: no máximo 12 dB por faixa. Nada aqui muda a altura da voz.
 - **Nota.** YIN com FFT, a cada 10,7 ms, de 63 a 1300 Hz, com a clareza de cada medida. Um quadro
   (`VoiceFrame`) guarda só números: hora, nível, clareza e nota. Não dá para reconstruir a voz a

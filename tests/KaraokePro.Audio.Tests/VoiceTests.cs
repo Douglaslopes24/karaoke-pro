@@ -79,6 +79,72 @@ public sealed class VoiceTests
     }
 
     [Theory]
+    [InlineData(0, 0.9)]
+    [InlineData(0.1, 0.9)]
+    [InlineData(0.3, 0.3)]
+    public void Quem_comeca_junto_com_a_musica_e_ouvido_desde_as_primeiras_notas(double leak, double atFirst)
+    {
+        // Bastam uns 300 ms de música para saber quanto dela vaza. Se é muito, a voz ainda espera um
+        // segundo, até se aprender a descontar.
+        var playing = Song(6);
+        var voice = SungVoice.Scale(500, 440, 60, 57, 60, 64, 62, 59, 57, 60, 64);
+
+        var frames = Analyze(ms => voice.At(ms) + (leak * playing(ms - 35)), 4600, new EchoReference(), playing);
+
+        Assert.InRange(Heard(frames, voice, 500, 1500), atFirst, 1);
+        Assert.InRange(Heard(frames, voice, 1500, 4500), 0.97, 1);
+    }
+
+    [Fact]
+    public void Nota_nova_da_musica_nao_passa_por_voz()
+    {
+        // Um acorde parado é descontado num instante, mas não diz nada das notas que vêm depois. É um órgão
+        // com timbre de voz, sozinho, a 10 dB de quem canta: se a sala for mal medida, ele parece gente.
+        var organ = new[] { 45.0, 52, 57 }.Select(n => new SungVoice(new Sung(0, 1500, n)) { VibratoCents = 0 })
+            .Append(SungVoice.Scale(1500, 480, 20, 62, 50, 59, 66, 55, 64, 47, 61, 52, 57, 65, 48)).ToList();
+        double Playing(double ms) => organ.Sum(o => o.At(ms)) / 2;
+
+        var frames = Analyze(ms => (0.25 * Playing(ms - 35)) + (0.1 * Playing(ms - 41)), 7400, new EchoReference(), Playing);
+
+        Assert.InRange(frames.Count(f => f.IsVoice) / (double)frames.Count, 0, 0.06);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.0003)]
+    public void Microfone_ligado_no_meio_da_musica_aprende_a_sala_de_novo(double hiss)
+    {
+        var random = new Random(3);
+        var playing = Song(12);
+        var voice = SungVoice.Scale(8000, 440, 60, 57, 60, 64, 62, 59, 57, 60);
+        double Heard(double ms) => voice.At(ms) + (0.5 * playing(ms - 35)) + (0.2 * playing(ms - 52));
+
+        var frames = Analyze(ms => (2 * hiss * (random.NextDouble() - 0.5)) + (ms < 4000 ? 0 : Heard(ms)), 11_600, new EchoReference(), playing);
+
+        var only = frames.Where(f => f.TimeMs is > 5300 and < 7900).ToList();
+        Assert.InRange(only.Count(f => f.IsVoice) / (double)only.Count, 0, 0.01);
+        Assert.InRange(VoiceTests.Heard(frames, voice, 8000, 11_600), 0.9, 1);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.1)]
+    public void Cantar_a_melodia_que_a_musica_toca_nao_e_tomado_por_vazamento(double leak)
+    {
+        // O instrumento toca as mesmas notas, cravadas. Quem canta erra uns centésimos, como todo mundo.
+        double[] melody = [57, 60, 64, 62, 59, 57, 60, 64, 62, 57];
+        var guide = SungVoice.Scale(500, 940, 60, melody);
+        var solo = new SungVoice([.. guide.Notes]) { VibratoCents = 0 };
+        var voice = new SungVoice([.. guide.Notes]) { VibratoCents = 15 };
+        var band = Song(11);
+        double Playing(double ms) => (1.2 * solo.At(ms)) + (0.2 * band(ms));
+
+        var frames = Analyze(ms => voice.At(ms, 8) + (leak * Playing(ms - 35)), 10_600, new EchoReference(), Playing);
+
+        Assert.InRange(Heard(frames, voice, 500, 10_500), 0.96, 1);
+    }
+
+    [Theory]
     [InlineData(0.125)]
     [InlineData(4)]
     public void Mexer_no_ganho_no_meio_da_musica_nao_atrapalha_a_analise(double after)
@@ -158,6 +224,21 @@ public sealed class VoiceTests
         var tracker = new NoteTracker();
         var notes = frames.Select(f => tracker.Add(f)).Append(tracker.Finish()).OfType<SungNote>().ToList();
         return notes;
+    }
+
+    /// <summary>Que parte das notas cantadas num trecho foi reconhecida, na altura certa.</summary>
+    private static double Heard(List<VoiceFrame> frames, SungVoice voice, double fromMs, double toMs)
+    {
+        var sung = frames.Where(f => f.TimeMs >= fromMs && f.TimeMs < toMs && voice.NoteAt(f.TimeMs, 60) is not null).ToList();
+        return sung.Count(f => f.HasNote && Math.Abs(f.Note - voice.NoteAt(f.TimeMs)!.Value) < 0.5) / (double)sung.Count;
+    }
+
+    /// <summary>Um acompanhamento que já começa tocando.</summary>
+    private static Func<double, double> Song(int seconds)
+    {
+        const int Rate = VoiceAnalyzer.SampleRate;
+        var music = VoiceDspTests.Music(new Random(8), seconds * Rate);
+        return ms => (int)Math.Floor(ms * Rate / 1000) is >= 0 and var i && i < music.Length ? music[i] : 0;
     }
 
     private static List<VoiceFrame> Analyze(Func<double, double> signal, double lengthMs, EchoReference? reference = null, Func<double, double>? playing = null, double startMs = 0, Func<double, double>? gain = null)
