@@ -183,18 +183,19 @@ public sealed class Microphone : IDisposable
         for (var done = 0; done < frames; done += BlockQueue.BlockSize)
         {
             var part = _block.AsSpan(0, Math.Min(BlockQueue.BlockSize, frames - done));
-            var isClipped = Measure(interleaved, channels, channel, done, part, capturedAtMs);
+            var gain = _gain;
+            var isClipped = Measure(interleaved, channels, channel, done, part, capturedAtMs, gain);
             Monitor.Push(part, frames);
-            if (!_queue.Write(part, capturedAtMs + (done / AudioFormat.FramesPerMs), afterBreak && done == 0, isClipped))
+            if (!_queue.Write(part, capturedAtMs + (done / AudioFormat.FramesPerMs), afterBreak && done == 0, isClipped, gain))
             {
                 Interlocked.Increment(ref _droppedBlocks);
             }
         }
     }
 
-    private bool Measure(ReadOnlySpan<float> interleaved, int channels, int channel, int first, Span<float> part, double capturedAtMs)
+    private bool Measure(ReadOnlySpan<float> interleaved, int channels, int channel, int first, Span<float> part, double capturedAtMs, float gain)
     {
-        var (gain, peak, sum, loud) = (_gain, 0f, 0f, 0);
+        var (peak, sum, loud) = (0f, 0f, 0);
         for (var i = 0; i < part.Length; i++)
         {
             var raw = interleaved[((first + i) * channels) + channel];
@@ -241,7 +242,7 @@ public sealed class Microphone : IDisposable
                 {
                     _analyzer.EchoDelayMs = EchoDelayMs;
                     _listener?.Invoke(slot.Samples.AsSpan(0, slot.Length), slot.AtMs, slot.AfterBreak);
-                    _analyzer.Process(slot.Samples.AsSpan(0, slot.Length), slot.AtMs, slot.AfterBreak, slot.IsClipped);
+                    _analyzer.Process(slot.Samples.AsSpan(0, slot.Length), slot.AtMs, slot.AfterBreak, slot.IsClipped, slot.Gain);
                 }
                 catch (Exception error)
                 {

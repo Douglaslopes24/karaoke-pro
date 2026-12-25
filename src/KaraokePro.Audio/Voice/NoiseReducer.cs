@@ -71,6 +71,24 @@ public sealed class NoiseReducer
         SignalToNoiseDb = 0;
     }
 
+    /// <summary>A entrada passou a chegar mais forte ou mais fraca, e o ruído junto com ela.</summary>
+    public void Rescale(float ratio)
+    {
+        for (var i = 0; i < Window; i++)
+        {
+            _input[i] *= ratio;
+            _output[i] *= ratio;
+        }
+
+        var power = (double)ratio * ratio;
+        for (var k = 0; k < _spectrum.Length; k++)
+        {
+            _smooth[k] *= power;
+            _clean[k] *= power;
+            _noise[k] = Math.Max(Quietest, _noise[k] * power);
+        }
+    }
+
     /// <param name="samples">Um passo de <see cref="Hop"/> amostras.</param>
     /// <param name="music">Energia da música que pode ter sobrado, da mais grave à mais aguda, na mesma faixa.</param>
     /// <param name="isVoice">A janela anterior tinha voz: o ruído quase não é reaprendido.</param>

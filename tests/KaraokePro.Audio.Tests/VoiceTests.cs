@@ -78,6 +78,25 @@ public sealed class VoiceTests
         Assert.InRange(sung.Count(f => f.HasNote && Math.Abs(f.Note - voice.NoteAt(f.TimeMs)!.Value) < 0.5) / (double)sung.Count, 0.9, 1);
     }
 
+    [Theory]
+    [InlineData(0.125)]
+    [InlineData(4)]
+    public void Mexer_no_ganho_no_meio_da_musica_nao_atrapalha_a_analise(double after)
+    {
+        const int Rate = VoiceAnalyzer.SampleRate;
+        var music = VoiceDspTests.Music(new Random(8), 12 * Rate);
+        var voice = SungVoice.Scale(5000, 460, 60, 57, 60, 64, 62, 59, 57, 60, 64, 62);
+        double Playing(double ms) => (int)(ms * Rate / 1000) is >= 0 and var i && i < music.Length ? music[i] : 0;
+        double Gain(double ms) => ms < 6000 ? 1 : after;
+
+        var frames = Analyze(ms => Gain(ms) * (voice.At(ms) + (0.5 * Playing(ms - 35))), 11_600, new EchoReference(), Playing, gain: Gain);
+
+        var sung = frames.Where(f => f.TimeMs > 6100 && voice.NoteAt(f.TimeMs, 60) is not null).ToList();
+        Assert.InRange(sung.Count(f => f.HasNote && Math.Abs(f.Note - voice.NoteAt(f.TimeMs)!.Value) < 0.5) / (double)sung.Count, 0.95, 1);
+        var rest = frames.Where(f => f.TimeMs > 9800).ToList();
+        Assert.InRange(rest.Count(f => f.IsVoice) / (double)rest.Count, 0, 0.01);
+    }
+
     [Fact]
     public void Entrada_estourada_e_falha_de_audio_marcam_os_quadros()
     {
@@ -141,7 +160,7 @@ public sealed class VoiceTests
         return notes;
     }
 
-    private static List<VoiceFrame> Analyze(Func<double, double> signal, double lengthMs, EchoReference? reference = null, Func<double, double>? playing = null, double startMs = 0)
+    private static List<VoiceFrame> Analyze(Func<double, double> signal, double lengthMs, EchoReference? reference = null, Func<double, double>? playing = null, double startMs = 0, Func<double, double>? gain = null)
     {
         var frames = new List<VoiceFrame>();
         var analyzer = new VoiceAnalyzer(frames.Add, reference);
@@ -153,7 +172,7 @@ public sealed class VoiceTests
                 reference.Mix([.. Block(playing!, ms + 30).SelectMany(v => new[] { v, v })], startMs + ms + 30);
             }
 
-            analyzer.Process(Block(signal, ms), startMs + ms);
+            analyzer.Process(Block(signal, ms), startMs + ms, gain: (float)(gain?.Invoke(ms) ?? 1));
         }
 
         return frames;

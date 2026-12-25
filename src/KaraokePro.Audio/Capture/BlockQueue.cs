@@ -21,7 +21,7 @@ internal sealed class BlockQueue
 
     /// <summary>Quem capta. Nunca espera.</summary>
     /// <returns>Falso se não coube.</returns>
-    public bool Write(ReadOnlySpan<float> samples, double atMs, bool afterBreak, bool isClipped)
+    public bool Write(ReadOnlySpan<float> samples, double atMs, bool afterBreak, bool isClipped, float gain)
     {
         if (Count == _slots.Length)
         {
@@ -31,7 +31,7 @@ internal sealed class BlockQueue
 
         var slot = _slots[_written % _slots.Length];
         samples.CopyTo(slot.Samples);
-        (slot.Length, slot.AtMs, slot.AfterBreak, slot.IsClipped) = (samples.Length, atMs, afterBreak || _dropped, isClipped);
+        (slot.Length, slot.AtMs, slot.AfterBreak, slot.IsClipped, slot.Gain) = (samples.Length, atMs, afterBreak || _dropped, isClipped, gain);
         _dropped = false;
         Volatile.Write(ref _written, _written + 1);
         return true;
@@ -53,5 +53,8 @@ internal sealed class BlockQueue
         public bool AfterBreak { get; set; }
 
         public bool IsClipped { get; set; }
+
+        /// <summary>O ganho que as amostras já trazem.</summary>
+        public float Gain { get; set; }
     }
 }

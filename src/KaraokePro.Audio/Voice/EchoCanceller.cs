@@ -76,6 +76,27 @@ public sealed class EchoCanceller
         MusicShare = 0;
     }
 
+    /// <summary>O microfone passou a chegar mais forte ou mais fraco: o caminho é o mesmo, em outra medida.</summary>
+    public void Rescale(double ratio)
+    {
+        var power = ratio * ratio;
+        for (var p = 0; p < _parts; p++)
+        {
+            for (var k = 0; k < Bins; k++)
+            {
+                _path[p][k] *= ratio;
+                _doubt[p][k] *= power;
+            }
+        }
+
+        for (var k = 0; k < Bins; k++)
+        {
+            _near[k] *= power;
+        }
+
+        (_recentBefore, _recentAfter) = (_recentBefore * power, _recentAfter * power);
+    }
+
     /// <param name="microphone">Um bloco do microfone.</param>
     /// <param name="music">O que saía das caixas naquele mesmo intervalo.</param>
     /// <param name="voice">O microfone sem a música. Pode ser o mesmo vetor da entrada.</param>

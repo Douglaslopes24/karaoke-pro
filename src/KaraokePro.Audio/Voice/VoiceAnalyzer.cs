@@ -40,6 +40,7 @@ public sealed class VoiceAnalyzer
     private int _blocks;
     private bool _isVoice;
     private bool _afterBreak;
+    private float _gain = 1;
 
     /// <param name="music">O que as caixas estão tocando; nulo se não há o que descontar.</param>
     public VoiceAnalyzer(Action<VoiceFrame> frameReady, EchoReference? music = null)
@@ -61,8 +62,14 @@ public sealed class VoiceAnalyzer
     /// <param name="startsAtMs">Quando a primeira amostra foi captada.</param>
     /// <param name="afterBreak">Faltou áudio antes deste bloco.</param>
     /// <param name="isClipped">A entrada estourou neste bloco.</param>
-    public void Process(ReadOnlySpan<float> samples, double startsAtMs, bool afterBreak = false, bool isClipped = false)
+    /// <param name="gain">O ganho que as amostras já trazem: quando ele muda, o que se aprendeu muda na mesma medida.</param>
+    public void Process(ReadOnlySpan<float> samples, double startsAtMs, bool afterBreak = false, bool isClipped = false, float gain = 1)
     {
+        if (gain != _gain)
+        {
+            Rescale(gain);
+        }
+
         if (afterBreak)
         {
             Restart();
@@ -108,6 +115,28 @@ public sealed class VoiceAnalyzer
         _clipped = 0;
         _isVoice = false;
         _afterBreak = true;
+    }
+
+    private void Rescale(float gain)
+    {
+        if (gain > 0 && _gain > 0)
+        {
+            var ratio = gain / _gain;
+            _echo.Rescale(ratio);
+            _noise.Rescale(ratio);
+            Scale(_block.AsSpan(0, _filled), ratio);
+            Scale(_voice, ratio);
+        }
+
+        _gain = gain;
+    }
+
+    private static void Scale(Span<float> samples, float ratio)
+    {
+        foreach (ref var sample in samples)
+        {
+            sample *= ratio;
+        }
     }
 
     private void Analyze()
