@@ -37,8 +37,8 @@ public sealed class RealCaptureTests(ITestOutputHelper log)
             }
         };
         using var hold = bank.Hold();
-        await UntilAsync(() => output.Status.Device is not null && bank.Statuses["m1"].State == MicrophoneState.Listening, () => $"{output.Status} {bank.Statuses["m1"]}");
-        log.WriteLine($"{bank.Statuses["m1"]}");
+        await UntilAsync(() => output.Status.Device is not null && Status()?.State == MicrophoneState.Listening, () => $"{output.Status} {Status()}");
+        log.WriteLine($"{Status()}");
 
         var delay = await LatencyProbe.MeasureAsync(output, microphone, (ms, token) => Task.Delay((int)ms, token));
         log.WriteLine($"{delay}");
@@ -66,6 +66,9 @@ public sealed class RealCaptureTests(ITestOutputHelper log)
         Assert.InRange(errors.Count(e => e < 30) / (double)sung.Count, 0.95, 1);
         Assert.InRange(errors[errors.Count / 2], 0, 6);
         Assert.Equal(0, microphone.DroppedBlocks);
+
+        // Nulo por um instante: quem cuida dos microfones ainda não olhou para este.
+        MicrophoneStatus? Status() => bank.Statuses.GetValueOrDefault("m1");
     }
 
     [RealAsioFact]

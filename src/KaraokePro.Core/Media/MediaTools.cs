@@ -162,22 +162,27 @@ public sealed class MediaTools(string? ffmpeg, string? ffprobe)
 
     public static void KillQuietly(Process process)
     {
+        // Um processo precisa de processador até para terminar. Com prioridade baixa num PC ocupado, o
+        // Windows leva segundos para dar a vez a ele, e até lá os arquivos continuam presos.
+        SetPriority(process, ProcessPriorityClass.AboveNormal);
         try
         {
-            process.Kill(entireProcessTree: true);
+            process.Kill();
         }
-        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             // Já tinha terminado.
         }
     }
 
     /// <summary>Trabalho de bastidor: cede a vez para a música que está tocando.</summary>
-    public static void LowerPriority(Process process)
+    public static void LowerPriority(Process process) => SetPriority(process, ProcessPriorityClass.BelowNormal);
+
+    private static void SetPriority(Process process, ProcessPriorityClass priority)
     {
         try
         {
-            process.PriorityClass = ProcessPriorityClass.BelowNormal;
+            process.PriorityClass = priority;
         }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or PlatformNotSupportedException)
         {

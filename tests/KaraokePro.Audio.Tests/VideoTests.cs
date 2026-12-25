@@ -84,15 +84,31 @@ public sealed class VideoTests : IDisposable
     }
 
     [Fact]
-    public async Task Conversao_cancelada_para_na_hora()
+    public async Task Conversao_cancelada_para_na_hora_mesmo_com_o_PC_ocupado()
     {
         var source = Path.Combine(_folder, "longo.avi");
         SampleFiles.Ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x480:r=25:d=60", "-c:v", "mpeg4", "-q:v", "5", source);
         var info = (await Signal.Tools.ProbeAsync(source))!;
-        using var cancel = new CancellationTokenSource(400);
-        var watch = Stopwatch.StartNew();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _converter.RunAsync(source, info, VideoPlan.Simplest, Path.Combine(_folder, "pronto"), null, cancel.Token));
-        Assert.InRange(watch.ElapsedMilliseconds, 0, 3000);
+        var output = Path.Combine(_folder, "pronto");
+        using var cancel = new CancellationTokenSource();
+        var started = new TaskCompletionSource();
+        var running = _converter.RunAsync(source, info, VideoPlan.Simplest, output, new Started(started), cancel.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        long elapsed;
+        using (new BusyComputer())
+        {
+            var watch = Stopwatch.StartNew();
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+            elapsed = watch.ElapsedMilliseconds;
+        }
+
+        Assert.InRange(elapsed, 0, 2500);
+
+        // O FFmpeg soltou os arquivos: no Windows, um arquivo em uso não pode ser apagado.
+        File.Delete(output);
+        File.Delete(source);
     }
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
@@ -113,6 +129,33 @@ public sealed class VideoTests : IDisposable
 
         // Dentro de um filtro, a vírgula entre os argumentos de uma função precisa de barra.
         static string Moment(double delay) => $@"between(t\,{Seconds((FlashMs / 1000) - delay)}\,{Seconds((FlashMs / 1000) - delay + 0.4)})";
+    }
+
+    private sealed class Started(TaskCompletionSource started) : IProgress<double>
+    {
+        public void Report(double value) => started.TrySetResult();
+    }
+
+    /// <summary>Todos os núcleos ocupados com prioridade normal, como num PC cheio de programas abertos.</summary>
+    private sealed class BusyComputer : IDisposable
+    {
+        private volatile bool _stop;
+
+        public BusyComputer()
+        {
+            for (var i = 0; i < Environment.ProcessorCount * 2; i++)
+            {
+                new Thread(() =>
+                {
+                    while (!_stop)
+                    {
+                        Thread.SpinWait(1000);
+                    }
+                }) { IsBackground = true }.Start();
+            }
+        }
+
+        public void Dispose() => _stop = true;
     }
 
     /// <summary>Quando o apito soa na linha de tempo do som que o karaokê toca.</summary>
