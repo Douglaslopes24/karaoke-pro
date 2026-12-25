@@ -1,0 +1,44 @@
+import { names } from '@/format';
+import type { DuetKind, Participant, SingingMode } from '@/protocol';
+
+/** Quem vai cantar e de que jeito. */
+export interface Lineup {
+  people: number[];
+  mode: SingingMode;
+  duet: DuetKind | null;
+}
+
+/** Ajusta o modo ao número de pessoas: uma canta sozinha, três ou mais formam um grupo. */
+export function arrange(people: number[], previous: Lineup, parts: number): Lineup {
+  if (people.length < 2) {
+    return { people, mode: 'solo', duet: null };
+  }
+
+  if (people.length > 2) {
+    return { people, mode: 'group', duet: null };
+  }
+
+  const mode = previous.mode === 'solo' ? 'duet' : previous.mode;
+  return { people, mode, duet: mode === 'duet' ? chooseDuet(previous.duet, parts) : null };
+}
+
+/** Só há duas partes separadas quando a referência da música traz duas vozes escritas. */
+export function chooseDuet(previous: DuetKind | null, parts: number): DuetKind {
+  if (parts > 1) {
+    return previous ?? 'parts';
+  }
+
+  return previous === null || previous === 'parts' ? 'together' : previous;
+}
+
+const HOW = { together: 'dueto', alternating: 'dueto revezado', parts: 'dueto a duas vozes' };
+
+/** "Bia e Rui · dueto" */
+export function lineupText(people: readonly Participant[], mode: SingingMode, duet: DuetKind | null): string {
+  if (people.length === 0) {
+    return 'Quem quiser canta';
+  }
+
+  const how = { solo: '', duet: HOW[duet ?? 'together'], duel: 'duelo', group: 'grupo' }[mode];
+  return [names(people.map((p) => p.name)), how].filter(Boolean).join(' · ');
+}

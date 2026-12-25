@@ -1,4 +1,4 @@
-import type { QrCode } from '../protocol';
+import type { Participant, QrCode } from '../protocol';
 
 /** Pares e trios de tinta do cartaz. O preto por cima passa de 4,5:1 de contraste em todos. */
 const INKS: readonly (readonly string[])[] = [
@@ -35,6 +35,8 @@ const WIDTH = 268;
 const HEIGHT = 226;
 /** Largura média de uma letra da Big Shoulders pesada, em relação ao corpo. */
 const LETTER = 0.475;
+/** Altura de uma linha: a de um "Á" precisa de mais espaço em cima que a de um "A". */
+const lineHeight = (text: string, size: number) => size * (/[À-ÖØ-Þ]/.test(text) ? 0.99 : 0.86);
 
 /**
  * Compõe o título como nos cartazes de tipo de madeira: cada linha ocupa a largura toda, então
@@ -70,7 +72,7 @@ export function composePoster(title: string): PosterLine[] {
     }
 
     let sizes = lines.map((l) => Math.min(150, WIDTH / (LETTER * Math.max(l.length, 2))));
-    const total = sizes.reduce((sum, s) => sum + s * 0.86, 0);
+    const total = sizes.reduce((sum, s, i) => sum + lineHeight(lines[i]!, s), 0);
     const scale = Math.min(1, HEIGHT / total);
     sizes = sizes.map((s) => s * scale);
     const smallest = Math.min(...sizes);
@@ -80,11 +82,11 @@ export function composePoster(title: string): PosterLine[] {
     }
   }
 
-  const height = best!.sizes.reduce((sum, s) => sum + s * 0.86, 0);
+  const height = best!.sizes.reduce((sum, s, i) => sum + lineHeight(best!.lines[i]!, s), 0);
   let y = 16 + (HEIGHT - height) / 2;
   return best!.lines.map((text, i) => {
     const size = best!.sizes[i]!;
-    y += size * 0.86;
+    y += lineHeight(text, size);
     return { text, size, y: y - size * 0.07 };
   });
 }
@@ -98,7 +100,7 @@ interface PosterProps {
 /** Capa da música. Sem imagem no arquivo, imprime um cartaz com o nome dela. */
 export function Poster({ title, artist, cover }: PosterProps) {
   if (cover) {
-    return <img class="poster" src={cover} alt="" loading="lazy" decoding="async" />;
+    return <img class="poster" src={`/media/covers/${cover}`} alt="" loading="lazy" decoding="async" />;
   }
 
   const inks = INKS[inkFor(artist || title)]!;
@@ -125,6 +127,19 @@ export function Poster({ title, artist, cover }: PosterProps) {
         {artist.length > 34 ? `${artist.slice(0, 33)}…` : artist}
       </text>
     </svg>
+  );
+}
+
+interface AvatarProps {
+  person: Pick<Participant, 'name' | 'color' | 'avatar'>;
+  size?: number;
+}
+
+export function Avatar({ person, size = 44 }: AvatarProps) {
+  return (
+    <span class="avatar" style={{ '--size': `${size}px`, background: inkGradient(person.color) }} aria-hidden="true">
+      {person.avatar ? <img src={`/media/avatars/${person.avatar}`} alt="" decoding="async" /> : person.name.slice(0, 1)}
+    </span>
   );
 }
 

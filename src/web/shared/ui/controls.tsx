@@ -1,5 +1,5 @@
 import type { ComponentChildren, TargetedKeyboardEvent } from 'preact';
-import { useEffect, useId, useRef } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { X } from 'lucide-preact';
 import { message } from '../session';
@@ -92,7 +92,8 @@ export function Sheet({ title, onClose, footer, children, class: extra }: SheetP
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    panel.current?.focus();
+    // Um campo com autofocus dentro da janela tem preferência.
+    (panel.current?.querySelector<HTMLElement>('[autofocus]') ?? panel.current)?.focus();
     return () => opener?.focus?.();
   }, []);
 
@@ -151,6 +152,56 @@ export function confirm(title: string, text: string, action: string): Promise<bo
   });
 }
 
+interface TextRequest {
+  title: string;
+  label: string;
+  value: string;
+  action: string;
+  resolve: (text: string | null) => void;
+}
+
+const pendingText = signal<TextRequest | null>(null);
+
+/** Pede um texto curto, como o nome de uma lista. Nulo quando a pessoa desiste. */
+export function askText(title: string, label: string, action: string, value = ''): Promise<string | null> {
+  return new Promise((resolve) => {
+    pendingText.value = { title, label, value, action, resolve };
+  });
+}
+
+function TextDialog({ request }: { request: TextRequest }) {
+  const [text, setText] = useState(request.value);
+  const formId = useId();
+  const answer = (value: string | null) => {
+    pendingText.value = null;
+    request.resolve(value);
+  };
+  return (
+    <Sheet
+      title={request.title}
+      onClose={() => answer(null)}
+      footer={
+        <button type="submit" form={formId} class="button primary" disabled={!text.trim()}>
+          {request.action}
+        </button>
+      }
+    >
+      <form
+        id={formId}
+        onSubmit={(event) => {
+          event.preventDefault();
+          answer(text.trim());
+        }}
+      >
+        <label class="field">
+          <span>{request.label}</span>
+          <input class="input" autofocus maxLength={40} value={text} onInput={(event) => setText(event.currentTarget.value)} />
+        </label>
+      </form>
+    </Sheet>
+  );
+}
+
 interface Toast {
   id: number;
   text: string;
@@ -192,6 +243,7 @@ export function Overlays() {
   };
   return (
     <>
+      {pendingText.value && <TextDialog key={pendingText.value.title} request={pendingText.value} />}
       {asking && (
         <Sheet
           title={asking.title}

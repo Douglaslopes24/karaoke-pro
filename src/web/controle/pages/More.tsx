@@ -1,0 +1,80 @@
+import { useState } from 'preact/hooks';
+import { ChevronRight, Heart, ListMusic, LogOut, MicVocal } from 'lucide-preact';
+import { realtime } from '@/realtime';
+import { navigate } from '@/router';
+import { leave, renameDevice, session } from '@/session';
+import { confirm, run } from '@/ui/controls';
+import { FullscreenButton, InstallGuide } from '../parts/Install';
+
+const ROLES = { display: 'Televisão', guest: 'Convidado: escolhe músicas e cuida dos próprios pedidos', operator: 'Operador: controla a fila e a música', admin: 'Administrador' };
+
+const PLACES = [
+  { to: '/artistas', label: 'Artistas', icon: MicVocal },
+  { to: '/favoritas', label: 'Favoritas', icon: Heart },
+  { to: '/listas', label: 'Listas', icon: ListMusic },
+];
+
+export function MorePage() {
+  const server = realtime.topic('server').value;
+  const device = session.value!.device!;
+  const [name, setName] = useState(device.name);
+
+  const quit = async () => {
+    if (await confirm('Sair do karaokê?', 'Este aparelho deixa de controlar o karaokê. Para voltar, leia o QR Code da televisão.', 'Sair')) {
+      await run(leave);
+    }
+  };
+
+  return (
+    <div class="more">
+      <header class="page-title">
+        <h1>Mais</h1>
+      </header>
+      <ul class="places">
+        {PLACES.map(({ to, label, icon: Icon }) => (
+          <li key={to}>
+            <button type="button" onClick={() => navigate(to)}>
+              <Icon size={22} />
+              <span>{label}</span>
+              <ChevronRight size={20} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <section class="block">
+        <h2>Este aparelho</h2>
+        <form
+          class="inline-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(() => renameDevice(name), 'Nome salvo');
+          }}
+        >
+          <label class="field">
+            <span>Nome que aparece na fila</span>
+            <input class="input" maxLength={40} value={name} onInput={(event) => setName(event.currentTarget.value)} />
+          </label>
+          <button type="submit" class="button" disabled={!name.trim() || name === device.name}>
+            Salvar
+          </button>
+        </form>
+        <p class="hint">{ROLES[device.role]}</p>
+        <div class="toolbar">
+          <FullscreenButton />
+          <button type="button" class="button quiet" onClick={() => void quit()}>
+            <LogOut size={18} /> Sair do karaokê
+          </button>
+        </div>
+      </section>
+      <section class="block">
+        <h2>Instalar como aplicativo</h2>
+        <InstallGuide server={server} />
+      </section>
+      {server && (
+        <p class="hint">
+          {server.name} · versão {server.version} · {server.localUrl.replace('http://', '')}
+        </p>
+      )}
+    </div>
+  );
+}

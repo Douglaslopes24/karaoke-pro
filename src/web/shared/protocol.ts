@@ -69,9 +69,99 @@ export interface ShellState {
   problem: string | null;
 }
 
+export type MediaKind = 'audio' | 'video' | 'cdg' | 'midi';
+export type LyricsKind = 'none' | 'line' | 'word' | 'embedded';
+export type SingingMode = 'solo' | 'duet' | 'duel' | 'group';
+export type DuetKind = 'alternating' | 'together' | 'parts';
+
+export interface Song {
+  id: number;
+  title: string;
+  artistId: number;
+  artist: string;
+  album: string | null;
+  genre: string | null;
+  year: number | null;
+  durationMs: number;
+  media: MediaKind;
+  lyrics: LyricsKind;
+  cover: string | null;
+  /** Vozes escritas na referência; zero significa que a música não recebe nota. */
+  parts: number;
+  available: boolean;
+  playCount: number;
+  favorite: boolean;
+  /** Trecho da letra encontrado pela busca. */
+  snippet: string | null;
+}
+
+export interface SongDetails {
+  song: Song;
+  reference: { source: string; parts: number; noteCount: number; problem: string | null } | null;
+}
+
+export interface Artist {
+  id: number;
+  name: string;
+  songs: number;
+  cover: string | null;
+}
+
+export interface Genre {
+  name: string;
+  songs: number;
+}
+
+export interface Page<T> {
+  total: number;
+  items: T[];
+}
+
+export interface Participant {
+  id: number;
+  name: string;
+  color: number;
+  avatar: string | null;
+  createdBy: string;
+}
+
+export interface Singer {
+  participant: Participant;
+  microphoneId: string | null;
+}
+
+export interface QueueItem {
+  id: number;
+  song: Song;
+  mode: SingingMode;
+  duet: DuetKind | null;
+  singers: Singer[];
+  addedBy: string;
+  addedByName: string;
+  addedAt: string;
+}
+
+export interface QueueState {
+  onStage: QueueItem | null;
+  items: QueueItem[];
+  durationMs: number;
+}
+
+export interface Playlist {
+  id: number;
+  name: string;
+  songs: number;
+  durationMs: number;
+  covers: string[];
+}
+
 export interface Topics {
   server: ServerState;
   pairing: PairingState;
   devices: DeviceState[];
   shell: ShellState;
+  queue: QueueState;
+  participants: Participant[];
+  playlists: Playlist[];
+  library: { songs: number; version: number };
 }

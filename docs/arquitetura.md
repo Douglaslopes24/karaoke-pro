@@ -42,6 +42,22 @@ em `copias/`. Uma migração publicada nunca é editada.
 `%LOCALAPPDATA%\KaraokePro`. Atualizar ou reinstalar não toca neles. As músicas ficam nas pastas
 que a pessoa escolher e nunca são movidas nem alteradas.
 
+## Controle no tablet e no celular
+
+`src/web/controle` é uma página só, em Preact. No tablet deitado há três áreas (trilho, cardápio e
+fila sempre à vista); no celular, abas embaixo. A fila, os cantores e as listas chegam por tópicos
+do WebSocket; o catálogo é lido em páginas de 60 músicas e relido quando `library.version` muda.
+
+- **Permissões.** Convidado escolhe músicas, cadastra cantores e altera só o que ele mesmo pediu ou
+  cadastrou. Operador controla a fila, as listas e a reprodução. Quem decide é o servidor; a tela
+  apenas deixa de mostrar o que não pode.
+- **Endereço estável.** O QR Code leva o endereço por números, que funciona em qualquer aparelho.
+  Se o aparelho também alcança `karaoke.local`, ele passa para lá já pareado, por um bilhete de uso
+  único (`POST /api/session/handoff`).
+- **Aplicativo instalado.** No iPad basta adicionar à Tela de Início. No Android a instalação exige
+  endereço seguro, por isso o servidor tem um certificado próprio que o aparelho instala uma vez.
+  O service worker guarda só a casca, para explicar quando o computador está desligado.
+
 ## Janelas do Windows
 
 `DesktopApp` cuida do ícone ao lado do relógio e de duas janelas com WebView2:

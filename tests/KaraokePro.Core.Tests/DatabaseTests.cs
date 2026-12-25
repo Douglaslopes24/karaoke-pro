@@ -12,7 +12,7 @@ public sealed class DatabaseTests : IDisposable
     [Fact]
     public void Migrar_duas_vezes_nao_altera_nada()
     {
-        var database = new Database(_temp.File("a.db"));
+        using var database = new Database(_temp.File("a.db"));
         var first = database.Migrate();
         var second = database.Migrate();
 
@@ -43,8 +43,8 @@ public sealed class DatabaseTests : IDisposable
         Assert.ThrowsAny<Exception>(() => database.Migrate());
 
         var copy = Assert.Single(Directory.GetFiles(_temp.File("copias")));
-        var value = new Database(copy).Read(c => c.Scalar<string>("SELECT value FROM settings WHERE section = 'x'"));
-        Assert.Equal("1", value);
+        using var restored = new Database(copy);
+        Assert.Equal("1", restored.Read(c => c.Scalar<string>("SELECT value FROM settings WHERE section = 'x'")));
     }
 
     [Fact]

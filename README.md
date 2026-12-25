@@ -17,8 +17,8 @@ O projeto é construído em etapas; cada uma só entra na `main` depois de compi
 | Etapa | Situação |
 | --- | --- |
 | 1. Servidor local e comunicação de rede | pronta |
-| 2. Controle no tablet e celular | em construção |
-| 3. Biblioteca e reprodução musical | a fazer |
+| 2. Controle no tablet e celular | pronta |
+| 3. Biblioteca e reprodução musical | em construção |
 | 4. Tela da televisão e letras sincronizadas | a fazer |
 | 5. Captura e processamento de voz | a fazer |
 | 6. Pontuação vocal | a fazer |
