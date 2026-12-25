@@ -28,7 +28,8 @@ public sealed class FileLoggerProvider : ILoggerProvider
         _folder = folder;
         _minimum = minimum;
         Directory.CreateDirectory(folder);
-        _writer = new Thread(WriteLoop) { IsBackground = true, Name = "registro", Priority = ThreadPriority.BelowNormal };
+        // Sem prioridade baixa: num PC ocupado, as últimas linhas nunca chegariam ao disco ao encerrar.
+        _writer = new Thread(WriteLoop) { IsBackground = true, Name = "registro" };
         _writer.Start();
     }
 
@@ -48,7 +49,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
         if (!_queue.IsAddingCompleted)
         {
             _queue.CompleteAdding();
-            _writer.Join(TimeSpan.FromSeconds(3));
+            _writer.Join(TimeSpan.FromSeconds(8));
         }
     }
 
@@ -69,10 +70,14 @@ public sealed class FileLoggerProvider : ILoggerProvider
             }
         }
 
-        if (!_queue.IsAddingCompleted)
+        try
         {
             // Fila cheia significa disco parado. Perder uma linha é melhor do que travar.
             _queue.TryAdd(entry);
+        }
+        catch (InvalidOperationException)
+        {
+            // O registro já foi encerrado.
         }
     }
 
@@ -89,7 +94,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
                     var day = entry.At.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
                     if (writer is null || day != currentDay)
                     {
-                        writer?.Dispose();
+                        Close(ref writer);
                         currentDay = day;
                         writer = new StreamWriter(Path.Combine(_folder, $"karaokepro-{day}.log"), append: true, Encoding.UTF8);
                         RemoveOld();
@@ -105,16 +110,30 @@ public sealed class FileLoggerProvider : ILoggerProvider
                         writer.Flush();
                     }
                 }
-                catch (IOException)
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    writer = null;
+                    Close(ref writer);
                 }
             }
         }
         finally
         {
+            Close(ref writer);
+        }
+    }
+
+    /// <summary>Solta o arquivo mesmo que o disco cheio não aceite o que faltava gravar.</summary>
+    private static void Close(ref StreamWriter? writer)
+    {
+        try
+        {
             writer?.Dispose();
         }
+        catch (IOException)
+        {
+        }
+
+        writer = null;
     }
 
     private void RemoveOld()
