@@ -11,9 +11,8 @@ node_modules/
 src/KaraokePro.Server/wwwroot/
 *.tsbuildinfo
 
-# Componentes baixados na hora de empacotar
-installer/vendor/
-installer/out/
+# Baixados por ferramentas/componentes.ps1
+componentes/
 
 # Dados locais de desenvolvimento
 .dados/

@@ -18,7 +18,7 @@ O projeto é construído em etapas; cada uma só entra na `main` depois de compi
 | --- | --- |
 | 1. Servidor local e comunicação de rede | pronta |
 | 2. Controle no tablet e celular | pronta |
-| 3. Biblioteca e reprodução musical | em construção |
+| 3. Biblioteca e reprodução musical | pronta |
 | 4. Tela da televisão e letras sincronizadas | a fazer |
 | 5. Captura e processamento de voz | a fazer |
 | 6. Pontuação vocal | a fazer |
@@ -32,6 +32,7 @@ O projeto é construído em etapas; cada uma só entra na `main` depois de compi
 Precisa do [.NET SDK 10](https://dotnet.microsoft.com/download) e do [Node 22 ou mais novo](https://nodejs.org).
 
 ```powershell
+./ferramentas/componentes.ps1   # FFmpeg e instrumentos, só na primeira vez
 cd src/web
 npm install
 npm run build        # telas, em src/KaraokePro.Server/wwwroot
@@ -49,11 +50,20 @@ Para mexer nas telas com recarga automática, deixe-o rodando com `--porta 8123`
 
 | Projeto | Responsabilidade |
 | --- | --- |
-| `src/KaraokePro.Core` | banco SQLite, biblioteca, fila, participantes, configurações, relógio |
+| `src/KaraokePro.Core` | banco SQLite, biblioteca, formatos musicais, fila, participantes, configurações, relógio |
+| `src/KaraokePro.Audio` | dispositivos de som, reprodução, sintetizador, medição de volume |
 | `src/KaraokePro.Server` | API HTTP, WebSocket, pareamento, permissões, descoberta na rede, palco |
 | `src/KaraokePro.Desktop` | janelas do Windows, bandeja, segundo monitor, início automático |
 | `src/KaraokePro.Console` | o mesmo servidor sem janelas |
 | `src/web` | as três telas, em Preact e TypeScript |
+| `ferramentas` | músicas de demonstração e componentes de terceiros |
 | `tests` | testes automatizados |
 
-Documentação técnica: [arquitetura](docs/arquitetura.md) e [rede, API e segurança](docs/rede.md).
+Documentação técnica: [arquitetura](docs/arquitetura.md), [rede, API e segurança](docs/rede.md),
+[biblioteca](docs/biblioteca.md) e [áudio](docs/audio.md).
+
+## Componentes de terceiros
+
+O programa usa o [FFmpeg](https://ffmpeg.org) (LGPL 2.1, executado como programa separado) e o banco
+de instrumentos [GeneralUser GS](https://schristiancollins.com/generaluser.php), de S. Christian
+Collins. `ferramentas/componentes.ps1` baixa os dois com as respectivas licenças.

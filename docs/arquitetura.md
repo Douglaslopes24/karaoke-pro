@@ -58,6 +58,21 @@ do WebSocket; o catálogo é lido em páginas de 60 músicas e relido quando `li
   endereço seguro, por isso o servidor tem um certificado próprio que o aparelho instala uma vez.
   O service worker guarda só a casca, para explicar quando o computador está desligado.
 
+## O palco
+
+`StageService` é o único que decide o que toca. Pedidos de aparelhos, fim de música, troca de
+dispositivo e contagem entram numa fila de comandos e são tratados um a um, então dois tablets
+apertando "pular" ao mesmo tempo pulam uma música só.
+
+```
+ parado ──► chamando (contagem) ──► tocando ◄──► em pausa
+   ▲              ▲                    │
+   └── fila vazia └──── próxima ◄── resultado
+```
+
+A música sai da fila quando sobe ao palco e volta para o começo dela se for interrompida, se o
+programa fechar ou se o computador desligar. Depois de reiniciar, nada toca até alguém pedir.
+
 ## Janelas do Windows
 
 `DesktopApp` cuida do ícone ao lado do relógio e de duas janelas com WebView2:

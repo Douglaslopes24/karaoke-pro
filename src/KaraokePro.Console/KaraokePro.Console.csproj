@@ -9,4 +9,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../KaraokePro.Server/KaraokePro.Server.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- FFmpeg e instrumentos, baixados por ferramentas/componentes.ps1. -->
+    <None Include="../../componentes/**" Link="%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

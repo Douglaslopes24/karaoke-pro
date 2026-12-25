@@ -63,6 +63,37 @@ Do servidor:
 `epoch` muda quando o servidor reinicia; é o sinal para zerar as revisões. `pong` devolve a hora do
 aparelho e a do servidor: o cliente fica com a medida de menor ida e volta do último minuto.
 
+## Tópicos
+
+| Tópico | Quem recebe | Conteúdo |
+| --- | --- | --- |
+| `server` | todos | nome, endereços, versão, configurações visíveis |
+| `pairing` | televisão e painel | PIN e QR Code |
+| `devices` | administrador | aparelhos pareados e conectados |
+| `queue`, `participants`, `playlists` | controles | fila, cantores e listas |
+| `library` | controles | total de músicas e versão do catálogo |
+| `stage` | todos | fase, música, cantores, posição; evento `song-failed` |
+| `sound` | todos | volumes, saída em uso, atraso, problema |
+| `import`, `audio-devices` | administrador | leitura das pastas; dispositivos de som |
+
+## Palco e som
+
+| Rota | Papel | O que faz |
+| --- | --- | --- |
+| `GET /api/stage` | convidado | estado atual, igual ao tópico |
+| `POST /api/stage/play` | operador | começa, adianta a contagem ou continua |
+| `POST /api/stage/pause` | operador | pausa a música ou segura a contagem |
+| `POST /api/stage/start` `{ itemId }` | operador | leva um pedido da fila direto ao palco |
+| `POST /api/stage/skip` `{ take }` | operador | próxima música; `take` evita pular duas |
+| `POST /api/stage/restart`, `/stop` | operador | recomeça; interrompe e devolve à fila |
+| `POST /api/stage/seek` `{ positionMs }` | operador | vai a um ponto da música |
+| `PUT /api/sound/volume` `{ music, guide }` | operador | volumes de 0 a 100 |
+| `GET/PUT /api/settings/stage` | operador | emenda automática e tempos de troca |
+| `GET/PUT /api/settings/sound` | administrador | saída, modo exclusivo, folga, atraso |
+| `PUT /api/library/folders`, `POST /api/library/scan` | administrador | pastas e nova leitura |
+
+Um comando que não faz sentido no momento devolve 409 com uma frase explicando.
+
 ## Erros da API
 
 Todo erro tem o mesmo corpo, com um código estável e uma frase pronta para mostrar:

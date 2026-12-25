@@ -13,6 +13,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DOTNET_NOLOGO: true
+
 jobs:
   windows:
     name: Windows
@@ -28,6 +31,16 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: componentes
+          key: componentes-${{ hashFiles('ferramentas/componentes.ps1') }}
+      - name: FFmpeg e instrumentos
+        shell: pwsh
+        run: |
+          ./ferramentas/componentes.ps1
+          Add-Content $env:GITHUB_PATH "$PWD/componentes/ffmpeg"
 
       - name: Telas web
         working-directory: src/web
@@ -52,3 +65,24 @@ jobs:
           name: janela
           path: janela
           if-no-files-found: ignore
+
+  som:
+    name: Som de verdade
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      # O computador do CI não tem placa de som. Este driver cria uma saída ligada a uma entrada.
+      - name: Cabo de áudio virtual
+        shell: pwsh
+        run: ./tests/som/cabo-virtual.ps1
+
+      - name: Tocar e ouvir pelo Windows
+        env:
+          KARAOKE_SAIDA: CABLE Input
+          KARAOKE_ENTRADA: CABLE Output
+        run: dotnet test tests/KaraokePro.Audio.Tests --configuration Release --filter "Category=SomDeVerdade" --logger "console;verbosity=detailed"
