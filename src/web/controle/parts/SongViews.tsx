@@ -1,12 +1,13 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
 import { Heart, Mic, Users, Video } from 'lucide-preact';
 import { clock } from '@/format';
 import type { Song } from '@/protocol';
 import { run } from '@/ui/controls';
 import { Poster } from '@/ui/visuals';
-import { setFavorite, type SongList } from '../songs';
+import type { Listing } from '../listing';
+import { setFavorite } from '../songs';
 import { openSong } from '../state';
+import { Endless } from './Endless';
 
 /** Vale pontos, tem dueto escrito, tem vídeo: o que muda a escolha de quem vai cantar. */
 export function Badges({ song }: { song: Song }) {
@@ -106,55 +107,18 @@ export function Shelf({ title, songs, more }: ShelfProps) {
   );
 }
 
-interface EndlessProps {
-  list: SongList;
+interface SongsProps {
+  list: Listing<Song>;
   view: 'rows' | 'cards';
   empty: ComponentChildren;
 }
 
-/** Lista que carrega a próxima página antes de a pessoa chegar ao fim. */
-export function Endless({ list, view, empty }: EndlessProps) {
-  const end = useRef<HTMLDivElement>(null);
-  const items = list.items.value;
-
-  useEffect(() => {
-    const target = end.current;
-    if (!target) {
-      return;
-    }
-
-    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && void list.more(), {
-      root: target.closest('.content'),
-      rootMargin: '900px',
-    });
-    observer.observe(target);
-    return () => observer.disconnect();
-    // Reobserva a cada página: se o fim continuar visível, carrega mais uma.
-  }, [list, items.length]);
-
-  if (list.error.value && items.length === 0) {
-    return (
-      <div class="empty">
-        <h2>Não deu para carregar</h2>
-        <p>{list.error.value}</p>
-        <button type="button" class="button" onClick={() => void list.more()}>
-          Tentar de novo
-        </button>
-      </div>
-    );
-  }
-
-  if (list.total.value === 0) {
-    return <>{empty}</>;
-  }
-
+/** As músicas de uma busca, em linhas ou em cartazes. */
+export function Songs({ list, view, empty }: SongsProps) {
   return (
-    <>
-      <ul class={view === 'rows' ? 'song-rows' : 'song-cards'}>
-        {items.map((song) => (view === 'rows' ? <SongRow key={song.id} song={song} /> : <SongCard key={song.id} song={song} />))}
-      </ul>
-      <div ref={end} class="list-end" />
-    </>
+    <Endless list={list} class={view === 'rows' ? 'song-rows' : 'song-cards'} empty={empty}>
+      {(song) => (view === 'rows' ? <SongRow key={song.id} song={song} /> : <SongCard key={song.id} song={song} />)}
+    </Endless>
   );
 }
 

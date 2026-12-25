@@ -1,4 +1,5 @@
-import type { AnalyzedNote, Criteria, LiveScore, PerformanceResult, ScoreIssue, SingingMode, UnscoredReason } from './protocol';
+import { points } from './format';
+import type { AnalyzedNote, Criteria, LiveScore, NoteKind, PerformanceResult, ScoreIssue, ScoreProof, ScoringSettings, SingingMode, UnscoredReason, VoiceResult } from './protocol';
 
 const RANKS: readonly (readonly [least: number, name: string])[] = [
   [95, 'Lenda do palco'],
@@ -32,6 +33,14 @@ export const CRITERIA: readonly (readonly [keyof Criteria, string])[] = [
   ['rhythm', 'Ritmo'],
   ['continuity', 'Continuidade'],
 ];
+
+/** O que cada parte da nota mede, em palavras de quem canta. */
+export const MEANINGS: Record<keyof Criteria, string> = {
+  pitch: 'o quanto a voz ficou no tom',
+  accuracy: 'quantas notas foram acertadas',
+  rhythm: 'entrar, trocar e terminar na hora',
+  continuity: 'frases inteiras e notas firmes',
+};
 
 export const ISSUES: Record<ScoreIssue, string> = {
   tooLittleVoice: 'A voz quase não apareceu no microfone.',
@@ -114,4 +123,123 @@ export function centsText(cents: number): string {
 
 export function onsetText(ms: number): string {
   return Math.abs(ms) < UNNOTICED_MS ? 'bem na hora' : `um pouco ${ms > 0 ? 'atrasado' : 'adiantado'}`;
+}
+
+/** Por que não houve número, ou por que ele merece ressalva. */
+export function issuesText(voice: Pick<VoiceResult, 'issues'>): string {
+  return voice.issues.map((issue) => ISSUES[issue]).join(' ');
+}
+
+/** "87,3", ou "87,3 × 57,3" quando são dois microfones; nulo se ninguém teve nota. */
+export function totalsText(voices: readonly Pick<LiveScore, 'total'>[]): string | null {
+  return voices.some((v) => v.total !== null) ? voices.map((v) => (v.total === null ? '–' : points(v.total))).join(' × ') : null;
+}
+
+const NAMES = ['Dó', 'Dó#', 'Ré', 'Ré#', 'Mi', 'Fá', 'Fá#', 'Sol', 'Sol#', 'Lá', 'Lá#', 'Si'] as const;
+
+/** 67 → "Sol". A oitava fica de fora: cada um canta na sua. */
+export function noteName(midi: number): string {
+  return NAMES[((Math.round(midi) % 12) + 12) % 12]!;
+}
+
+// Os mesmos limites da conta: menos voz que isto é respiração, e acertar 60% da nota já é acertá-la.
+const LEAST_SUNG = 0.2;
+const WHOLE = 0.6;
+const NOTHING = 0.15;
+
+/** Como uma nota foi cantada. */
+export function verdict(note: AnalyzedNote): string {
+  if (note.kind === 'freestyle') {
+    return 'Trecho livre';
+  }
+
+  if (!note.heard) {
+    return 'Sem som do microfone';
+  }
+
+  if (note.sung < LEAST_SUNG) {
+    return 'Não cantou';
+  }
+
+  if (note.kind === 'rap') {
+    return 'Falou';
+  }
+
+  return note.hit >= WHOLE ? 'Acertou' : note.hit > NOTHING ? 'Acertou um pedaço' : 'Fora do tom';
+}
+
+/** O que muda na conta de uma nota especial. */
+export const KINDS: Record<NoteKind, string | null> = {
+  normal: null,
+  golden: 'nota dourada, vale o dobro',
+  freestyle: 'não vale pontos',
+  rap: 'trecho falado: basta a voz, na hora certa',
+};
+
+/** "12 centésimos acima do tom"; nulo quando não houve altura para medir. */
+export function offText(note: AnalyzedNote): string | null {
+  if (note.cents === null || !note.heard) {
+    return null;
+  }
+
+  const cents = Math.round(Math.abs(note.cents));
+  return cents < 1 ? 'bem no tom' : `${cents} ${cents === 1 ? 'centésimo' : 'centésimos'} ${note.cents > 0 ? 'acima' : 'abaixo'} do tom`;
+}
+
+/** "entrou 40 ms depois"; nulo quando a entrada não dá para medir. */
+export function entryText(note: AnalyzedNote): string | null {
+  if (note.onsetMs === null) {
+    return null;
+  }
+
+  const ms = Math.round(Math.abs(note.onsetMs));
+  return ms < 1 ? 'entrou na hora' : `entrou ${ms} ms ${note.onsetMs > 0 ? 'depois' : 'antes'}`;
+}
+
+/** O que dizer depois de refazer a conta de uma nota guardada. */
+export function proofText({ matches, engine, voices }: ScoreProof): string {
+  return matches
+    ? 'Conferida: a conta deu a mesma nota.'
+    : engine.stored !== engine.current
+      ? `A conta mudou numa atualização: hoje daria ${totalsText(voices) ?? 'sem nota'}. Vale a nota guardada.`
+      : 'A conta não bateu com a nota guardada.';
+}
+
+type Tolerances = Pick<ScoringSettings, 'pitchTolerance' | 'rhythmTolerance'>;
+
+/** Exigências prontas; quem quiser outra acerta as folgas uma a uma. */
+export const LEVELS = [
+  { value: 'easy', label: 'Tranquila', pitchTolerance: 45, rhythmTolerance: 120 },
+  { value: 'normal', label: 'Normal', pitchTolerance: 30, rhythmTolerance: 80 },
+  { value: 'hard', label: 'Exigente', pitchTolerance: 20, rhythmTolerance: 50 },
+] as const;
+
+export function levelOf({ pitchTolerance, rhythmTolerance }: Tolerances): (typeof LEVELS)[number]['value'] | null {
+  return LEVELS.find((l) => l.pitchTolerance === pitchTolerance && l.rhythmTolerance === rhythmTolerance)?.value ?? null;
+}
+
+export const WEIGHTS = [
+  { field: 'pitchWeight', criterion: 'pitch', label: 'Afinação' },
+  { field: 'accuracyWeight', criterion: 'accuracy', label: 'Precisão' },
+  { field: 'rhythmWeight', criterion: 'rhythm', label: 'Ritmo' },
+  { field: 'continuityWeight', criterion: 'continuity', label: 'Continuidade' },
+] as const;
+
+type Weights = Record<(typeof WEIGHTS)[number]['field'], number>;
+
+export const FACTORY: Weights = { pitchWeight: 40, accuracyWeight: 25, rhythmWeight: 20, continuityWeight: 15 };
+
+/** Quanto cada parte vale na nota, em porcentagem: o que conta é a proporção entre os pesos. Somam sempre 100. */
+export function sharesOf(settings: Weights): Weights {
+  const total = WEIGHTS.reduce((sum, { field }) => sum + settings[field], 0);
+  const weights = total > 0 ? settings : FACTORY;
+  const exact = WEIGHTS.map(({ field }) => (weights[field] / (total || 100)) * 100);
+  const shares = exact.map(Math.floor);
+  // O que o arredondamento comeu volta para quem perdeu mais.
+  const order = exact.map((value, i) => ({ i, lost: value - Math.floor(value) })).sort((a, b) => b.lost - a.lost);
+  for (let missing = 100 - shares.reduce((a, b) => a + b, 0), next = 0; missing > 0; missing--, next++) {
+    shares[order[next]!.i]!++;
+  }
+
+  return Object.fromEntries(WEIGHTS.map(({ field }, i) => [field, shares[i]!])) as Weights;
 }

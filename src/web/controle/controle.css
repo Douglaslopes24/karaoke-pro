@@ -429,9 +429,14 @@
 
 .stage-people {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
   color: var(--text-2);
+}
+
+.stage-people span:last-child {
+  flex: 1 1 150px;
 }
 
 .stage-volumes {

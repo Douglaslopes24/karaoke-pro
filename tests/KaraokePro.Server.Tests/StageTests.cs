@@ -63,6 +63,25 @@ public sealed class StageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Entre_uma_musica_e_outra_ninguem_ve_o_palco_vazio()
+    {
+        await AddAsync("Primeira");
+        await AddAsync("Segunda");
+        await _tablet.PostAsync("/api/stage/play");
+        await PlayingAsync("Primeira");
+        await AdvanceAsync(3000);
+
+        // A fila muda no meio da passagem: é a hora em que um aparelho pode perguntar pelo palco.
+        var seen = new List<StageState>();
+        _server.Get<QueueRepository>().Changed += () => seen.Add(Stage);
+        await _tablet.PostAsync("/api/stage/skip", new { take = Stage.Take });
+        await UntilStageAsync(s => s is { Phase: StagePhase.Announcing, Item.Song.Title: "Segunda" });
+
+        Assert.NotEmpty(seen);
+        Assert.All(seen, s => Assert.Equal((StagePhase.Playing, "Primeira", true), (s.Phase, s.Item?.Song.Title, s.Position!.Moving)));
+    }
+
+    [Fact]
     public async Task Pausar_ir_a_outro_ponto_e_recomecar()
     {
         await AddAsync("Primeira");

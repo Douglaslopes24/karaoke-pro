@@ -6,7 +6,7 @@ import { names, points } from '@/format';
 import { modeText } from '@/lineup';
 import type { AnalyzedVoice, Participant, PerformanceAnalysis, PerformanceResult, QueueItem, StageState, VoiceResult } from '@/protocol';
 import { realtime } from '@/realtime';
-import { centsText, CRITERIA, ISSUES, onsetText, rank, sharedText, singersOf, usualCents, usualOnset } from '@/score';
+import { centsText, CRITERIA, issuesText, onsetText, rank, sharedText, singersOf, usualCents, usualOnset } from '@/score';
 import { countdown, useServerClock } from '@/stage';
 import { Avatar, inkFor, inkGradient } from '@/ui/visuals';
 import { Confetti } from './Confetti';
@@ -53,7 +53,7 @@ export function Result({ item, stage, isLeaving }: Props) {
         <Versus result={result} />
       ) : result.voices[0]?.total == null ? (
         <Message item={item} title="Sem nota desta vez">
-          {result.voices[0]?.issues.map((issue) => ISSUES[issue]).join(' ')}
+          {result.voices[0] && issuesText(result.voices[0])}
         </Message>
       ) : (
         <Single result={result} total={result.voices[0].total} voice={analysis?.voices[0]} />
@@ -103,7 +103,7 @@ function Versus({ result }: { result: PerformanceResult }) {
           {voice.total === null ? (
             <p class="corner-silent">
               <strong>Sem nota</strong>
-              {voice.issues.map((issue) => ISSUES[issue]).join(' ')}
+              {issuesText(voice)}
             </p>
           ) : (
             <>
@@ -192,7 +192,7 @@ function Stamp({ total, note = null }: { total: number; note?: string | null }) 
 function Reservation({ voice }: { voice: VoiceResult }) {
   return voice.total !== null && voice.issues.length > 0 ? (
     <p class="reservation">
-      <TriangleAlert /> <span>Nota com ressalva. {voice.issues.map((issue) => ISSUES[issue]).join(' ')}</span>
+      <TriangleAlert /> <span>Nota com ressalva. {issuesText(voice)}</span>
     </p>
   ) : null;
 }

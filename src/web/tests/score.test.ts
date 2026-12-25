@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { bestLine, strokes, verseSpan } from '@/analysis';
+import { bestLine, strokes, syllables, verseSpan } from '@/analysis';
 import type { AnalyzedNote, AnalyzedVoice, MelodyNote } from '@/protocol';
-import { centsText, groupSingers, onsetText, praise, rank, sharedText, usualCents, usualOnset } from '@/score';
+import {
+  centsText, entryText, FACTORY, groupSingers, levelOf, noteName, offText, onsetText, praise, proofText, rank, sharedText, sharesOf, totalsText, usualCents,
+  usualOnset, verdict,
+} from '@/score';
+import { bands, bandText, TIME, TUNE } from '@/spread';
 import { buildLane, pageAt } from '../tv/notes/pages';
 import { peopleText } from '../tv/scenes/Announce';
 
@@ -54,6 +58,96 @@ describe('tendência da voz', () => {
   it('só fala do que dá para notar', () => {
     expect([0, 11, 13, -13].map(centsText)).toEqual(['bem no tom', 'bem no tom', 'um pouco acima do tom', 'um pouco abaixo do tom']);
     expect([0, -24, 40, -40].map(onsetText)).toEqual(['bem na hora', 'bem na hora', 'um pouco atrasado', 'um pouco adiantado']);
+  });
+});
+
+describe('nota por nota', () => {
+  const note = (change: Partial<AnalyzedNote>): AnalyzedNote => ({ ...heard(0), ...change });
+
+  it('diz como cada nota foi cantada', () => {
+    expect(verdict(note({ hit: 1 }))).toBe('Acertou');
+    expect(verdict(note({ hit: 0.6 }))).toBe('Acertou');
+    expect(verdict(note({ hit: 0.59 }))).toBe('Acertou um pedaço');
+    expect(verdict(note({ hit: 0.15 }))).toBe('Fora do tom');
+    expect(verdict(note({ sung: 0.1, hit: 0 }))).toBe('Não cantou');
+  });
+
+  it('não culpa quem canta pelo que o microfone não ouviu', () => {
+    expect(verdict(note({ heard: false, sung: 0, hit: 0 }))).toBe('Sem som do microfone');
+    expect(offText(note({ heard: false, cents: 0 }))).toBeNull();
+  });
+
+  it('trecho livre e trecho falado não têm afinação', () => {
+    expect(verdict(note({ kind: 'freestyle', sung: 0, hit: 0 }))).toBe('Trecho livre');
+    expect(verdict(note({ kind: 'rap', hit: 0 }))).toBe('Falou');
+    expect(verdict(note({ kind: 'rap', sung: 0, hit: 0 }))).toBe('Não cantou');
+  });
+
+  it('dá as medidas em palavras', () => {
+    expect([0.4, 1, 12.4, -80].map((cents) => offText(note({ cents })))).toEqual(['bem no tom', '1 centésimo acima do tom', '12 centésimos acima do tom', '80 centésimos abaixo do tom']);
+    expect([null, 0.2, 40, -25.6].map((onsetMs) => entryText(note({ onsetMs })))).toEqual([null, 'entrou na hora', 'entrou 40 ms depois', 'entrou 26 ms antes']);
+    expect([60, 61, 71, 48, 69.4, -1].map(noteName)).toEqual(['Dó', 'Dó#', 'Si', 'Dó', 'Lá', 'Si']);
+  });
+
+  it('a sílaba comprida vale para todas as notas dela', () => {
+    expect(syllables(['Lá', '~', '', 'vai'].map((text) => note({ text })))).toEqual(['Lá', 'Lá', 'Lá', 'vai']);
+    expect(syllables([note({ text: '~' })])).toEqual(['']);
+  });
+});
+
+describe('medidas em faixas', () => {
+  it('conta cada medida na faixa mais próxima e junta os extremos', () => {
+    const counted = bands([0, 9, -9.9, 11, 31, -400, 5000], TUNE);
+    expect(counted).toHaveLength(11);
+    expect(counted.filter((b) => b.count > 0)).toEqual([{ middle: -100, count: 1 }, { middle: 0, count: 3 }, { middle: 20, count: 1 }, { middle: 40, count: 1 }, { middle: 100, count: 1 }]);
+    expect(bands([], TIME).every((b) => b.count === 0)).toBe(true);
+  });
+
+  it('o nome da faixa diz o que cabe nela', () => {
+    expect([0, 20, -40, 100, -100].map((middle) => bandText(middle, TUNE))).toEqual([
+      'no tom', 'de 10 a 30 centésimos acima', 'de 30 a 50 centésimos abaixo', 'mais de 90 centésimos acima', 'mais de 90 centésimos abaixo',
+    ]);
+    expect([0, 50, -250].map((middle) => bandText(middle, TIME))).toEqual(['na hora', 'de 25 a 75 ms depois', 'mais de 225 ms antes']);
+  });
+});
+
+describe('totais e conferência', () => {
+  it('põe as notas numa linha, sem inventar a que falta', () => {
+    expect(totalsText([{ total: 87.34 }])).toBe('87,3');
+    expect(totalsText([{ total: 100 }, { total: 57.3 }])).toBe('100,0 × 57,3');
+    expect(totalsText([{ total: null }, { total: 57.3 }])).toBe('– × 57,3');
+    expect(totalsText([{ total: null }])).toBeNull();
+    expect(totalsText([])).toBeNull();
+  });
+
+  it('diz o que a conferência encontrou', () => {
+    const proof = (matches: boolean, stored: number, total: number | null) => proofText({ matches, engine: { stored, current: 2 }, voices: [{ total, criteria: { pitch: 90, accuracy: 90, rhythm: null, continuity: 90 } }] });
+    expect(proof(true, 2, 90)).toBe('Conferida: a conta deu a mesma nota.');
+    expect(proof(false, 1, 91.2)).toBe('A conta mudou numa atualização: hoje daria 91,2. Vale a nota guardada.');
+    expect(proof(false, 1, null)).toContain('hoje daria sem nota');
+    expect(proof(false, 2, 90)).toBe('A conta não bateu com a nota guardada.');
+  });
+});
+
+describe('ajustes da pontuação', () => {
+  it('a parte de cada um soma sempre cem', () => {
+    expect(sharesOf(FACTORY)).toEqual(FACTORY);
+    expect(Object.values(sharesOf({ pitchWeight: 1, accuracyWeight: 1, rhythmWeight: 1, continuityWeight: 0 }))).toEqual([34, 33, 33, 0]);
+    expect(Object.values(sharesOf({ pitchWeight: 100, accuracyWeight: 0, rhythmWeight: 0, continuityWeight: 0 }))).toEqual([100, 0, 0, 0]);
+    for (const [a, b, c, d] of [[5, 95, 35, 70], [55, 5, 5, 5], [15, 15, 15, 40]] as const) {
+      const shares = Object.values(sharesOf({ pitchWeight: a, accuracyWeight: b, rhythmWeight: c, continuityWeight: d }));
+      expect(shares.reduce((x, y) => x + y)).toBe(100);
+    }
+  });
+
+  it('com tudo em zero valem os pesos de fábrica, como no servidor', () => {
+    expect(sharesOf({ pitchWeight: 0, accuracyWeight: 0, rhythmWeight: 0, continuityWeight: 0 })).toEqual(FACTORY);
+  });
+
+  it('reconhece a exigência pelas folgas', () => {
+    expect(levelOf({ pitchTolerance: 30, rhythmTolerance: 80 })).toBe('normal');
+    expect(levelOf({ pitchTolerance: 45, rhythmTolerance: 120 })).toBe('easy');
+    expect(levelOf({ pitchTolerance: 45, rhythmTolerance: 80 })).toBeNull();
   });
 });
 

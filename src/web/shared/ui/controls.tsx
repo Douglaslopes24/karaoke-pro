@@ -26,7 +26,8 @@ export function Switch({ label, hint, checked, disabled, onChange }: SwitchProps
 
 interface SegmentedProps<T extends string> {
   label: string;
-  value: T;
+  /** Nulo quando nenhuma das opções é a de agora. */
+  value: T | null;
   options: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
 }

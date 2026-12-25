@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ArrowLeft, Search, X } from 'lucide-preact';
+import { Search, X } from 'lucide-preact';
 import { signal } from '@preact/signals';
 import { api } from '@/api';
 import { count } from '@/format';
@@ -8,7 +8,8 @@ import { realtime } from '@/realtime';
 import { navigate } from '@/router';
 import { message } from '@/session';
 import { inkFor, inkGradient } from '@/ui/visuals';
-import { Endless, LetterBar } from '../parts/SongViews';
+import { BackHeader } from '../parts/BackHeader';
+import { LetterBar, Songs } from '../parts/SongViews';
 import { libraryVersion, songList, type SongFilter } from '../songs';
 import { EmptyLibrary } from './Home';
 
@@ -96,7 +97,7 @@ export function SongsPage() {
           />
         )}
       </header>
-      <Endless
+      <Songs
         list={songList(filter)}
         view="rows"
         empty={
@@ -107,20 +108,6 @@ export function SongsPage() {
         }
       />
     </>
-  );
-}
-
-export function BackHeader({ title, detail }: { title: string; detail?: string }) {
-  return (
-    <header class="back-header">
-      <button type="button" class="icon-button" aria-label="Voltar" onClick={() => (history.length > 1 ? history.back() : navigate('/'))}>
-        <ArrowLeft size={24} />
-      </button>
-      <div>
-        <h1>{title}</h1>
-        {detail && <p class="hint">{detail}</p>}
-      </div>
-    </header>
   );
 }
 
@@ -235,7 +222,7 @@ export function ArtistPage({ id }: { id: number }) {
   return (
     <>
       <BackHeader title={artist?.name ?? ' '} detail={artist ? count(artist.songs, 'música', 'músicas') : ' '} />
-      <Endless list={songList({ artist: id })} view="cards" empty={<div class="empty">Nenhuma música deste artista.</div>} />
+      <Songs list={songList({ artist: id })} view="cards" empty={<div class="empty">Nenhuma música deste artista.</div>} />
     </>
   );
 }
@@ -245,7 +232,7 @@ export function GenrePage({ name }: { name: string }) {
   return (
     <>
       <BackHeader title={name} detail={list.total.value === null ? ' ' : count(list.total.value, 'música', 'músicas')} />
-      <Endless list={list} view="cards" empty={<div class="empty">Nenhuma música deste gênero.</div>} />
+      <Songs list={list} view="cards" empty={<div class="empty">Nenhuma música deste gênero.</div>} />
     </>
   );
 }
@@ -257,7 +244,7 @@ export function FavoritesPage() {
       <header class="page-title">
         <h1>Favoritas</h1>
       </header>
-      <Endless
+      <Songs
         list={songList({ favorites: true })}
         view="cards"
         empty={

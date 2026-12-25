@@ -39,6 +39,65 @@
   justify-self: start;
 }
 
+.module .segmented {
+  justify-self: start;
+  background: var(--bg);
+}
+
+.module .segmented button {
+  padding: 0 13px;
+}
+
+/* Módulos de alturas diferentes, empilhados em quantas colunas couberem. */
+.modules {
+  columns: 2 330px;
+  column-gap: 16px;
+  margin-bottom: 16px;
+}
+
+.modules > .module {
+  break-inside: avoid;
+}
+
+.modules > .module + .module {
+  margin-top: 16px;
+}
+
+/* Um botão de girar: o que é, quanto vale e o curso dele. */
+.dial {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 14px;
+}
+
+.dial > span {
+  font-weight: 620;
+}
+
+.dial small {
+  display: block;
+  color: var(--text-3);
+  font-size: 0.86rem;
+  font-weight: 450;
+}
+
+.dial b {
+  font: 850 1.8rem/1 var(--display);
+}
+
+.dial .slider {
+  grid-column: 1 / -1;
+}
+
+.etch {
+  color: var(--text-3);
+  font: 680 0.78rem/1 var(--body);
+  font-stretch: 84%;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
 .notice {
   padding: 12px 14px;
   border-radius: var(--radius);

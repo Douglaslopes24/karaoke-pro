@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { Heart, House, ListMusic, MicVocal, MoreHorizontal, Music2, Rows3, Users, WifiOff } from 'lucide-preact';
+import { Heart, House, ListMusic, MicVocal, MoreHorizontal, Music2, Rows3, Trophy, Users, WifiOff } from 'lucide-preact';
 import { realtime } from '@/realtime';
 import { match, navigate, path } from '@/router';
 import { isOperator, session, sessionError } from '@/session';
@@ -12,6 +12,9 @@ import { MorePage } from './pages/More';
 import { PairPage } from './pages/Pair';
 import { PeoplePage } from './pages/People';
 import { PlaylistPage, PlaylistsPage } from './pages/Playlists';
+import { ScorePage } from './pages/Score';
+import { ScoresPage } from './pages/Scores';
+import { ScoringPage } from './pages/Scoring';
 import { Deck } from './parts/Deck';
 import { QueueList } from './parts/Queue';
 import { SongSheet } from './parts/SongSheet';
@@ -30,6 +33,7 @@ const TABS = [
   { to: '/favoritas', label: 'Favoritas', icon: Heart, only: 'rail' },
   { to: '/listas', label: 'Listas', icon: Rows3, only: 'rail' },
   { to: '/fila', label: 'Fila', icon: ListMusic, only: 'narrow' },
+  { to: '/placar', label: 'Placar', icon: Trophy, only: 'rail' },
   { to: '/cantores', label: 'Cantores', icon: Users, only: '' },
   { to: '/mais', label: 'Mais', icon: MoreHorizontal, only: '' },
 ];
@@ -110,6 +114,7 @@ function Page() {
   const artist = match('/artistas/:id');
   const genre = match('/generos/:name');
   const playlist = match('/listas/:id');
+  const performance = match('/placar/:id');
   if (artist) {
     return <ArtistPage key={artist.id} id={Number(artist.id)} />;
   }
@@ -120,6 +125,10 @@ function Page() {
 
   if (playlist) {
     return <PlaylistPage key={playlist.id} id={Number(playlist.id)} />;
+  }
+
+  if (performance) {
+    return <ScorePage key={performance.id} id={Number(performance.id)} />;
   }
 
   switch (path.value) {
@@ -133,12 +142,16 @@ function Page() {
       return <FavoritesPage />;
     case '/listas':
       return <PlaylistsPage />;
+    case '/placar':
+      return <ScoresPage />;
     case '/cantores':
       return <PeoplePage />;
     case '/mais':
       return <MorePage />;
     case '/mais/microfones':
       return isOperator.value ? <MicrophonesPage /> : <MorePage />;
+    case '/mais/pontuacao':
+      return isOperator.value ? <ScoringPage /> : <MorePage />;
     case '/fila':
       return wide.value ? <HomePage /> : <QueuePage />;
     default:

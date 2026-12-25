@@ -5,6 +5,7 @@ import { api } from '@/api';
 import { clock, count } from '@/format';
 import type { QueueItem, StageState } from '@/protocol';
 import { realtime } from '@/realtime';
+import { match, navigate } from '@/router';
 import { isOperator } from '@/session';
 import { countdown, positionAt, useServerClock } from '@/stage';
 import { confirm, run, Sheet, Slider, toast } from '@/ui/controls';
@@ -12,6 +13,7 @@ import { Avatar, Poster } from '@/ui/visuals';
 import { lineupText } from '@/lineup';
 import { silentMicrophone } from '@/microphones';
 import { wide } from '../state';
+import { StageScore, stageScore, stageTotals } from './StageScore';
 import { GuideVolume, MusicVolume, VoiceVolume } from './Volume';
 
 const stageTopic = realtime.topic('stage');
@@ -52,7 +54,7 @@ export function Deck() {
           <Poster title={item.song.title} artist={item.song.artist} cover={item.song.cover} />
         </span>
         <span class="deck-text">
-          <span class="deck-label">{label(stage, now)}</span>
+          <span class="deck-label">{[label(stage, now), stage.phase !== 'announcing' && stageTotals(stage)].filter(Boolean).join(' · ')}</span>
           <strong class="ellipsis">{item.song.title}</strong>
           <span class="ellipsis">{lineupText(item.singers.map((s) => s.participant), item.mode, item.duet)}</span>
         </span>
@@ -60,7 +62,7 @@ export function Deck() {
       {isOperator.value && <Transport stage={stage} compact={!wide.value} />}
       {wide.value ? (
         <>
-          {stage.position ? <Progress stage={stage} now={now} /> : <QueueSummary />}
+          {stage.position ? <Progress stage={stage} now={now} /> : stage.phase === 'results' ? <SeeResult stage={stage} /> : <QueueSummary />}
           {isOperator.value && <MusicVolume />}
         </>
       ) : (
@@ -86,7 +88,7 @@ function label(stage: StageState, now: number): string {
     case 'paused':
       return 'Em pausa';
     case 'results':
-      return 'Resultado na televisão';
+      return 'Resultado';
   }
 }
 
@@ -96,7 +98,7 @@ function fraction(stage: StageState, now: number): number {
 
 function Transport({ stage, compact }: { stage: StageState; compact: boolean }) {
   const inSong = stage.phase === 'playing' || stage.phase === 'paused';
-  const counting = stage.phase === 'announcing' && stage.continuesAt !== null;
+  const counting = stage.continuesAt !== null;
   const running = stage.phase === 'playing';
   const main = running ? (
     <button type="button" class="play" aria-label="Pausar" onClick={() => void command('pause')}>
@@ -114,7 +116,7 @@ function Transport({ stage, compact }: { stage: StageState; compact: boolean }) 
   return (
     <span class="transport">
       {counting ? (
-        <button type="button" class="deck-button" aria-label="Segurar a contagem" onClick={() => void command('pause')}>
+        <button type="button" class="deck-button" aria-label={stage.phase === 'results' ? 'Deixar o resultado na televisão' : 'Segurar a contagem'} onClick={() => void command('pause')}>
           <Pause size={22} />
         </button>
       ) : (
@@ -176,6 +178,19 @@ function QueueSummary() {
   return <span class="deck-summary">{items > 0 && `${count(items, 'música', 'músicas')} na fila, ${Math.max(1, Math.round(queue!.durationMs / 60000))} min`}</span>;
 }
 
+function SeeResult({ stage }: { stage: StageState }) {
+  const result = stageScore(stage)?.result;
+  return (
+    <span class="deck-summary">
+      {result && !match(`/placar/${result.id}`) && (
+        <button type="button" class="button small" onClick={() => navigate(`/placar/${result.id}`)}>
+          Ver o resultado
+        </button>
+      )}
+    </span>
+  );
+}
+
 /** O palco inteiro numa folha: no celular é aqui que ficam os comandos. */
 function StageSheet({ stage, item, now }: { stage: StageState; item: QueueItem; now: number }) {
   const close = () => {
@@ -203,6 +218,7 @@ function StageSheet({ stage, item, now }: { stage: StageState; item: QueueItem; 
         </div>
       </div>
       {stage.position && <Progress stage={stage} now={now} />}
+      <StageScore stage={stage} item={item} onLeave={close} />
       {isOperator.value && (
         <>
           <Transport stage={stage} compact={false} />

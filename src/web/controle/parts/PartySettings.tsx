@@ -1,13 +1,7 @@
-import { useEffect, useState } from 'preact/hooks';
-import { api } from '@/api';
-import { run, Segmented, Switch } from '@/ui/controls';
+import type { StageSettings } from '@/protocol';
+import { Segmented, Switch } from '@/ui/controls';
+import { useSettings } from '@/ui/scoring';
 import { MusicVolume } from './Volume';
-
-interface StageSettings {
-  autoPlay: boolean;
-  announceSeconds: number;
-  resultsSeconds: number;
-}
 
 const PAUSES = [
   { value: '0', label: 'Sem pausa' },
@@ -19,17 +13,7 @@ const PAUSES = [
 
 /** O ritmo da festa: volume, emenda entre as músicas e tempo de troca de cantor. */
 export function PartySettings() {
-  const [settings, setSettings] = useState<StageSettings | null>(null);
-  useEffect(() => {
-    void run(async () => setSettings(await api.get('/api/settings/stage')));
-  }, []);
-
-  const save = (change: Partial<StageSettings>) => {
-    if (settings) {
-      void run(async () => setSettings(await api.patch('/api/settings/stage', change)));
-    }
-  };
-
+  const [settings, save] = useSettings<StageSettings>('stage');
   return (
     <section class="block">
       <h2>A festa</h2>
@@ -39,10 +23,15 @@ export function PartySettings() {
       </div>
       {settings && (
         <>
-          <Switch label="Chamar a próxima sozinha" hint="Acabou uma música, a seguinte da fila entra no palco." checked={settings.autoPlay} onChange={(autoPlay) => save({ autoPlay })} />
+          <Switch label="Chamar a próxima sozinha" hint="Acabou uma música, a seguinte da fila entra no palco." checked={settings.autoPlay} onChange={(autoPlay) => void save({ autoPlay })} />
           <div class="field">
             <span>Tempo para pegar o microfone</span>
-            <Segmented label="Tempo para pegar o microfone" value={String(settings.announceSeconds) as (typeof PAUSES)[number]['value']} options={PAUSES} onChange={(value) => save({ announceSeconds: Number(value) })} />
+            <Segmented
+              label="Tempo para pegar o microfone"
+              value={PAUSES.find((p) => Number(p.value) === settings.announceSeconds)?.value ?? null}
+              options={PAUSES}
+              onChange={(value) => void save({ announceSeconds: Number(value) })}
+            />
           </div>
         </>
       )}

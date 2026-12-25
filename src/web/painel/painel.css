@@ -146,14 +146,6 @@ main {
   gap: 16px;
 }
 
-.etch {
-  color: var(--text-3);
-  font: 680 0.78rem/1 var(--body);
-  font-stretch: 84%;
-  letter-spacing: 0.02em;
-  text-transform: none;
-}
-
 .pairing .qr {
   max-width: 300px;
 }
@@ -386,6 +378,33 @@ main {
 .input-row .select {
   flex: none;
   width: auto;
+}
+
+/* Pontuação */
+.score-line {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 11px 0;
+}
+
+.score-line > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.score-line b {
+  font: 800 1.7rem/1 var(--display);
+  white-space: nowrap;
+}
+
+.proof-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 5px;
+  font-size: 0.9rem;
 }
 
 /* Biblioteca */

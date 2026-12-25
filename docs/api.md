@@ -44,7 +44,7 @@ em `camelCase`. Cada linha diz o papel mínimo; um teste confere esta página co
 | --- | --- | --- |
 | `GET /api/home` | convidado | prateleiras da página inicial |
 | `GET /api/songs` | convidado | busca: `q`, `artist`, `genre`, `letter`, `media`, `scored`, `favorites`, `favoritesOf`, `sort`, `offset`, `limit` |
-| `GET /api/songs/{id}` | convidado | uma música e a referência de pontuação dela |
+| `GET /api/songs/{id}` | convidado | uma música, a referência de pontuação dela e, em `scoring`, se a pontuação está ligada |
 | `PUT /api/songs/{id}` | operador | corrige `title`, `artist`, `genre`, `year`, `lyricsOffsetMs` |
 | `PUT /api/songs/{id}/favorite` | convidado | favorita da casa, ou de `?participant=` |
 | `DELETE /api/songs/{id}/favorite` | convidado | desfaz |

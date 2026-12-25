@@ -109,8 +109,8 @@ Em **Painel › Pontuação** dá para esconder a faixa e a nota ao vivo.
 
 ## Resultado
 
-Fica 18 segundos na tela, ou o tempo escolhido no painel. Quando a próxima música é chamada, o cartaz
-dela é colado por cima.
+Fica 18 segundos na tela, ou o tempo escolhido em **Painel › Pontuação**. Quando a próxima música é
+chamada, o cartaz dela é colado por cima. A comparação completa fica no **Placar** do tablet.
 
 | Nota | Categoria |
 | --- | --- |

@@ -102,6 +102,8 @@ public sealed class StageService : BackgroundService
 
     // Só a linha dos comandos altera os campos abaixo.
     private volatile StageState _state = new() { Phase = StagePhase.Idle };
+    // O que se vê de fora: muda em passo completo, e entre a música e o resultado dela não aparece um palco vazio.
+    private volatile StageState _shown = new() { Phase = StagePhase.Idle };
     private SongMedia? _media;
     private long _take;
     private bool _isArmed;
@@ -151,8 +153,8 @@ public sealed class StageService : BackgroundService
     {
         get
         {
-            var state = _state;
-            return state with { Position = CurrentPosition(state) };
+            var shown = _shown;
+            return shown with { Position = ReferenceEquals(shown, _state) ? CurrentPosition(shown) : _published };
         }
     }
 
@@ -347,6 +349,12 @@ public sealed class StageService : BackgroundService
         {
             // Um defeito aqui não pode calar o karaokê para sempre.
             _log.LogError(error, "Falha na condução do palco");
+        }
+
+        if (!ReferenceEquals(_shown, _state))
+        {
+            // O passo parou no meio: mostra o que ficou.
+            Set(_state);
         }
     }
 
@@ -692,6 +700,7 @@ public sealed class StageService : BackgroundService
     private void Set(StageState state)
     {
         _state = state;
+        _shown = state;
         StateChanged?.Invoke();
     }
 

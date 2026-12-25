@@ -9,7 +9,7 @@ import { isOperator, message } from '@/session';
 import { askText, confirm, run } from '@/ui/controls';
 import { inkFor, inkGradient, Poster } from '@/ui/visuals';
 import { openSong } from '../state';
-import { BackHeader } from './Catalog';
+import { BackHeader } from '../parts/BackHeader';
 
 export function PlaylistsPage() {
   const playlists = realtime.topic('playlists').value;

@@ -100,6 +100,8 @@ export interface SongDetails {
   reference: { source: string; parts: number; noteCount: number; problem: string | null } | null;
   /** Correção da letra em relação ao som; positiva, a letra aparece mais tarde. */
   lyricsOffsetMs: number;
+  /** A pontuação está ligada nesta festa. */
+  scoring: boolean;
 }
 
 export interface Artist {
@@ -201,6 +203,13 @@ export interface SongSheet {
   video: { url: string; gapMs: number } | null;
   videoProblem: string | null;
   cdg: string | null;
+}
+
+/** O ritmo da festa. */
+export interface StageSettings {
+  autoPlay: boolean;
+  announceSeconds: number;
+  resultsSeconds: number;
 }
 
 export interface ScreenSettings {
@@ -414,6 +423,26 @@ export interface PerformanceAnalysis {
   rhythmTolerance: number;
   tuningCents: number;
   voices: AnalyzedVoice[];
+}
+
+/** A conta de uma nota guardada, refeita a partir das medidas. */
+export interface ScoreProof {
+  matches: boolean;
+  engine: { stored: number; current: number };
+  voices: { total: number | null; criteria: Criteria }[];
+}
+
+/** Como a nota é dada. Vale a proporção entre os pesos; as tolerâncias são em centésimos de semitom e em milissegundos. */
+export interface ScoringSettings {
+  enabled: boolean;
+  pitchWeight: number;
+  accuracyWeight: number;
+  rhythmWeight: number;
+  continuityWeight: number;
+  pitchTolerance: number;
+  rhythmTolerance: number;
+  showNotes: boolean;
+  showLiveScore: boolean;
 }
 
 export type NameOrder = 'auto' | 'artistFirst' | 'titleFirst';

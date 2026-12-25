@@ -2,6 +2,8 @@ using System.Text.RegularExpressions;
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Library;
+using KaraokePro.Core.Settings;
+using KaraokePro.Scoring;
 using KaraokePro.Server.Security;
 
 namespace KaraokePro.Server.Api;
@@ -31,7 +33,7 @@ internal static partial class LibraryApi
                 Limit = limit ?? 60,
             })).RequireRole(DeviceRole.Guest);
 
-        app.MapGet("/api/songs/{id:long}", (long id, SongRepository songs) =>
+        app.MapGet("/api/songs/{id:long}", (long id, SongRepository songs, SettingsStore settings) =>
         {
             var song = songs.Find(id);
             if (song is null)
@@ -46,8 +48,9 @@ internal static partial class LibraryApi
                     song,
                     reference = reference is null ? null : new { reference.Source, reference.Parts, reference.NoteCount, reference.Problem },
                     lyricsOffsetMs = songs.Media(id)?.LyricsOffsetMs ?? 0,
+                    scoring = settings.Get<ScoringSettings>().Enabled,
                 },
-                KaraokePro.Core.Settings.SettingsStore.Json);
+                SettingsStore.Json);
         }).RequireRole(DeviceRole.Guest);
 
         app.MapPut("/api/songs/{id:long}/favorite", (long id, long? participant, SongRepository songs) =>
@@ -66,7 +69,7 @@ internal static partial class LibraryApi
             => songs.Artists(q, letter, offset ?? 0, limit ?? 100)).RequireRole(DeviceRole.Guest);
 
         app.MapGet("/api/artists/{id:long}", (long id, SongRepository songs)
-            => songs.FindArtist(id) is { } artist ? Results.Json(artist, KaraokePro.Core.Settings.SettingsStore.Json) : ApiErrors.NotFound("Artista não encontrado.")).RequireRole(DeviceRole.Guest);
+            => songs.FindArtist(id) is { } artist ? Results.Json(artist, SettingsStore.Json) : ApiErrors.NotFound("Artista não encontrado.")).RequireRole(DeviceRole.Guest);
 
         app.MapGet("/api/genres", (SongRepository songs) => songs.Genres()).RequireRole(DeviceRole.Guest);
 

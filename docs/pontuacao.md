@@ -97,16 +97,41 @@ nunca a música. O número só aparece depois de umas oito notas cantadas.
 
 No fim, espera a voz que ainda está a caminho, faz a conta definitiva e guarda.
 
+## Ver de onde a nota saiu
+
+No tablet e no celular, **Placar** lista as apresentações, da mais nova para a mais antiga. Cada uma
+abre o cartaz com a nota, as quatro partes e a comparação com a melodia:
+
+- **Verso a verso**: a nota de cada linha da letra. Tocar numa barra abre a linha, com a voz desenhada
+  sobre a melodia; tocar numa nota diz como ela foi cantada, a que distância do tom e da hora.
+- **Na música inteira**: como as notas se espalharam em volta do tom e da hora certa. É o que mostra se
+  a pessoa canta sempre um pouco baixo ou se erra para os dois lados.
+- **Tabelas**: os mesmos números, sem gráfico.
+
+Durante a música, tocar no nome dela na barra de baixo mostra a nota e as partes até ali. Com
+`showLiveScore` desligada o número não aparece em tela nenhuma antes do fim.
+
 ## Conferir uma nota
 
 Junto com cada apresentação ficam as medidas da voz, a melodia e as regras do dia (`AnalysisFile`, de 5
 a 8 KB por minuto). São números: não há som gravado, nem como refazê-lo a partir deles.
-`POST /api/performances/{id}/verify` refaz a conta e diz se bate. `engine` é a versão da conta; se ela
-mudar numa atualização, a nota antiga continua como foi dada.
+`POST /api/performances/{id}/verify` refaz a conta e diz se bate; é o botão **Conferir**, no resultado e
+no painel. `engine` é a versão da conta; se ela mudar numa atualização, a nota antiga continua como foi
+dada.
 
 ## Configurações
 
-Seção `scoring` de [`/api/settings`](api.md#configurações):
+Em **Painel › Pontuação** ou, no tablet de quem opera, **Mais › Pontuação**. As três exigências prontas
+são só pares de tolerâncias:
+
+| Exigência | Tom | Hora |
+| --- | --- | --- |
+| Tranquila | 45 centésimos | 120 ms |
+| Normal | 30 | 80 |
+| Exigente | 20 | 50 |
+
+Uma mudança vale na hora, inclusive para a música que está tocando, que é recalculada desde o começo. As
+notas já guardadas não mudam. Seção `scoring` de [`/api/settings`](api.md#configurações):
 
 | Campo | De fábrica | Limites |
 | --- | --- | --- |

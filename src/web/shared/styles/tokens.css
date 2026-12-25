@@ -36,6 +36,9 @@
   /* Vozes: contrastam também para quem não distingue vermelho e verde */
   --voice-1: var(--yellow);
   --voice-2: var(--cyan);
+  /* As mesmas tintas em áreas cheias de gráfico, onde as puras ofuscariam */
+  --voice-1-fill: #c49200;
+  --voice-2-fill: #2397c2;
 
   --display: 'Big Shoulders Display Variable', 'Arial Narrow', Impact, sans-serif;
   --body: 'Archivo Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

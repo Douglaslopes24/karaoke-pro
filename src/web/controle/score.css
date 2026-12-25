@@ -1,0 +1,753 @@
+/* Placar: o resultado de cada apresentação, colado como na televisão, e de onde a nota saiu. */
+.voice-1 {
+  --voice: var(--voice-1);
+  --fill: var(--voice-1-fill);
+}
+
+.voice-2 {
+  --voice: var(--voice-2);
+  --fill: var(--voice-2-fill);
+}
+
+.comparison,
+.stage-score {
+  --melody: #6b645e;
+}
+
+/* Lista -------------------------------------------------------------------- */
+.song-text small {
+  font-size: 0.84rem;
+}
+
+.row-totals {
+  display: grid;
+  flex: none;
+  gap: 4px;
+  justify-items: end;
+}
+
+.row-totals b {
+  font: 880 1.9rem/0.95 var(--display);
+}
+
+.row-totals [class^='voice'] {
+  padding-left: 9px;
+  border-left: 4px solid var(--voice);
+  font-size: 1.55rem;
+}
+
+.row-totals .beaten {
+  color: var(--text-3);
+}
+
+/* Cartaz com a nota -------------------------------------------------------- */
+.report {
+  display: grid;
+  align-items: start;
+  gap: 28px;
+}
+
+.placard {
+  display: grid;
+  gap: 18px;
+  overflow: hidden;
+  padding: 20px 22px 22px;
+  border-radius: var(--radius);
+  color: var(--black);
+}
+
+.placard > header {
+  display: grid;
+  gap: 5px;
+  padding-bottom: 14px;
+  border-bottom: 5px solid;
+}
+
+.placard h2 {
+  font-size: 2.1rem;
+  font-weight: 890;
+  overflow-wrap: anywhere;
+}
+
+.placard header p {
+  font-size: 0.95rem;
+  font-weight: 620;
+}
+
+.side {
+  position: relative;
+  display: grid;
+  gap: 15px;
+  justify-items: start;
+  align-content: start;
+  min-width: 0;
+}
+
+.side .total {
+  margin: 6px 0 2px;
+  font: 900 clamp(8rem, 20vw, 10.5rem)/0.75 var(--display);
+  letter-spacing: -0.02em;
+}
+
+.side .total small {
+  font-size: 0.36em;
+}
+
+.side .rank {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.side .rank strong {
+  padding: 5px 13px 8px;
+  background: var(--black);
+  color: var(--paper);
+  font: 900 1.9rem/0.95 var(--display);
+  text-transform: uppercase;
+  transform: rotate(-1.4deg);
+}
+
+.no-total {
+  max-width: 36ch;
+  font-weight: 620;
+}
+
+.no-total strong {
+  display: block;
+  margin-bottom: 6px;
+  font: 900 3.4rem/0.9 var(--display);
+  text-transform: uppercase;
+}
+
+.placard-people {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.placard-people .avatar {
+  border: 2px solid var(--black);
+}
+
+.placard-people .avatar + .avatar {
+  margin-left: -15px;
+}
+
+.placard-people strong {
+  font-size: 1.08rem;
+  font-weight: 720;
+  overflow-wrap: anywhere;
+}
+
+/* Dois microfones: metade do cartaz para cada voz. */
+.versus .placard {
+  overflow: visible;
+  padding: 0;
+  border-radius: 0;
+  color: var(--text);
+}
+
+.versus .placard > header {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.placard-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  color: var(--black);
+}
+
+.placard-sides .side {
+  padding: 18px 18px 20px;
+  background: linear-gradient(118deg, #ffd93b, #ff9a1f);
+}
+
+.placard-sides .voice-2 {
+  background: linear-gradient(118deg, #35c6f8, #8fe36b);
+}
+
+.placard-sides .total {
+  font-size: clamp(5.2rem, 14vw, 9rem);
+}
+
+.placard-sides .rank strong {
+  font-size: clamp(1.25rem, 3.4vw, 1.9rem);
+}
+
+.placard-sides .no-total strong {
+  font-size: clamp(2rem, 6vw, 3.4rem);
+}
+
+.won {
+  position: absolute;
+  top: 16px;
+  right: 14px;
+  padding: 3px 9px 6px;
+  border: 3px solid;
+  font: 900 clamp(1.1rem, 3vw, 1.7rem)/0.95 var(--display);
+  text-transform: uppercase;
+  transform: rotate(-7deg);
+}
+
+.placard-joint {
+  justify-self: center;
+  font-size: 1.05rem;
+  font-weight: 620;
+}
+
+.placard-joint b {
+  margin-right: 4px;
+  font: 890 2.4rem/1 var(--display);
+}
+
+/* As quatro partes da nota ------------------------------------------------- */
+.report-card {
+  display: grid;
+  gap: 18px;
+}
+
+.report-card .segmented {
+  justify-self: start;
+}
+
+.report-card .notice {
+  display: flex;
+  gap: 10px;
+}
+
+.notice svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.criteria-list {
+  display: grid;
+  gap: 18px 34px;
+}
+
+.criteria-list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 14px;
+}
+
+.criteria-list dt {
+  font-size: 1.1rem;
+  font-weight: 680;
+  line-height: 1.25;
+}
+
+.criteria-list small {
+  display: block;
+  color: var(--text-2);
+  font-size: 0.88rem;
+  font-weight: 450;
+}
+
+.criteria-list dd {
+  font: 880 2.3rem/0.85 var(--display);
+}
+
+.criteria-list .criteria-meter {
+  grid-column: 1 / -1;
+}
+
+/* O trilho é a mesma tinta, bem clara: o que falta para cem. */
+.criteria-meter {
+  position: relative;
+  overflow: hidden;
+  height: 8px;
+  border-radius: 4px;
+}
+
+.criteria-meter::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--voice);
+  opacity: 0.2;
+}
+
+.criteria-meter span {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--voice);
+}
+
+/* Comparação com a melodia ------------------------------------------------- */
+.comparison {
+  display: grid;
+  gap: 20px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.comparison h2 {
+  font-size: 1.9rem;
+}
+
+.comparison > h2 {
+  margin-top: 14px;
+}
+
+.comparison-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plot {
+  position: relative;
+  padding-left: 42px;
+}
+
+.plot-scale {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34px;
+}
+
+.plot-scale li {
+  position: absolute;
+  right: 0;
+  color: var(--text-3);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.scrubber {
+  position: relative;
+  border-radius: 4px;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.bars {
+  --height: 132px;
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  height: var(--height);
+  background:
+    linear-gradient(var(--line), var(--line)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 0 100% / 100% 1px no-repeat;
+}
+
+.bars > span {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.bars i {
+  width: min(24px, calc(100% - 2px));
+  border-radius: 4px 4px 0 0;
+  background: var(--fill);
+  transition: background 0.12s;
+}
+
+.bars .looked i {
+  filter: brightness(1.25);
+}
+
+.bars .chosen i {
+  background: var(--voice);
+}
+
+/* A escolhida também tem uma marca embaixo: a cor não diz sozinha. */
+.bars .chosen::after {
+  content: '';
+  position: absolute;
+  bottom: -12px;
+  border: 5px solid transparent;
+  border-bottom: 7px solid var(--text);
+  border-top: 0;
+}
+
+.verse-bars .plot-scale li {
+  top: calc((1 - var(--at)) * 132px);
+}
+
+.plot-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 9px;
+  color: var(--text-3);
+  font-size: 0.82rem;
+}
+
+.verse-bars .plot-ends {
+  margin-top: 14px;
+}
+
+.tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: calc(var(--at) * 100%);
+  z-index: 6;
+  display: grid;
+  gap: 1px;
+  width: max-content;
+  max-width: 250px;
+  padding: 9px 13px 10px;
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--black);
+  font-size: 0.88rem;
+  line-height: 1.32;
+  box-shadow: 0 8px 26px rgb(0 0 0 / 0.5);
+  transform: translateX(calc(var(--at) * -100%));
+  pointer-events: none;
+}
+
+.tip strong {
+  font-size: 1.05rem;
+  font-weight: 750;
+}
+
+.verse {
+  display: grid;
+  gap: 16px;
+  padding: 14px 16px 16px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.verse figcaption {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.verse figcaption p {
+  display: grid;
+}
+
+.verse figcaption strong {
+  font-size: 1.16rem;
+  font-weight: 680;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.verse figcaption b {
+  margin-left: 10px;
+  font: 880 2.5rem/0.9 var(--display);
+}
+
+.melody svg {
+  display: block;
+  overflow: visible;
+}
+
+.plot-line {
+  stroke: var(--line);
+}
+
+.plot-hair {
+  stroke: var(--text-2);
+}
+
+.note rect {
+  fill: var(--melody);
+}
+
+.note.golden rect {
+  fill: #8f7b45;
+}
+
+.note.golden path {
+  fill: var(--black);
+}
+
+/* Contorno: está escrita, mas não vale pontos. */
+.note.freestyle rect {
+  fill: none;
+  stroke: var(--melody);
+  stroke-dasharray: 3 3;
+}
+
+.note.rap rect {
+  opacity: 0.6;
+}
+
+.note.looked rect {
+  fill: var(--text-2);
+}
+
+.voice-line {
+  fill: none;
+  stroke: var(--voice);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.melody text {
+  fill: var(--text-2);
+  font: 560 13px var(--body);
+}
+
+.melody text.looked {
+  fill: var(--text);
+  font-weight: 760;
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  color: var(--text-2);
+  font-size: 0.86rem;
+}
+
+.key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.key i {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: var(--melody);
+}
+
+.key .key-note i {
+  width: 18px;
+}
+
+.key .key-voice i {
+  width: 18px;
+  height: 3px;
+  background: var(--voice);
+}
+
+.key .key-inside i {
+  background: var(--fill);
+}
+
+.spreads {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 30px 36px;
+}
+
+.spread {
+  display: grid;
+  gap: 12px;
+}
+
+.spread figcaption {
+  display: grid;
+  gap: 4px;
+}
+
+.spread h3 {
+  font-size: 1.35rem;
+}
+
+.spread figcaption p {
+  color: var(--text-2);
+}
+
+.spread .plot {
+  margin-top: 20px;
+  padding-left: 0;
+}
+
+.spread .bars {
+  --height: 116px;
+  background: linear-gradient(var(--line-strong), var(--line-strong)) 0 100% / 100% 1px no-repeat;
+}
+
+.spread .outside i {
+  background: var(--melody);
+}
+
+.spread .bars b {
+  position: absolute;
+  top: -21px;
+  font-size: 0.88rem;
+  font-weight: 680;
+}
+
+/* A versão em números ------------------------------------------------------ */
+.table {
+  overflow-x: auto;
+}
+
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  text-align: left;
+}
+
+.table caption {
+  padding-bottom: 6px;
+  font: 850 1.35rem/1 var(--display);
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.table th,
+.table td {
+  padding: 10px 14px 10px 6px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 450;
+  vertical-align: top;
+}
+
+.table thead th {
+  color: var(--text-3);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.table tbody th {
+  font-weight: 620;
+}
+
+.table small {
+  display: block;
+  color: var(--text-3);
+  font-size: 0.8rem;
+  font-weight: 450;
+}
+
+.table .number {
+  padding-right: 8px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.table th button {
+  width: 100%;
+  text-align: left;
+}
+
+.table .chosen {
+  background: var(--raised);
+  box-shadow: inset 3px 0 0 var(--voice);
+}
+
+.proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.proof p {
+  flex: 1 1 300px;
+  max-width: 62ch;
+}
+
+/* A nota na folha do palco ------------------------------------------------- */
+.stage-score {
+  display: grid;
+  gap: 12px;
+}
+
+.live-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 13px 16px 14px;
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.live-card p {
+  display: grid;
+  min-width: 0;
+}
+
+.live-card p strong {
+  font-size: 1.08rem;
+  font-weight: 660;
+}
+
+.live-card > b {
+  font: 900 3.3rem/0.8 var(--display);
+}
+
+.live-card dl {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 22px;
+}
+
+.live-card dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  font-size: 0.86rem;
+}
+
+.live-card dt {
+  color: var(--text-2);
+}
+
+.live-card dd {
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-card .criteria-meter {
+  grid-column: 1 / -1;
+  height: 5px;
+}
+
+/* No celular a metade é estreita: o carimbo desce para não cobrir a nota. */
+@media (max-width: 699px) {
+  .won {
+    position: static;
+    justify-self: start;
+    margin-left: 4px;
+    transform: rotate(-3deg);
+  }
+}
+
+@media (min-width: 760px) {
+  .report:not(.versus) {
+    grid-template-columns: minmax(280px, 5fr) minmax(0, 6fr);
+  }
+
+  .report > .comparison,
+  .report > .proof,
+  .report > .hint {
+    grid-column: 1 / -1;
+  }
+
+  .versus .criteria-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

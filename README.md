@@ -21,7 +21,7 @@ O projeto é construído em etapas; cada uma só entra na `main` depois de compi
 | 3. Biblioteca e reprodução musical | pronta |
 | 4. Tela da televisão e letras sincronizadas | pronta |
 | 5. Captura e processamento de voz | pronta |
-| 6. Pontuação vocal | em andamento |
+| 6. Pontuação vocal | pronta |
 | 7. Participantes, rankings e histórico | a fazer |
 | 8. Efeitos de áudio e configurações | a fazer |
 | 9. Testes de estabilidade, desempenho e sincronização | a fazer |

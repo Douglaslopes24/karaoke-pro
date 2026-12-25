@@ -53,6 +53,7 @@ export function SongSheet() {
   };
 
   const fresh = details?.song ?? song;
+  const isScored = song.parts > 0 && details?.scoring !== false;
   return (
     <Sheet
       title={item ? 'Mudar na fila' : 'Cantar'}
@@ -92,9 +93,15 @@ export function SongSheet() {
             {song.artist}
           </button>
           <p class="hint">{[clock(song.durationMs), song.genre, song.year, song.album].filter(Boolean).join(' · ')}</p>
-          <p class={song.parts > 0 ? 'scoring yes' : 'scoring'}>
-            {song.parts > 0 ? <Mic size={17} /> : <MicOff size={17} />}
-            <span>{song.parts > 0 ? (song.parts > 1 ? 'Vale pontos, com duas vozes escritas.' : 'Vale pontos.') : `Não vale pontos: ${details?.reference?.problem ?? 'esta música não tem a melodia de referência.'}`}</span>
+          <p class={isScored ? 'scoring yes' : 'scoring'}>
+            {isScored ? <Mic size={17} /> : <MicOff size={17} />}
+            <span>
+              {isScored
+                ? song.parts > 1
+                  ? 'Vale pontos, com duas vozes escritas.'
+                  : 'Vale pontos.'
+                : `Não vale pontos: ${song.parts > 0 ? 'a pontuação está desligada nesta festa.' : (details?.reference?.problem ?? 'esta música não tem a melodia de referência.')}`}
+            </span>
           </p>
           <div class="song-actions">
             <FavoriteButton song={fresh} />

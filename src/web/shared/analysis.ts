@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError } from './api';
-import type { AnalyzedLine, AnalyzedVoice, PerformanceAnalysis } from './protocol';
+import type { AnalyzedLine, AnalyzedNote, AnalyzedVoice, PerformanceAnalysis } from './protocol';
 
 export interface LoadedAnalysis {
   analysis: PerformanceAnalysis | null;
@@ -45,6 +45,18 @@ export function bestLine(voice: AnalyzedVoice): AnalyzedLine | null {
 function isBetter(line: AnalyzedLine, than: AnalyzedLine): boolean {
   const difference = line.score - than.score;
   return difference > 0.05 || (difference > -0.05 && line.end - line.start > than.end - than.start);
+}
+
+/** Marca de uma nota que continua a sílaba da anterior. */
+export const HELD = '~';
+
+/** O que se canta em cada nota. Quem continua uma sílaba repete a dela. */
+export function syllables(notes: readonly AnalyzedNote[]): string[] {
+  let last = '';
+  return notes.map(({ text }) => {
+    last = text && text !== HELD ? text : last;
+    return last;
+  });
 }
 
 /** Folga antes e depois de uma linha, para ver a voz entrar e sair. */

@@ -1,6 +1,7 @@
 import '@/styles/base.css';
 import '@/styles/desk.css';
 import './controle.css';
+import './score.css';
 import { render } from 'preact';
 import { openSession } from '@/session';
 import { App } from './App';

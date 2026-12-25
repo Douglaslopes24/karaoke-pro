@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { AudioLines, ChevronRight, Heart, ListMusic, LogOut, MicVocal } from 'lucide-preact';
+import { AudioLines, ChevronRight, Heart, ListMusic, LogOut, MicVocal, SlidersHorizontal, Trophy } from 'lucide-preact';
 import { realtime } from '@/realtime';
 import { navigate } from '@/router';
 import { isOperator, leave, renameDevice, session } from '@/session';
@@ -10,6 +10,7 @@ import { PartySettings } from '../parts/PartySettings';
 const ROLES = { display: 'Televisão', guest: 'Convidado: escolhe músicas e cuida dos próprios pedidos', operator: 'Operador: controla a fila e a música', admin: 'Administrador' };
 
 const PLACES = [
+  { to: '/placar', label: 'Placar', icon: Trophy },
   { to: '/artistas', label: 'Artistas', icon: MicVocal },
   { to: '/favoritas', label: 'Favoritas', icon: Heart },
   { to: '/listas', label: 'Listas', icon: ListMusic },
@@ -46,6 +47,13 @@ export function MorePage() {
         <>
           <PartySettings />
           <Microphones />
+          <section class="block">
+            <h2>Pontuação</h2>
+            <p class="hint">Se há nota, com que exigência e o que a televisão mostra dela.</p>
+            <button type="button" class="button" onClick={() => navigate('/mais/pontuacao')}>
+              <SlidersHorizontal size={20} /> Ajustar
+            </button>
+          </section>
         </>
       )}
       <section class="block">
