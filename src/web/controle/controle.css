@@ -1,0 +1,90 @@
+/* Entrada --------------------------------------------------------------- */
+.pair {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 28px 24px;
+  text-align: center;
+}
+
+.pair h1 {
+  font-size: clamp(2.6rem, 9vw, 4rem);
+}
+
+.pair > p {
+  max-width: 34ch;
+  color: var(--text-2);
+}
+
+.pin-dots {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pin-dots span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 58px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: inset 0 -3px 0 var(--line-strong);
+  font: 850 2.3rem/1 var(--display);
+}
+
+.pin-dots.wrong {
+  animation: shake 0.35s;
+}
+
+.pair .pair-error {
+  min-height: 1.45em;
+  color: #ff9d94;
+  font-weight: 600;
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 84px);
+  gap: 10px;
+}
+
+.keypad button {
+  display: grid;
+  place-items: center;
+  height: 66px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  font: 800 2.1rem/1 var(--display);
+  transition: background 0.1s;
+}
+
+.keypad button:active {
+  background: var(--accent);
+  color: var(--black);
+}
+
+.keypad .erase {
+  background: transparent;
+  color: var(--text-2);
+}
+
+.pair .field {
+  width: min(100%, 272px);
+  margin-top: 12px;
+  text-align: left;
+}
+
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}

@@ -1,0 +1,74 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { ago, clock, count, names, points } from '@/format';
+import { composePoster } from '@/ui/visuals';
+
+describe('textos', () => {
+  it('mostra duração como relógio', () => {
+    expect(clock(0)).toBe('0:00');
+    expect(clock(754_900)).toBe('12:34');
+    expect(clock(3_725_000)).toBe('1:02:05');
+    expect(clock(-50)).toBe('0:00');
+  });
+
+  it('concorda singular e plural em português', () => {
+    expect(count(0, 'música', 'músicas')).toBe('0 música');
+    expect(count(1, 'música', 'músicas')).toBe('1 música');
+    expect(count(1250, 'música', 'músicas')).toBe('1.250 músicas');
+  });
+
+  it('usa vírgula decimal nas notas', () => {
+    expect(points(87.25)).toBe('87,3');
+    expect(points(100)).toBe('100,0');
+  });
+
+  it('lista nomes', () => {
+    expect(names([])).toBe('');
+    expect(names(['Bia'])).toBe('Bia');
+    expect(names(['Bia', 'João', 'Rui'])).toBe('Bia, João e Rui');
+  });
+
+  it('conta o tempo passado pelo calendário, não por blocos de 24 horas', () => {
+    const now = new Date(2026, 4, 10, 0, 30);
+    expect(ago(new Date(2026, 4, 10, 0, 29, 40).toISOString(), now)).toBe('agora');
+    expect(ago(new Date(2026, 4, 10, 0, 10).toISOString(), now)).toBe('há 20 min');
+    expect(ago(new Date(2026, 4, 9, 22, 0).toISOString(), now)).toBe('ontem às 22:00');
+  });
+});
+
+describe('cartaz das músicas sem capa', () => {
+  const fits = (title: string) => composePoster(title.toLocaleUpperCase('pt-BR'));
+
+  it('mantém a ordem das palavras e cabe na área', () => {
+    for (const title of ['Oi', 'Evidências', 'Ai Se Eu Te Pego', 'O Que É O Que É', 'Como Nossos Pais Nunca Esqueceram De Cantar Juntos Na Sala']) {
+      const lines = fits(title);
+      expect(lines.map((l) => l.text).join(' ')).toBe(title.toLocaleUpperCase('pt-BR').split(' ').slice(0, 9).join(' '));
+      expect(lines.length).toBeLessThanOrEqual(5);
+      for (const line of lines) {
+        expect(line.y).toBeLessThanOrEqual(250);
+        expect(line.size).toBeGreaterThan(10);
+      }
+    }
+  });
+
+  it('ignora o que está entre parênteses e aceita título vazio', () => {
+    expect(fits('Garota de Ipanema (Ao Vivo) [Remaster]').map((l) => l.text).join(' ')).toBe('GAROTA DE IPANEMA');
+    expect(fits('   ')).toEqual([]);
+  });
+});
+
+describe('rotas', () => {
+  let match: (pattern: string, current?: string) => Record<string, string> | null;
+
+  beforeAll(async () => {
+    vi.stubGlobal('location', { pathname: '/' });
+    vi.stubGlobal('addEventListener', () => {});
+    ({ match } = await import('@/router'));
+  });
+
+  it('casa parâmetros e recusa tamanhos diferentes', () => {
+    expect(match('/artistas/:id', '/artistas/12')).toEqual({ id: '12' });
+    expect(match('/artistas/:id', '/artistas')).toBeNull();
+    expect(match('/generos/:nome', '/generos/Samba%20de%20raiz')).toEqual({ nome: 'Samba de raiz' });
+    expect(match('/', '/')).toEqual({});
+  });
+});

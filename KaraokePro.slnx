@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/KaraokePro.Core/KaraokePro.Core.csproj" />
+    <Project Path="src/KaraokePro.Server/KaraokePro.Server.csproj" />
+    <Project Path="src/KaraokePro.Console/KaraokePro.Console.csproj" />
+    <Project Path="src/KaraokePro.Desktop/KaraokePro.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/KaraokePro.Core.Tests/KaraokePro.Core.Tests.csproj" />
+    <Project Path="tests/KaraokePro.Server.Tests/KaraokePro.Server.Tests.csproj" />
+  </Folder>
+</Solution>

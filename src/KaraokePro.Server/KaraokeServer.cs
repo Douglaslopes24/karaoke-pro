@@ -1,0 +1,231 @@
+using System.Text.Json;
+using KaraokePro.Core.Data;
+using KaraokePro.Core.Devices;
+using KaraokePro.Core.Settings;
+using KaraokePro.Core.Time;
+using KaraokePro.Server.Api;
+using KaraokePro.Server.Diagnostics;
+using KaraokePro.Server.Discovery;
+using KaraokePro.Server.Realtime;
+using KaraokePro.Server.Security;
+using KaraokePro.Server.Shell;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+
+namespace KaraokePro.Server;
+
+/// <summary>
+/// O servidor de karaokê, pronto para ser hospedado: pela casca do Windows, pelo executável de
+/// console ou pelos testes.
+/// </summary>
+public sealed class KaraokeServer : IAsyncDisposable
+{
+    private readonly WebApplication _app;
+
+    private KaraokeServer(WebApplication app) => _app = app;
+
+    public IServiceProvider Services => _app.Services;
+
+    public ServerAddresses Addresses => Services.GetRequiredService<ServerAddresses>();
+
+    /// <summary>Endereço usado pelas janelas deste PC.</summary>
+    public string LocalUrl => $"http://127.0.0.1:{Addresses.HttpPort}";
+
+    public static async Task<KaraokeServer> StartAsync(KaraokeServerOptions options, CancellationToken cancellation = default)
+    {
+        Directory.CreateDirectory(options.DataDirectory);
+        var fileLog = new FileLoggerProvider(Path.Combine(options.DataDirectory, "registros"));
+
+        var webRoot = options.WebRoot ?? Path.Combine(AppContext.BaseDirectory, "wwwroot");
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
+        builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(fileLog);
+        builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
+        if (options.LogToConsole)
+        {
+            builder.Logging.AddSimpleConsole(o =>
+            {
+                o.SingleLine = true;
+                o.TimestampFormat = "HH:mm:ss ";
+            });
+        }
+
+        // O banco abre antes de tudo: as portas e os serviços dependem das configurações.
+        using var startupLogs = LoggerFactory.Create(l => l.AddProvider(fileLog));
+        var database = new Database(Path.Combine(options.DataDirectory, "karaokepro.db"), startupLogs.CreateLogger<Database>());
+        database.Migrate();
+        var settings = new SettingsStore(database);
+        var serverSettings = settings.Get<ServerSettings>();
+
+        var addresses = new ServerAddresses(options.HostLabel)
+        {
+            HttpPort = PortFinder.Choose(options.HttpPort ?? serverSettings.HttpPort, 8080, 8088, 5080),
+        };
+        if (options.EnableHttps && serverSettings.HttpsEnabled)
+        {
+            addresses.HttpsPort = PortFinder.Choose(options.HttpsPort ?? serverSettings.HttpsPort, 8443, 5443);
+        }
+
+        builder.WebHost.UseKestrelHttpsConfiguration();
+        builder.WebHost.ConfigureKestrel((context, kestrel) =>
+        {
+            kestrel.AddServerHeader = false;
+            kestrel.Limits.MaxRequestBodySize = 12 * 1024 * 1024;
+            kestrel.ListenAnyIP(addresses.HttpPort, listen => listen.Protocols = HttpProtocols.Http1);
+            if (addresses.HttpsPort is { } httpsPort)
+            {
+                var certificates = kestrel.ApplicationServices.GetRequiredService<LocalCertificates>();
+                kestrel.ListenAnyIP(httpsPort, listen => listen.UseHttps(https => https.ServerCertificateSelector = (_, _) => certificates.Current()));
+            }
+        });
+
+        ConfigureServices(builder.Services, options, database, settings, addresses, fileLog);
+        options.ConfigureServices?.Invoke(builder.Services);
+
+        var app = builder.Build();
+        ConfigurePipeline(app, webRoot);
+
+        var log = app.Services.GetRequiredService<ILogger<KaraokeServer>>();
+        app.Services.GetRequiredService<ServerTopics>();
+        await app.StartAsync(cancellation);
+        log.LogInformation("Karaokê Pro {Version} no ar em {Url}", app.Services.GetRequiredService<ServerIdentity>().Version, addresses.PrimaryUrl);
+        if (options.HttpPort is null && addresses.HttpPort != serverSettings.HttpPort)
+        {
+            log.LogWarning("A porta {Wanted} está ocupada por outro programa; usando a {Port}", serverSettings.HttpPort, addresses.HttpPort);
+        }
+
+        return new KaraokeServer(app);
+    }
+
+    /// <summary>Endereço de uma tela já autorizada para este PC. O bilhete vale uma vez, por dois minutos.</summary>
+    public string CreateLocalUrl(string path, string deviceId, string name, DeviceKind kind, DeviceRole role)
+    {
+        var ticket = Services.GetRequiredService<PairingService>().CreateLocalTicket(deviceId, name, kind, role);
+        return $"{LocalUrl}{path}?t={ticket}";
+    }
+
+    public string CreatePanelUrl() => CreateLocalUrl("/painel", "pc-painel", "Painel do PC", DeviceKind.Computer, DeviceRole.Admin);
+
+    public string CreateTvUrl() => CreateLocalUrl("/tv", "pc-tv", "Televisão do PC", DeviceKind.Tv, DeviceRole.Display);
+
+    public Task WaitForShutdownAsync(CancellationToken cancellation = default) => _app.WaitForShutdownAsync(cancellation);
+
+    public async ValueTask DisposeAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        try
+        {
+            await _app.StopAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Conexões presas não impedem o encerramento.
+        }
+
+        await _app.DisposeAsync();
+    }
+
+    private static void ConfigureServices(IServiceCollection services, KaraokeServerOptions options, Database database, SettingsStore settings, ServerAddresses addresses, FileLoggerProvider fileLog)
+    {
+        services.AddSingleton(options);
+        services.AddSingleton(database);
+        services.AddSingleton(settings);
+        services.AddSingleton(addresses);
+        services.AddSingleton(fileLog);
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IMonotonicClock>(SystemMonotonicClock.Instance);
+        services.AddSingleton<ServerIdentity>();
+        services.AddSingleton<DeviceRepository>();
+        services.AddSingleton<DeviceDirectory>();
+        services.AddSingleton<PairingService>();
+        services.AddSingleton<RealtimeHub>();
+        services.AddSingleton<MdnsResponder>();
+        services.AddSingleton<IDesktopShell, NoDesktopShell>();
+        services.AddSingleton<ServerTopics>();
+        services.AddHostedService(p => p.GetRequiredService<ServerTopics>());
+        if (options.EnableDiscovery)
+        {
+            services.AddHostedService(p => p.GetRequiredService<MdnsResponder>());
+        }
+
+        services.AddSingleton(p => new LocalCertificates(
+            Path.Combine(options.DataDirectory, "certificados"),
+            addresses,
+            p.GetRequiredService<TimeProvider>(),
+            p.GetRequiredService<ILogger<LocalCertificates>>()));
+
+        services.AddRouting();
+        services.AddResponseCompression();
+        services.ConfigureHttpJsonOptions(json =>
+        {
+            foreach (var converter in SettingsStore.Json.Converters)
+            {
+                json.SerializerOptions.Converters.Add(converter);
+            }
+        });
+        // Um aparelho que caiu sem se despedir é percebido em até 25 segundos.
+        services.Configure<WebSocketOptions>(sockets =>
+        {
+            sockets.KeepAliveInterval = TimeSpan.FromSeconds(10);
+            sockets.KeepAliveTimeout = TimeSpan.FromSeconds(15);
+        });
+        services.Configure<HostOptions>(host =>
+        {
+            host.ShutdownTimeout = TimeSpan.FromSeconds(5);
+            host.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore;
+        });
+    }
+
+    private static void ConfigurePipeline(WebApplication app, string webRoot)
+    {
+        app.Use(HandleErrors);
+        app.UseWebSockets();
+        app.UseRouting();
+        app.UseMiddleware<RequestGuard>();
+        app.UseResponseCompression();
+
+        PairingApi.Map(app);
+        SystemApi.Map(app);
+        ShellApi.Map(app);
+        app.Map("/ws", async (HttpContext context, RealtimeHub hub, IHostApplicationLifetime lifetime) =>
+        {
+            if (!context.WebSockets.IsWebSocketRequest)
+            {
+                await ApiErrors.Write(context, StatusCodes.Status400BadRequest, "websocket", "Este endereço só aceita WebSocket.");
+                return;
+            }
+
+            using var ending = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, lifetime.ApplicationStopping);
+            using var socket = await context.WebSockets.AcceptWebSocketAsync();
+            await hub.HandleAsync(socket, context.RequireDevice(), ending.Token);
+        }).RequireRole(DeviceRole.Guest, allowDisplay: true);
+
+        WebFiles.Use(app, webRoot);
+    }
+
+    private static async Task HandleErrors(HttpContext context, RequestDelegate next)
+    {
+        try
+        {
+            await next(context);
+        }
+        catch (Exception error) when (error is Microsoft.AspNetCore.Http.BadHttpRequestException or JsonException)
+        {
+            if (!context.Response.HasStarted)
+            {
+                await ApiErrors.Write(context, StatusCodes.Status400BadRequest, "invalido", "Pedido em formato inválido.");
+            }
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            // O aparelho desistiu do pedido.
+        }
+        catch (Exception error)
+        {
+            context.RequestServices.GetRequiredService<ILogger<KaraokeServer>>().LogError(error, "Falha em {Method} {Path}", context.Request.Method, context.Request.Path);
+            if (!context.Response.HasStarted)
+            {
+                await ApiErrors.Write(context, StatusCodes.Status500InternalServerError, "erro_interno", "O servidor encontrou um erro. O detalhe está no registro do PC.");
+            }
+        }
+    }
+}

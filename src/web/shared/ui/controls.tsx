@@ -1,0 +1,222 @@
+import type { ComponentChildren, TargetedKeyboardEvent } from 'preact';
+import { useEffect, useId, useRef } from 'preact/hooks';
+import { signal } from '@preact/signals';
+import { X } from 'lucide-preact';
+import { message } from '../session';
+
+interface SwitchProps {
+  label: string;
+  hint?: ComponentChildren;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (value: boolean) => void;
+}
+
+export function Switch({ label, hint, checked, disabled, onChange }: SwitchProps) {
+  return (
+    <button type="button" class="switch" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}>
+      <span class="switch-text">
+        <strong>{label}</strong>
+        {hint && <span class="hint">{hint}</span>}
+      </span>
+      <span class="track" aria-hidden="true" />
+    </button>
+  );
+}
+
+interface SegmentedProps<T extends string> {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+}
+
+export function Segmented<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
+  return (
+    <div class="segmented" role="group" aria-label={label}>
+      {options.map((option) => (
+        <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface SliderProps {
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  disabled?: boolean;
+  text?: string;
+  onInput: (value: number) => void;
+  onChange?: (value: number) => void;
+}
+
+export function Slider({ label, value, min = 0, max = 100, step = 1, disabled, text, onInput, onChange }: SliderProps) {
+  const filled = max > min ? ((value - min) / (max - min)) * 100 : 0;
+  return (
+    <input
+      type="range"
+      class="slider"
+      aria-label={label}
+      aria-valuetext={text}
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      disabled={disabled}
+      style={{ '--value': `${filled}%` }}
+      onInput={(event) => onInput(Number(event.currentTarget.value))}
+      onChange={(event) => onChange?.(Number(event.currentTarget.value))}
+    />
+  );
+}
+
+interface SheetProps {
+  title: string;
+  onClose: () => void;
+  footer?: ComponentChildren;
+  children: ComponentChildren;
+  class?: string;
+}
+
+const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]';
+
+/** Janela sobre a tela. Prende o foco, fecha com Esc e devolve o foco a quem a abriu. */
+export function Sheet({ title, onClose, footer, children, class: extra }: SheetProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    panel.current?.focus();
+    return () => opener?.focus?.();
+  }, []);
+
+  const onKeyDown = (event: TargetedKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      onClose();
+      return;
+    }
+
+    if (event.key !== 'Tab' || !panel.current) {
+      return;
+    }
+
+    const items = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  };
+
+  return (
+    <div class="overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
+      <div class={`sheet ${extra ?? ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={panel} onKeyDown={onKeyDown}>
+        <header>
+          <h2 id={titleId}>{title}</h2>
+          <button type="button" class="icon-button" aria-label="Fechar" onClick={onClose}>
+            <X size={22} />
+          </button>
+        </header>
+        <div class="sheet-body">{children}</div>
+        {footer && <footer>{footer}</footer>}
+      </div>
+    </div>
+  );
+}
+
+interface ConfirmRequest {
+  title: string;
+  text: string;
+  action: string;
+  resolve: (ok: boolean) => void;
+}
+
+const pendingConfirm = signal<ConfirmRequest | null>(null);
+
+/** Pergunta antes de uma ação sem volta. */
+export function confirm(title: string, text: string, action: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    pendingConfirm.value = { title, text, action, resolve };
+  });
+}
+
+interface Toast {
+  id: number;
+  text: string;
+  error: boolean;
+}
+
+const toasts = signal<Toast[]>([]);
+let nextToast = 1;
+
+export function toast(text: string, error = false): void {
+  const id = nextToast++;
+  toasts.value = [...toasts.value.slice(-2), { id, text, error }];
+  setTimeout(() => {
+    toasts.value = toasts.value.filter((t) => t.id !== id);
+  }, error ? 5200 : 2600);
+}
+
+/** Executa uma ação do usuário; se falhar, mostra o motivo que o servidor deu. */
+export async function run(action: () => Promise<unknown>, success?: string): Promise<boolean> {
+  try {
+    await action();
+    if (success) {
+      toast(success);
+    }
+
+    return true;
+  } catch (error) {
+    toast(message(error), true);
+    return false;
+  }
+}
+
+/** Avisos e confirmações: um por tela, no fim da árvore. */
+export function Overlays() {
+  const asking = pendingConfirm.value;
+  const answer = (ok: boolean) => {
+    asking?.resolve(ok);
+    pendingConfirm.value = null;
+  };
+  return (
+    <>
+      {asking && (
+        <Sheet
+          title={asking.title}
+          onClose={() => answer(false)}
+          footer={
+            <>
+              <button type="button" class="button" onClick={() => answer(false)}>
+                Cancelar
+              </button>
+              <button type="button" class="button danger" onClick={() => answer(true)}>
+                {asking.action}
+              </button>
+            </>
+          }
+        >
+          <p>{asking.text}</p>
+        </Sheet>
+      )}
+      <div class="toasts" role="status" aria-live="polite">
+        {toasts.value.map((t) => (
+          <div key={t.id} class={t.error ? 'toast error' : 'toast'}>
+            {t.text}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}

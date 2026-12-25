@@ -1,0 +1,154 @@
+import type { QrCode } from '../protocol';
+
+/** Pares e trios de tinta do cartaz. O preto por cima passa de 4,5:1 de contraste em todos. */
+const INKS: readonly (readonly string[])[] = [
+  ['#ffcb1f', '#ff7a1f', '#f2296b'],
+  ['#ffd93b', '#8fd14f'],
+  ['#ff8fb1', '#ff7a1f'],
+  ['#3cc8f4', '#8fe36b'],
+  ['#ffb01f', '#f4482f'],
+  ['#f6efe2', '#ffcb1f'],
+  ['#7fe0c3', '#ffd93b'],
+  ['#8ab8ff', '#3fd8e0'],
+];
+
+export function inkFor(text: string): number {
+  let hash = 7;
+  for (const char of text) {
+    hash = (hash * 31 + char.codePointAt(0)!) | 0;
+  }
+
+  return Math.abs(hash) % INKS.length;
+}
+
+export function inkGradient(index: number, angle = 160): string {
+  return `linear-gradient(${angle}deg, ${INKS[index % INKS.length]!.join(', ')})`;
+}
+
+export interface PosterLine {
+  text: string;
+  size: number;
+  y: number;
+}
+
+const WIDTH = 268;
+const HEIGHT = 226;
+/** Largura média de uma letra da Big Shoulders pesada, em relação ao corpo. */
+const LETTER = 0.475;
+
+/**
+ * Compõe o título como nos cartazes de tipo de madeira: cada linha ocupa a largura toda, então
+ * palavras curtas saem enormes. Testa as quebras possíveis e fica com a que melhor preenche.
+ */
+export function composePoster(title: string): PosterLine[] {
+  const words = title
+    .replace(/\s*[([].*?[)\]]\s*/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 9);
+  if (words.length === 0 || !words[0]) {
+    return [];
+  }
+
+  let best: { lines: string[]; sizes: number[]; score: number } | null = null;
+  const breaks = 1 << (words.length - 1);
+  for (let mask = 0; mask < breaks; mask++) {
+    const lines: string[] = [];
+    let line = words[0];
+    for (let i = 1; i < words.length; i++) {
+      if (mask & (1 << (i - 1))) {
+        lines.push(line);
+        line = words[i]!;
+      } else {
+        line += ` ${words[i]}`;
+      }
+    }
+
+    lines.push(line);
+    if (lines.length > 5) {
+      continue;
+    }
+
+    let sizes = lines.map((l) => Math.min(150, WIDTH / (LETTER * Math.max(l.length, 2))));
+    const total = sizes.reduce((sum, s) => sum + s * 0.86, 0);
+    const scale = Math.min(1, HEIGHT / total);
+    sizes = sizes.map((s) => s * scale);
+    const smallest = Math.min(...sizes);
+    const score = Math.min(1, total / HEIGHT) * 2 + scale + smallest / 60;
+    if (!best || score > best.score) {
+      best = { lines, sizes, score };
+    }
+  }
+
+  const height = best!.sizes.reduce((sum, s) => sum + s * 0.86, 0);
+  let y = 16 + (HEIGHT - height) / 2;
+  return best!.lines.map((text, i) => {
+    const size = best!.sizes[i]!;
+    y += size * 0.86;
+    return { text, size, y: y - size * 0.07 };
+  });
+}
+
+interface PosterProps {
+  title: string;
+  artist: string;
+  cover?: string | null;
+}
+
+/** Capa da música. Sem imagem no arquivo, imprime um cartaz com o nome dela. */
+export function Poster({ title, artist, cover }: PosterProps) {
+  if (cover) {
+    return <img class="poster" src={cover} alt="" loading="lazy" decoding="async" />;
+  }
+
+  const inks = INKS[inkFor(artist || title)]!;
+  const id = `ink-${inkFor(artist || title)}`;
+  return (
+    <svg class="poster" viewBox="0 0 300 300" aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0.35" y2="1">
+          {inks.map((color, i) => (
+            <stop key={color} offset={i / (inks.length - 1)} stop-color={color} />
+          ))}
+        </linearGradient>
+      </defs>
+      <rect width="300" height="300" fill={`url(#${id})`} />
+      <g fill="#141013" font-family="var(--display)" font-weight="900">
+        {composePoster(title.toLocaleUpperCase('pt-BR')).map((line, i) => (
+          <text key={i} x="150" y={line.y} font-size={line.size} text-anchor="middle" textLength={line.text.length > 1 ? Math.min(WIDTH, line.text.length * line.size * 0.52) : undefined} lengthAdjust="spacingAndGlyphs">
+            {line.text}
+          </text>
+        ))}
+      </g>
+      <rect x="16" y="256" width="268" height="3" fill="#141013" />
+      <text x="16" y="280" font-family="var(--body)" font-weight="700" font-size="17" fill="#141013" style={{ fontStretch: '78%' }}>
+        {artist.length > 34 ? `${artist.slice(0, 33)}…` : artist}
+      </text>
+    </svg>
+  );
+}
+
+export function QrImage({ code, label }: { code: QrCode; label: string }) {
+  return (
+    <svg class="qr" viewBox={`0 0 ${code.size} ${code.size}`} shape-rendering="crispEdges" role="img" aria-label={label}>
+      <path d={code.path} fill="#141013" />
+    </svg>
+  );
+}
+
+/** Marca: o K do cartaz, impresso sobre a tinta em degradê. */
+export function Logo({ size = 40 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+      <defs>
+        <linearGradient id="logo-ink" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#ffcb1f" />
+          <stop offset="0.5" stop-color="#ff7a1f" />
+          <stop offset="1" stop-color="#f2296b" />
+        </linearGradient>
+      </defs>
+      <rect width="48" height="48" rx="9" fill="url(#logo-ink)" />
+      <path d="M13 9h7v13L30 9h8L27 22.500 39 39h-8.400L22 26.600l-2 2.500V39h-7z" fill="#141013" />
+    </svg>
+  );
+}

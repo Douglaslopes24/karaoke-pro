@@ -1,0 +1,25 @@
+# .NET
+bin/
+obj/
+artifacts/
+*.user
+.vs/
+TestResults/
+
+# Web
+node_modules/
+src/KaraokePro.Server/wwwroot/
+*.tsbuildinfo
+
+# Componentes baixados na hora de empacotar
+installer/vendor/
+installer/out/
+
+# Dados locais de desenvolvimento
+.dados/
+*.log
+
+# Sistema
+.DS_Store
+Thumbs.db
+.idea/

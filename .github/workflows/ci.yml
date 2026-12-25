@@ -1,0 +1,54 @@
+name: Compilar e testar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Telas web
+        working-directory: src/web
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Compilar
+        run: dotnet build KaraokePro.slnx --configuration Release
+
+      - name: Testes
+        run: dotnet test KaraokePro.slnx --configuration Release --no-build --logger "console;verbosity=normal"
+
+      - name: Abrir o programa de verdade
+        shell: pwsh
+        run: ./tests/janela/abrir.ps1 -Programa src/KaraokePro.Desktop/bin/Release/net10.0-windows/KaraokePro.exe -Saida janela
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janela
+          path: janela
+          if-no-files-found: ignore

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>KaraokePro</AssemblyName>
+    <RootNamespace>KaraokePro.Desktop</RootNamespace>
+    <AssemblyTitle>Karaokê Pro</AssemblyTitle>
+    <Description>Janelas do Windows: ícone ao lado do relógio, painel e televisão no segundo monitor.</Description>
+    <ApplicationIcon>karaokepro.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Web.WebView2" />
+    <ProjectReference Include="../KaraokePro.Server/KaraokePro.Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="karaokepro.ico" LogicalName="karaokepro.ico" />
+  </ItemGroup>
+  <!-- O pacote do WebView2 sempre referencia o controle de WPF, que este projeto não usa. -->
+  <Target Name="RemoveWpfWebView" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+</Project>

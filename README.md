@@ -1,1 +1,59 @@
-# karaoke-pro
+# Karaokê Pro
+
+Sistema de karaokê para Windows. O computador guarda as músicas, toca, ouve os microfones e
+calcula a pontuação; tablets e celulares no mesmo Wi-Fi controlam tudo pelo navegador; a
+televisão, ligada por HDMI, mostra vídeo, letra e resultado. Funciona sem internet.
+
+| Tela | Onde abre | Para quê |
+| --- | --- | --- |
+| Controle | tablet ou celular, em `http://karaoke.local` | escolher músicas, montar a fila, controlar a reprodução |
+| Televisão | segundo monitor do PC, em tela cheia | letra sincronizada, vídeo, quem canta, pontuação |
+| Painel | janela do Karaokê Pro no PC | microfones, som, biblioteca, aparelhos, configurações |
+
+## Situação
+
+O projeto é construído em etapas; cada uma só entra na `main` depois de compilada e testada.
+
+| Etapa | Situação |
+| --- | --- |
+| 1. Servidor local e comunicação de rede | pronta |
+| 2. Controle no tablet e celular | em construção |
+| 3. Biblioteca e reprodução musical | a fazer |
+| 4. Tela da televisão e letras sincronizadas | a fazer |
+| 5. Captura e processamento de voz | a fazer |
+| 6. Pontuação vocal | a fazer |
+| 7. Participantes, rankings e histórico | a fazer |
+| 8. Efeitos de áudio e configurações | a fazer |
+| 9. Testes de estabilidade, desempenho e sincronização | a fazer |
+| 10. Instalador | a fazer |
+
+## Compilar
+
+Precisa do [.NET SDK 10](https://dotnet.microsoft.com/download) e do [Node 22 ou mais novo](https://nodejs.org).
+
+```powershell
+cd src/web
+npm install
+npm run build        # telas, em src/KaraokePro.Server/wwwroot
+cd ../..
+dotnet build
+dotnet test
+dotnet run --project src/KaraokePro.Desktop      # Windows, com janelas
+dotnet run --project src/KaraokePro.Console      # qualquer sistema, só o servidor
+```
+
+O servidor de console mostra no terminal o endereço, o PIN e os links do painel e da televisão.
+Para mexer nas telas com recarga automática, deixe-o rodando com `--porta 8123` e use `npm run dev`.
+
+## Organização
+
+| Projeto | Responsabilidade |
+| --- | --- |
+| `src/KaraokePro.Core` | banco SQLite, biblioteca, fila, participantes, configurações, relógio |
+| `src/KaraokePro.Server` | API HTTP, WebSocket, pareamento, permissões, descoberta na rede, palco |
+| `src/KaraokePro.Desktop` | janelas do Windows, bandeja, segundo monitor, início automático |
+| `src/KaraokePro.Console` | o mesmo servidor sem janelas |
+| `src/web` | as três telas, em Preact e TypeScript |
+| `tests` | testes automatizados |
+
+Documentação técnica: [arquitetura](docs/arquitetura.md) e [rede, API e segurança](docs/rede.md).

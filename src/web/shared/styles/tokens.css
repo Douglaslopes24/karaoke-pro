@@ -1,0 +1,47 @@
+/* Identidade "lambe-lambe": cartaz de show colado no muro à noite.
+   Três telas, três versões: palco (TV), cardápio (tablet) e cabine de som (PC). */
+@import '@fontsource-variable/big-shoulders-display';
+@import '@fontsource-variable/archivo/wdth.css';
+
+:root {
+  color-scheme: dark;
+
+  /* Tintas do cartaz */
+  --yellow: #ffcb1f;
+  --orange: #ff7a1f;
+  --pink: #f2296b;
+  --cyan: #3cc8f4;
+  --paper: #f6efe2;
+  --black: #141013;
+  --fountain: linear-gradient(90deg, var(--yellow), var(--orange) 48%, var(--pink));
+
+  /* Noite */
+  --bg: #0e0c0f;
+  --surface: #17141a;
+  --raised: #221e26;
+  --hover: #2e2933;
+  --line: rgb(246 239 226 / 0.11);
+  --line-strong: rgb(246 239 226 / 0.24);
+
+  --text: var(--paper);
+  --text-2: #c2b8ad;
+  --text-3: #958b83;
+
+  --accent: var(--yellow);
+  --on-accent: var(--black);
+  --good: #5bd68a;
+  --warn: #ffb020;
+  --bad: #ff6a5e;
+
+  /* Vozes: contrastam também para quem não distingue vermelho e verde */
+  --voice-1: var(--yellow);
+  --voice-2: var(--cyan);
+
+  --display: 'Big Shoulders Display Variable', 'Arial Narrow', Impact, sans-serif;
+  --body: 'Archivo Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --radius: 6px;
+  --radius-lg: 14px;
+  --touch: 48px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
