@@ -176,7 +176,37 @@ export interface StageState {
   /** Fim da contagem, no relógio do servidor. Nulo: espera alguém tocar. */
   continuesAt: number | null;
   loading: boolean;
+  /** Porcento do vídeo que está sendo convertido para a televisão. */
+  preparing: number | null;
   problem: string | null;
+}
+
+/** De quem é a linha. "any" é a letra comum, sem divisão de vozes. */
+export type LyricVoice = 'any' | 'first' | 'second' | 'both';
+
+export interface LyricLine {
+  start: number;
+  end: number;
+  voice: LyricVoice;
+  syllables: readonly (readonly [start: number, end: number, text: string])[];
+}
+
+/** O que a televisão precisa para mostrar a música do palco. */
+export interface SongSheet {
+  take: number;
+  songId: number;
+  lyrics: { kind: LyricsKind; lines: LyricLine[] } | null;
+  /** As duas vozes cantam coisas diferentes ao mesmo tempo. */
+  split: boolean;
+  video: { url: string; gapMs: number } | null;
+  videoProblem: string | null;
+  cdg: string | null;
+}
+
+export interface ScreenSettings {
+  lyricsSize: number;
+  margin: number;
+  pictureLagMs: number;
 }
 
 export type AudioConnection = 'unknown' | 'jack' | 'usb' | 'bluetooth' | 'hdmi' | 'asio' | 'virtual';
@@ -227,6 +257,7 @@ export interface Topics {
   library: { songs: number; version: number };
   stage: StageState;
   sound: SoundState;
+  screen: ScreenSettings;
   import: ImportState;
   'audio-devices': { outputs: AudioDevice[] };
 }

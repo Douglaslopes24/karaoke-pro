@@ -33,6 +33,7 @@ class Realtime {
   private epoch = '';
   private samples: ClockSample[] = [];
   private offset = 0;
+  private roundTrip = 0;
   private attempts = 0;
   private lastHeard = 0;
   private retryTimer = 0;
@@ -93,7 +94,17 @@ class Realtime {
 
   /** Hora do relógio do servidor, em milissegundos, estimada neste aparelho. */
   serverNow(): number {
-    return performance.now() + this.offset;
+    return this.toServer(performance.now());
+  }
+
+  /** A hora do servidor num instante do relógio deste aparelho (o de `performance.now()`). */
+  toServer(time: number): number {
+    return time + this.offset;
+  }
+
+  /** Dúvida sobre a hora do servidor, em milissegundos. */
+  get clockError(): number {
+    return this.roundTrip / 2;
   }
 
   private connect(): void {
@@ -226,6 +237,7 @@ class Realtime {
     this.samples.push({ roundTrip, offset: serverTime + roundTrip / 2 - now, at: now });
     const best = this.samples.reduce((a, b) => (b.roundTrip < a.roundTrip ? b : a));
     this.offset = best.offset;
+    this.roundTrip = best.roundTrip;
     if (!this.clockReady.value && this.samples.length >= 3) {
       this.clockReady.value = true;
     }

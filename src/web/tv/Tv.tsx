@@ -1,0 +1,136 @@
+import { useEffect, useState } from 'preact/hooks';
+import { Maximize } from 'lucide-preact';
+import { realtime } from '@/realtime';
+import { session, sessionError } from '@/session';
+import { Logo } from '@/ui/visuals';
+import { Diagnostics } from './Diagnostics';
+import { Announce } from './scenes/Announce';
+import { Idle } from './scenes/Idle';
+import { Pair } from './scenes/Pair';
+import { Performance } from './scenes/Performance';
+import { Strip } from './Strip';
+
+/** Uma queda curta nem aparece: a letra continua, porque a tela calcula o tempo sozinha. */
+const PATIENCE = 3000;
+const POINTER_IDLE = 2500;
+/** Tempo de o cartaz da chamada sair da frente. */
+const LEAVING = 650;
+
+export function Tv() {
+  const stage = realtime.topic('stage').value;
+  const margin = realtime.topic('screen').value?.margin ?? 0;
+  const isAwake = usePointer();
+  const isLost = useDelayed(realtime.status.value !== 'online', PATIENCE);
+  const hasDiagnostics = useToggleKey('d');
+  const item = stage?.item;
+  const isAnnouncing = stage?.phase === 'announcing';
+  const hasPoster = usePresence(isAnnouncing, LEAVING);
+
+  let scene;
+  if (!session.value) {
+    scene = <Waiting text={sessionError.value ?? 'Procurando o karaokê…'} />;
+  } else if (!session.value.paired) {
+    scene = <Pair />;
+  } else if (!stage) {
+    scene = <Waiting text="Conectando ao karaokê…" />;
+  } else if (item) {
+    scene = (
+      <>
+        <Performance key={item.id} item={item} stage={stage} />
+        {/* Montada desde a chamada: a letra e o vídeo já estão prontos quando o cartaz sai. */}
+        {hasPoster && <Announce key={item.id} item={item} stage={stage} isLeaving={!isAnnouncing} />}
+      </>
+    );
+  } else {
+    scene = <Idle stage={stage} />;
+  }
+
+  return (
+    <div class={isAwake ? 'tv awake' : 'tv'} style={{ '--margin-x': `${margin}vw`, '--margin-y': `${margin}vh` }}>
+      {scene}
+      {isLost && session.value?.paired && <Strip place="top">Sem contato com o computador. Tentando de novo…</Strip>}
+      {isAwake && innerHeight < screen.height && !document.fullscreenElement && (
+        <button type="button" class="button primary fullscreen" onClick={() => void document.documentElement.requestFullscreen()}>
+          <Maximize size={20} /> Tela cheia
+        </button>
+      )}
+      {hasDiagnostics && <Diagnostics />}
+    </div>
+  );
+}
+
+function Waiting({ text }: { text: string }) {
+  return (
+    <main class="waiting">
+      <Logo size={120} />
+      <p>{text}</p>
+    </main>
+  );
+}
+
+/** Verdadeiro quando a condição dura mais que o tempo dado. */
+function useDelayed(condition: boolean, delay: number): boolean {
+  const [isDue, setDue] = useState(false);
+  useEffect(() => {
+    setDue(false);
+    if (condition) {
+      const timer = setTimeout(() => setDue(true), delay);
+      return () => clearTimeout(timer);
+    }
+
+    return undefined;
+  }, [condition, delay]);
+  return condition && isDue;
+}
+
+/** Continua verdadeiro o tempo de a peça sair da tela. */
+function usePresence(isShown: boolean, leaving: number): boolean {
+  const [isPresent, setPresent] = useState(isShown);
+  useEffect(() => {
+    if (isShown) {
+      setPresent(true);
+      return undefined;
+    }
+
+    const timer = setTimeout(() => setPresent(false), leaving);
+    return () => clearTimeout(timer);
+  }, [isShown, leaving]);
+  return isShown || isPresent;
+}
+
+/** O cursor some da televisão até alguém mexer no mouse. */
+function usePointer(): boolean {
+  const [isAwake, setAwake] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const wake = (event: PointerEvent) => {
+      if (event.movementX === 0 && event.movementY === 0) {
+        return;
+      }
+
+      setAwake(true);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setAwake(false), POINTER_IDLE);
+    };
+    addEventListener('pointermove', wake);
+    return () => {
+      removeEventListener('pointermove', wake);
+      clearTimeout(timer);
+    };
+  }, []);
+  return isAwake;
+}
+
+function useToggleKey(key: string): boolean {
+  const [isOn, setOn] = useState(false);
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === key && !event.ctrlKey && !event.metaKey && !(event.target instanceof HTMLInputElement)) {
+        setOn((value) => !value);
+      }
+    };
+    addEventListener('keydown', listen);
+    return () => removeEventListener('keydown', listen);
+  }, [key]);
+  return isOn;
+}

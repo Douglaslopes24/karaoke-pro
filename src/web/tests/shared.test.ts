@@ -44,10 +44,18 @@ describe('cartaz das músicas sem capa', () => {
       expect(lines.map((l) => l.text).join(' ')).toBe(title.toLocaleUpperCase('pt-BR').split(' ').slice(0, 9).join(' '));
       expect(lines.length).toBeLessThanOrEqual(5);
       for (const line of lines) {
-        expect(line.y).toBeLessThanOrEqual(250);
+        expect(line.y).toBeLessThanOrEqual(234);
         expect(line.size).toBeGreaterThan(10);
       }
     }
+  });
+
+  it('preenche também uma área larga, como a da televisão', () => {
+    const box = { width: 1200, height: 520, largest: 520, lines: 3 };
+    const lines = composePoster('MARIA E JOÃO', box);
+    expect(lines.map((l) => l.text).join(' ')).toBe('MARIA E JOÃO');
+    expect(Math.max(...lines.map((l) => l.size))).toBeGreaterThan(200);
+    expect(lines.at(-1)!.y).toBeLessThanOrEqual(530);
   });
 
   it('ignora o que está entre parênteses e aceita título vazio', () => {

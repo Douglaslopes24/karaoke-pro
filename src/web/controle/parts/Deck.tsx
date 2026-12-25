@@ -9,7 +9,7 @@ import { isOperator } from '@/session';
 import { countdown, positionAt, useServerClock } from '@/stage';
 import { confirm, run, Sheet, Slider, toast } from '@/ui/controls';
 import { Avatar, Poster } from '@/ui/visuals';
-import { lineupText } from '../lineup';
+import { lineupText } from '@/lineup';
 import { wide } from '../state';
 import { GuideVolume, MusicVolume } from './Volume';
 
@@ -73,7 +73,11 @@ function label(stage: StageState, now: number): string {
     case 'idle':
       return isOperator.value ? 'A seguir' : 'A seguir, assim que alguém começar';
     case 'announcing':
-      return stage.continuesAt === null ? 'Chamando ao palco' : countdown(stage, now) > 0 ? `Começa em ${countdown(stage, now)}` : 'Começando…';
+      if (stage.continuesAt === null) {
+        return 'Chamando ao palco';
+      }
+
+      return countdown(stage, now) > 0 ? `Começa em ${countdown(stage, now)}` : stage.preparing !== null ? `Preparando o vídeo · ${stage.preparing}%` : 'Começando…';
     case 'playing':
       return 'No palco';
     case 'paused':

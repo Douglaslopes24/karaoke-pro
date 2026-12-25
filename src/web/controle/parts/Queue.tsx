@@ -8,7 +8,7 @@ import { navigate } from '@/router';
 import { isOperator, session } from '@/session';
 import { askText, confirm, run } from '@/ui/controls';
 import { Avatar, Poster } from '@/ui/visuals';
-import { lineupText } from '../lineup';
+import { lineupText } from '@/lineup';
 import { editItem } from '../state';
 
 /** A fila inteira: arrastar pela alça reordena; tocar na linha abre as mesmas opções em botões. */

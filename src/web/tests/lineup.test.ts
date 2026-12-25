@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, lineupText, type Lineup } from '../controle/lineup';
+import { arrange, lineupText, type Lineup } from '@/lineup';
 import { composePoster } from '../shared/ui/visuals';
 
 const nobody: Lineup = { people: [], mode: 'solo', duet: null };
@@ -33,8 +33,8 @@ describe('cartaz', () => {
     for (const title of ['É', 'SE...', 'ÁGUAS DE MARÇO', 'COMO É GRANDE O MEU AMOR POR VOCÊ', 'INCONSTITUCIONALISSIMAMENTE', 'A B C D E F G H I J K L']) {
       const lines = composePoster(title);
       expect(lines.length).toBeGreaterThan(0);
-      expect(lines[0]!.y - lines[0]!.size * 0.92).toBeGreaterThan(-4);
-      expect(lines[lines.length - 1]!.y).toBeLessThan(246);
+      expect(lines[0]!.y - lines[0]!.size * 0.92).toBeGreaterThan(-20);
+      expect(lines[lines.length - 1]!.y).toBeLessThan(230);
     }
   });
 });

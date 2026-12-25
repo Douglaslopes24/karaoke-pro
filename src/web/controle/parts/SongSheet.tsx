@@ -8,7 +8,7 @@ import { navigate } from '@/router';
 import { isOperator } from '@/session';
 import { askText, run, Sheet, toast } from '@/ui/controls';
 import { Poster } from '@/ui/visuals';
-import { arrange, type Lineup } from '../lineup';
+import { arrange, type Lineup } from '@/lineup';
 import { opened } from '../state';
 import { SingerPicker } from './Singers';
 import { FavoriteButton } from './SongViews';

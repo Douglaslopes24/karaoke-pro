@@ -39,6 +39,10 @@ export function lineupText(people: readonly Participant[], mode: SingingMode, du
     return 'Quem quiser canta';
   }
 
-  const how = { solo: '', duet: HOW[duet ?? 'together'], duel: 'duelo', group: 'grupo' }[mode];
-  return [names(people.map((p) => p.name)), how].filter(Boolean).join(' · ');
+  return [names(people.map((p) => p.name)), modeText(mode, duet)].filter(Boolean).join(' · ');
+}
+
+/** Vazio quando a pessoa canta sozinha. */
+export function modeText(mode: SingingMode, duet: DuetKind | null): string {
+  return { solo: '', duet: HOW[duet ?? 'together'], duel: 'duelo', group: 'grupo' }[mode];
 }

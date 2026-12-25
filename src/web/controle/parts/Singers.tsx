@@ -5,7 +5,7 @@ import type { DuetKind, Participant, SingingMode } from '@/protocol';
 import { realtime } from '@/realtime';
 import { run } from '@/ui/controls';
 import { Avatar } from '@/ui/visuals';
-import { arrange, chooseDuet, type Lineup } from '../lineup';
+import { arrange, chooseDuet, type Lineup } from '@/lineup';
 
 const MODES: Record<SingingMode, { label: string; hint: string }> = {
   solo: { label: 'Sozinho', hint: '' },

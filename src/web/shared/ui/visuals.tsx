@@ -21,6 +21,10 @@ export function inkFor(text: string): number {
   return Math.abs(hash) % INKS.length;
 }
 
+export function inksOf(index: number): readonly string[] {
+  return INKS[index % INKS.length]!;
+}
+
 export function inkGradient(index: number, angle = 160): string {
   return `linear-gradient(${angle}deg, ${INKS[index % INKS.length]!.join(', ')})`;
 }
@@ -31,8 +35,15 @@ export interface PosterLine {
   y: number;
 }
 
-const WIDTH = 268;
-const HEIGHT = 226;
+export interface PosterBox {
+  width: number;
+  height: number;
+  /** Corpo da maior letra; sem limite, um título curto viraria uma letra só na tela. */
+  largest: number;
+  lines: number;
+}
+
+const COVER: PosterBox = { width: 268, height: 226, largest: 150, lines: 5 };
 /** Largura média de uma letra da Big Shoulders pesada, em relação ao corpo. */
 const LETTER = 0.475;
 /** Altura de uma linha: a de um "Á" precisa de mais espaço em cima que a de um "A". */
@@ -40,9 +51,10 @@ const lineHeight = (text: string, size: number) => size * (/[À-ÖØ-Þ]/.test(t
 
 /**
  * Compõe o título como nos cartazes de tipo de madeira: cada linha ocupa a largura toda, então
- * palavras curtas saem enormes. Testa as quebras possíveis e fica com a que melhor preenche.
+ * palavras curtas saem enormes. Testa as quebras possíveis e fica com a que melhor preenche. As
+ * posições são contadas do topo da área.
  */
-export function composePoster(title: string): PosterLine[] {
+export function composePoster(title: string, box: PosterBox = COVER): PosterLine[] {
   const words = title
     .replace(/\s*[([].*?[)\]]\s*/g, ' ')
     .trim()
@@ -67,23 +79,23 @@ export function composePoster(title: string): PosterLine[] {
     }
 
     lines.push(line);
-    if (lines.length > 5) {
+    if (lines.length > box.lines) {
       continue;
     }
 
-    let sizes = lines.map((l) => Math.min(150, WIDTH / (LETTER * Math.max(l.length, 2))));
+    let sizes = lines.map((l) => Math.min(box.largest, box.width / (LETTER * Math.max(l.length, 2))));
     const total = sizes.reduce((sum, s, i) => sum + lineHeight(lines[i]!, s), 0);
-    const scale = Math.min(1, HEIGHT / total);
+    const scale = Math.min(1, box.height / total);
     sizes = sizes.map((s) => s * scale);
     const smallest = Math.min(...sizes);
-    const score = Math.min(1, total / HEIGHT) * 2 + scale + smallest / 60;
+    const score = Math.min(1, total / box.height) * 2 + scale + smallest / (box.height * 0.265);
     if (!best || score > best.score) {
       best = { lines, sizes, score };
     }
   }
 
   const height = best!.sizes.reduce((sum, s, i) => sum + lineHeight(best!.lines[i]!, s), 0);
-  let y = 16 + (HEIGHT - height) / 2;
+  let y = (box.height - height) / 2;
   return best!.lines.map((text, i) => {
     const size = best!.sizes[i]!;
     y += lineHeight(text, size);
@@ -95,6 +107,19 @@ interface PosterProps {
   title: string;
   artist: string;
   cover?: string | null;
+}
+
+/** As linhas de um cartaz, cada uma esticada até a largura que lhe cabe. */
+export function PosterText({ text, box = COVER, x = 0, y = 0, align = 'middle' }: { text: string; box?: PosterBox; x?: number; y?: number; align?: 'start' | 'middle' }) {
+  return (
+    <g fill="#141013" font-family="var(--display)" font-weight="900">
+      {composePoster(text.toLocaleUpperCase('pt-BR'), box).map((line, i) => (
+        <text key={i} x={align === 'start' ? x : x + box.width / 2} y={y + line.y} font-size={line.size} text-anchor={align} textLength={line.text.length > 1 ? Math.min(box.width, line.text.length * line.size * 0.52) : undefined} lengthAdjust="spacingAndGlyphs">
+          {line.text}
+        </text>
+      ))}
+    </g>
+  );
 }
 
 /** Capa da música. Sem imagem no arquivo, imprime um cartaz com o nome dela. */
@@ -115,13 +140,7 @@ export function Poster({ title, artist, cover }: PosterProps) {
         </linearGradient>
       </defs>
       <rect width="300" height="300" fill={`url(#${id})`} />
-      <g fill="#141013" font-family="var(--display)" font-weight="900">
-        {composePoster(title.toLocaleUpperCase('pt-BR')).map((line, i) => (
-          <text key={i} x="150" y={line.y} font-size={line.size} text-anchor="middle" textLength={line.text.length > 1 ? Math.min(WIDTH, line.text.length * line.size * 0.52) : undefined} lengthAdjust="spacingAndGlyphs">
-            {line.text}
-          </text>
-        ))}
-      </g>
+      <PosterText text={title} x={16} y={16} />
       <rect x="16" y="256" width="268" height="3" fill="#141013" />
       <text x="16" y="280" font-family="var(--body)" font-weight="700" font-size="17" fill="#141013" style={{ fontStretch: '78%' }}>
         {artist.length > 34 ? `${artist.slice(0, 33)}…` : artist}

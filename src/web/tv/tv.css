@@ -1,0 +1,933 @@
+/* A televisão é o palco. As medidas em "rem" valem 10 pontos numa tela de 1920 × 1080 e
+   acompanham qualquer tamanho. Nada de desfoque nem sombra animada: PCs simples dão conta. */
+html {
+  font-size: min(calc(100vw / 192), calc(100vh / 108));
+}
+
+body {
+  overflow: hidden;
+  font-size: 2.6rem;
+}
+
+.tv {
+  --voice-any: var(--yellow);
+  --voice-first: var(--voice-1);
+  --voice-second: var(--voice-2);
+  --voice-both: #ff6a9c;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  cursor: none;
+  user-select: none;
+}
+
+.tv.awake {
+  cursor: default;
+}
+
+.waiting {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 3rem;
+  color: var(--text-2);
+  font-size: 3.2rem;
+  text-align: center;
+}
+
+.waiting svg {
+  width: 14rem;
+  height: 14rem;
+}
+
+/* Espera: o muro de cartazes -------------------------------------------- */
+.wall {
+  position: absolute;
+  inset: -24rem;
+  display: grid;
+  align-content: center;
+  gap: 2.4rem;
+  transform: rotate(-7deg);
+}
+
+.wall::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(14 12 15 / 0.96) 22%, rgb(14 12 15 / 0.66) 62%, rgb(14 12 15 / 0.42));
+}
+
+.wall-row {
+  display: flex;
+  width: max-content;
+  animation: wall 280s linear infinite;
+  will-change: transform;
+}
+
+.wall-row:nth-child(even) {
+  animation-direction: reverse;
+  animation-duration: 340s;
+}
+
+.wall-row .poster {
+  flex: none;
+  width: 33rem;
+  margin-right: 2.4rem;
+  border-radius: 0.3rem;
+}
+
+@keyframes wall {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* Cartaz da casa. Anda um pouco, bem devagar, para não marcar a tela. */
+.bill {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--margin-x) + 8rem);
+  width: 80rem;
+  padding: 3.6rem 4.4rem 4.4rem;
+  background:
+    radial-gradient(circle, rgb(20 16 19 / 0.1) 30%, transparent 33%) 0 0 / 1.2rem 1.2rem,
+    linear-gradient(155deg, var(--yellow), var(--orange) 50%, var(--pink));
+  color: var(--black);
+  box-shadow:
+    0 0.3rem 0.8rem rgb(0 0 0 / 0.6),
+    0 3rem 9rem rgb(0 0 0 / 0.65);
+  transform: translate3d(0, -50%, 0) rotate(-1.3deg);
+  animation: drift 220s ease-in-out infinite alternate;
+}
+
+@keyframes drift {
+  to {
+    transform: translate3d(3rem, calc(-50% + 1.6rem), 0) rotate(-1.3deg);
+  }
+}
+
+.bill-venue {
+  overflow: hidden;
+  padding-bottom: 1.6rem;
+  border-bottom: 0.7rem solid var(--black);
+  font-size: 3.2rem;
+  font-stretch: 78%;
+  font-weight: 800;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bill-headline {
+  display: block;
+  width: 100%;
+  margin: 2.4rem 0 3rem;
+  overflow: visible;
+}
+
+.bill-invitation {
+  display: grid;
+  grid-template-columns: 26rem 1fr;
+  gap: 3rem;
+  align-items: center;
+  padding: 2rem 2.6rem 2rem 2rem;
+  background: var(--paper);
+}
+
+.bill-how {
+  font-size: 2.7rem;
+  font-weight: 700;
+  line-height: 1.24;
+}
+
+.bill-invitation dl {
+  display: grid;
+  gap: 1.2rem;
+  margin-top: 1.8rem;
+}
+
+.bill-invitation dt {
+  color: #655a52;
+  font-size: 1.9rem;
+  font-weight: 600;
+}
+
+.bill-address {
+  font-size: 2.8rem;
+  font-stretch: 80%;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.bill-pin {
+  font: 900 7.4rem/0.92 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.bill-offline {
+  padding: 2.4rem 2.8rem;
+  background: var(--paper);
+  font-size: 2.8rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* Outra televisão entrando pelo PIN ------------------------------------- */
+.pairing {
+  position: absolute;
+  inset: 0;
+}
+
+.pairing .bill {
+  left: 50%;
+  width: 96rem;
+  transform: translate(-50%, -50%) rotate(-1.3deg);
+  animation: none;
+}
+
+.pairing-pin {
+  display: grid;
+  gap: 1.8rem;
+  font-size: 2.8rem;
+  font-weight: 700;
+}
+
+.pairing-pin input {
+  width: 100%;
+  padding: 1.6rem 0 1.6rem 0.24em;
+  border: 0;
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--black);
+  font: 900 13rem/1 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.24em;
+  text-align: center;
+  cursor: text;
+}
+
+.pairing-pin input:focus {
+  outline: 0.7rem solid var(--black);
+  outline-offset: 0;
+}
+
+.pairing-pin em {
+  min-height: 1.4em;
+  font-style: normal;
+}
+
+/* Chamada: o cartaz de quem sobe ao palco ------------------------------- */
+.announce {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  grid-template: 'head head' auto 'who side' minmax(0, 1fr) 'song side' auto / minmax(0, 1fr) 44rem;
+  gap: 3.4rem 6rem;
+  padding: calc(var(--margin-y) + 5.6rem) calc(var(--margin-x) + 7rem) calc(var(--margin-y) + 6rem);
+  color: var(--black);
+  animation: paste 0.6s var(--ease) backwards;
+  will-change: transform;
+}
+
+.announce::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, rgb(20 16 19 / 0.16) 32%, transparent 35%) 0 0 / 1.6rem 1.6rem;
+  -webkit-mask-image: linear-gradient(24deg, #000, transparent 56%);
+  mask-image: linear-gradient(24deg, #000, transparent 56%);
+}
+
+.announce > * {
+  position: relative;
+}
+
+.announce.leaving {
+  animation: peel 0.65s cubic-bezier(0.55, 0, 0.8, 0.3) forwards;
+}
+
+@keyframes paste {
+  from {
+    transform: translate3d(0, 106%, 0) rotate(3deg);
+  }
+}
+
+@keyframes peel {
+  to {
+    transform: translate3d(0, -114%, 0) rotate(-4deg);
+  }
+}
+
+.announce header {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 3.4rem;
+  font: 850 5.4rem/1 var(--display);
+  text-transform: uppercase;
+}
+
+.announce header i {
+  flex: 1;
+  height: 0.9rem;
+  background: currentColor;
+}
+
+.announce header span:empty {
+  display: none;
+}
+
+.announce-who {
+  grid-area: who;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.announce-song {
+  grid-area: song;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding-top: 2.6rem;
+  border-top: 0.9rem solid currentColor;
+}
+
+.announce-song strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font: 850 7.6rem/0.96 var(--display);
+  text-transform: uppercase;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.announce-song span {
+  font-size: 3.6rem;
+  font-stretch: 84%;
+  font-weight: 700;
+}
+
+.announce aside {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4rem;
+}
+
+.announce aside .poster {
+  border: 0.9rem solid var(--black);
+  border-radius: 0;
+}
+
+.announce-faces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+}
+
+.announce-faces .avatar {
+  --face: 38rem;
+  width: var(--face);
+  height: var(--face);
+  border: 0.9rem solid var(--black);
+  background-color: var(--paper);
+  font-size: calc(var(--face) * 0.56);
+}
+
+.announce-faces.of-2 .avatar {
+  --face: 27rem;
+}
+
+.announce-faces.of-2 .avatar:first-child {
+  margin-right: 17rem;
+}
+
+.announce-faces.of-2 .avatar:last-child {
+  margin: -7rem 0 0 17rem;
+}
+
+.announce-faces.of-3 .avatar,
+.announce-faces.of-4 .avatar {
+  --face: 21rem;
+  margin: 0 -0.4rem -0.8rem;
+}
+
+.announce-status {
+  display: grid;
+  justify-items: center;
+  gap: 1.8rem;
+  font-size: 3.2rem;
+  font-stretch: 84%;
+  font-weight: 750;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.announce-status b {
+  display: grid;
+  place-items: center;
+  width: 21rem;
+  height: 21rem;
+  padding-bottom: 1rem;
+  border-radius: 50%;
+  background: var(--black);
+  color: var(--paper);
+  font: 900 17rem/1 var(--display);
+  animation: stamp 0.4s var(--ease);
+}
+
+.announce-status b.percent {
+  padding: 0;
+  font-size: 8.6rem;
+  animation: none;
+}
+
+@keyframes stamp {
+  from {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+/* Apresentação ---------------------------------------------------------- */
+.performance {
+  position: absolute;
+  inset: 0;
+}
+
+.backdrop canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.16;
+  animation: breathe 7s ease-in-out infinite alternate;
+  will-change: opacity;
+}
+
+.backdrop canvas.second {
+  animation-delay: -7s;
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.52;
+  }
+}
+
+.video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  transition: opacity 0.5s;
+}
+
+.video.cover {
+  object-fit: cover;
+}
+
+.video.contain {
+  object-fit: contain;
+}
+
+.video.gone {
+  opacity: 0;
+}
+
+.cdg {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.cdg canvas {
+  height: 100vh;
+  max-width: 100vw;
+  aspect-ratio: 3 / 2;
+}
+
+.layer-problem {
+  position: absolute;
+  bottom: 12rem;
+  color: var(--text-2);
+}
+
+/* Escurece só onde há texto por cima da imagem. */
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(10 8 11 / 0.86), rgb(10 8 11 / 0.5) 12%, transparent 26%);
+  transition: opacity 0.6s;
+}
+
+.scrim.low {
+  background:
+    linear-gradient(rgb(10 8 11 / 0.8), rgb(10 8 11 / 0.44) 11%, transparent 24%),
+    linear-gradient(to top, rgb(10 8 11 / 0.92), rgb(10 8 11 / 0.78) 22%, transparent 52%);
+}
+
+.scrim.gone {
+  opacity: 0;
+}
+
+.safe {
+  position: absolute;
+  inset: var(--margin-y) var(--margin-x);
+  display: flex;
+  flex-direction: column;
+  gap: 3rem;
+  padding: 4.4rem 6rem 5rem;
+}
+
+.program {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6rem;
+  transition:
+    opacity 0.6s,
+    transform 0.6s var(--ease);
+}
+
+.program.quiet {
+  opacity: 0;
+  transform: translate3d(0, -3rem, 0);
+}
+
+.program-song {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.program-song strong {
+  overflow: hidden;
+  padding-top: 0.12em;
+  font: 850 5rem/1 var(--display);
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.program-song span {
+  color: var(--text-2);
+  font-size: 2.7rem;
+  font-weight: 550;
+}
+
+.program-singers {
+  display: flex;
+  flex: none;
+  gap: 3.4rem;
+}
+
+.program-singers li {
+  display: flex;
+  align-items: center;
+  gap: 1.8rem;
+}
+
+.program-singers .avatar {
+  width: 6.8rem;
+  height: 6.8rem;
+  font-size: 3.8rem;
+}
+
+.program-singers strong {
+  font-size: 3.4rem;
+  font-stretch: 86%;
+  font-weight: 750;
+}
+
+.program-singers .voice-first .avatar {
+  box-shadow:
+    0 0 0 0.4rem var(--bg),
+    0 0 0 0.9rem var(--voice-first);
+}
+
+.program-singers .voice-second .avatar {
+  box-shadow:
+    0 0 0 0.4rem var(--bg),
+    0 0 0 0.9rem var(--voice-second);
+}
+
+.progress {
+  position: absolute;
+  right: 0;
+  bottom: var(--margin-y);
+  left: 0;
+  height: 0.9rem;
+  overflow: hidden;
+  background: rgb(246 239 226 / 0.12);
+}
+
+.progress span {
+  position: absolute;
+  inset: 0;
+  background: var(--fountain);
+  transform: translate3d(-100%, 0, 0);
+}
+
+/* Letra ----------------------------------------------------------------- */
+.words {
+  flex: 1;
+  min-height: 0;
+  transition: opacity 0.4s;
+}
+
+.words.low {
+  flex: none;
+  height: 36rem;
+  margin-top: auto;
+}
+
+.paused .words {
+  opacity: 0.3;
+}
+
+.lyrics {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.lyrics-column {
+  --unsung: var(--paper);
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  color: var(--unsung);
+  font-family: var(--body);
+  font-size: calc(9rem * var(--size));
+  font-stretch: 82%;
+  font-weight: 760;
+  letter-spacing: -0.012em;
+  line-height: 1.12;
+  transition: transform 0.45s var(--ease);
+  will-change: transform;
+}
+
+.lyrics.compact .lyrics-column {
+  font-size: calc(7.6rem * var(--size));
+}
+
+.lyric {
+  --ink: linear-gradient(90deg, #ffd23a, #ff9a1f 55%, #ff6a5a);
+  margin-bottom: 0.44em;
+  opacity: 0;
+  transition: opacity 0.45s;
+}
+
+.lyric.voice-first {
+  --ink: linear-gradient(90deg, #ffd52e, #ffb01f);
+}
+
+.lyric.voice-second {
+  --ink: linear-gradient(90deg, #35c6f8, #7be3ee);
+}
+
+.lyric.voice-both {
+  --ink: linear-gradient(90deg, #ff6a9c, #ff9478);
+}
+
+.lyrics-column.still,
+.still .lyric {
+  transition: none;
+}
+
+.lyric-probe {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre;
+}
+
+.lyric-row {
+  position: relative;
+  margin: 0 auto;
+  padding: 0 var(--pad);
+  white-space: pre;
+}
+
+.voice-first .lyric-row {
+  margin-left: 0;
+}
+
+.voice-second .lyric-row {
+  margin-right: 0;
+}
+
+/* A tinta: uma janela que avança sobre o mesmo texto, já pintado. */
+.wipe {
+  position: absolute;
+  inset: -0.22em 0;
+  overflow: hidden;
+}
+
+.ink {
+  position: absolute;
+  inset: 0;
+  padding: 0.22em var(--pad);
+  background: var(--ink);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.near .wipe,
+.near .ink {
+  will-change: transform;
+}
+
+.pictured .lyrics-column {
+  text-shadow: 0 0.04em 0.14em rgb(0 0 0 / 0.8);
+}
+
+.pictured .ink {
+  text-shadow: none;
+}
+
+.who {
+  display: block;
+  width: max-content;
+  margin: 0 auto 0.7rem;
+  padding: 0.5rem 1.6rem 0.6rem;
+  background: var(--voice-any);
+  color: var(--black);
+  font: 850 3.6rem/1 var(--display);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.voice-first .who {
+  margin-left: var(--pad);
+  background: var(--voice-first);
+}
+
+.voice-second .who {
+  margin-right: var(--pad);
+  background: var(--voice-second);
+}
+
+.voice-both .who {
+  background: var(--voice-both);
+}
+
+/* Contagem de entrada depois de uma pausa: os pontos se apagam um a um. */
+.entrance {
+  --dot: var(--voice-any);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.8rem;
+  height: 5.4rem;
+  padding: 0 var(--pad);
+  visibility: hidden;
+}
+
+.entrance:not([data-beats='0']) {
+  visibility: visible;
+}
+
+.voice-first .entrance {
+  --dot: var(--voice-first);
+  justify-content: flex-start;
+}
+
+.voice-second .entrance {
+  --dot: var(--voice-second);
+  justify-content: flex-end;
+}
+
+.voice-both .entrance {
+  --dot: var(--voice-both);
+}
+
+.entrance i {
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  background: var(--dot);
+  transition:
+    opacity 0.18s,
+    transform 0.18s;
+}
+
+.entrance[data-beats='2'] i:nth-of-type(1),
+.entrance[data-beats='1'] i:nth-of-type(-n + 2) {
+  opacity: 0.18;
+  transform: scale(0.55);
+}
+
+.entrance-seconds {
+  color: var(--dot);
+  font: 900 5.4rem/1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+
+.entrance-seconds:not(:empty) ~ i {
+  display: none;
+}
+
+/* Duas partes cantadas ao mesmo tempo: uma faixa para cada voz. */
+.words.halves {
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.half {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1.4rem;
+}
+
+.half + .half {
+  padding-top: 2.6rem;
+  border-top: 0.3rem solid var(--line-strong);
+}
+
+.half-name {
+  justify-self: start;
+  padding: 0.5rem 1.6rem 0.6rem;
+  background: var(--voice-first);
+  color: var(--black);
+  font: 850 3.6rem/1 var(--display);
+  text-transform: uppercase;
+}
+
+.half.voice-second .half-name {
+  justify-self: end;
+  background: var(--voice-second);
+}
+
+/* Sem letra: o cartaz da música sob as luzes. */
+.untold {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4rem;
+  min-height: 0;
+  color: var(--text-2);
+  font-size: 3rem;
+  text-align: center;
+}
+
+.untold .poster {
+  width: 60rem;
+  border-radius: 0.3rem;
+  transform: rotate(-2deg);
+  box-shadow: 0 2rem 7rem rgb(0 0 0 / 0.55);
+}
+
+/* Tarja: a faixa colada por cima do cartaz ------------------------------ */
+.strip {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2.4rem;
+  max-width: 128rem;
+  padding: 1.5rem 3rem;
+  background: var(--paper);
+  color: var(--black);
+  font-size: 3.2rem;
+  font-weight: 700;
+  line-height: 1.2;
+  box-shadow: 0 1.2rem 4rem rgb(0 0 0 / 0.5);
+  animation: slap 0.4s var(--ease);
+}
+
+.strip strong {
+  flex: none;
+  font: 900 4.8rem/1 var(--display);
+  text-transform: uppercase;
+}
+
+.strip.bottom {
+  right: calc(var(--margin-x) + 6rem);
+  bottom: calc(var(--margin-y) + 6rem);
+  transform: rotate(-1.2deg);
+}
+
+.pictured .strip.bottom {
+  top: calc(var(--margin-y) + 17rem);
+  bottom: auto;
+}
+
+.strip.top {
+  top: calc(var(--margin-y) + 4rem);
+  left: 50%;
+  background: var(--yellow);
+  transform: translateX(-50%) rotate(-0.8deg);
+}
+
+.strip.center {
+  top: 50%;
+  right: -4rem;
+  left: -4rem;
+  justify-content: center;
+  gap: 5rem;
+  max-width: none;
+  padding: 2rem 0 2.6rem;
+  background: var(--fountain);
+  font: 800 6.4rem/1 var(--display);
+  font-variant-numeric: tabular-nums;
+  transform: translateY(-50%) rotate(-3deg);
+}
+
+.strip.center strong {
+  font-size: 17rem;
+  line-height: 0.9;
+}
+
+@keyframes slap {
+  from {
+    opacity: 0;
+    scale: 1.08;
+  }
+}
+
+/* Ferramentas ----------------------------------------------------------- */
+.fullscreen {
+  position: absolute;
+  top: 3rem;
+  right: 3rem;
+  z-index: 9;
+}
+
+.diagnostics {
+  position: absolute;
+  bottom: calc(var(--margin-y) + 3rem);
+  left: calc(var(--margin-x) + 3rem);
+  z-index: 9;
+  display: grid;
+  gap: 0.4rem;
+  padding: 1.6rem 2.2rem;
+  background: rgb(0 0 0 / 0.86);
+  color: var(--paper);
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.diagnostics div {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+}
+
+.diagnostics dt {
+  color: var(--text-3);
+}

@@ -17,6 +17,8 @@ public sealed record VideoProblemBody(long Take, string? Message);
 /// <summary>O que é só da televisão: letra, vídeo e ajustes da tela.</summary>
 internal static class ScreenApi
 {
+    private const int WallPosters = 36;
+
     public static void Map(IEndpointRouteBuilder app)
     {
         app.MapPost("/api/screen", (ScreenBody body, HttpContext context, Screens screens) =>
@@ -25,6 +27,14 @@ internal static class ScreenApi
             screens.Introduce(context.RequireDevice().Id, plays);
             return Results.NoContent();
         }).RequireRole(DeviceRole.Admin, allowDisplay: true);
+
+        app.MapGet("/api/screen/wall", (SongRepository songs) =>
+        {
+            // Os cartazes da tela de espera: os mais cantados da casa e os que chegaram por último.
+            var popular = songs.Search(new SongQuery { Sort = SongSort.Popular, Limit = WallPosters }).Items.Where(s => s.PlayCount > 0);
+            var added = songs.Search(new SongQuery { Sort = SongSort.Added, Limit = WallPosters }).Items;
+            return popular.Concat(added).DistinctBy(s => s.Id).Take(WallPosters).Select(s => new { s.Id, s.Title, s.Artist, s.Cover });
+        }).RequireRole(DeviceRole.Operator, allowDisplay: true);
 
         app.MapGet("/api/stage/sheet", (SongSheets sheets, HttpContext context) =>
         {
