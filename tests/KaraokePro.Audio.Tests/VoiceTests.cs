@@ -1,0 +1,160 @@
+using KaraokePro.Audio.Devices;
+using KaraokePro.Audio.Voice;
+
+namespace KaraokePro.Audio.Tests;
+
+public sealed class VoiceTests
+{
+    [Fact]
+    public void Cada_nota_da_escala_sai_na_altura_e_na_hora_certas()
+    {
+        var voice = SungVoice.Scale(500, 400, 100, 48, 52, 55, 60, 64, 67, 72);
+        var frames = Analyze(voice.At, 4300);
+
+        var sung = frames.Where(f => voice.NoteAt(f.TimeMs, 60) is not null).ToList();
+        Assert.InRange(sung.Count(f => f.HasNote) / (double)sung.Count, 0.97, 1);
+        var errors = sung.Where(f => f.HasNote).Select(f => 100 * Math.Abs(f.Note - voice.NoteAt(f.TimeMs)!.Value)).Order().ToList();
+        Assert.InRange(errors[errors.Count / 2], 0, 4);
+        Assert.InRange(errors[(int)(errors.Count * 0.98)], 0, 20);
+
+        // Nas pausas de 100 ms a voz some e volta: o começo de cada nota aparece perto do instante cantado.
+        foreach (var note in voice.Notes)
+        {
+            var first = frames.First(f => f.TimeMs > note.StartMs - 40 && f.HasNote && Math.Abs(f.Note - note.Note) < 0.6);
+            Assert.InRange(first.TimeMs - note.StartMs, -25, 45);
+        }
+
+        Assert.DoesNotContain(frames, f => f.TimeMs < 440 && f.IsVoice);
+    }
+
+    [Fact]
+    public void Quadros_saem_em_intervalos_iguais_e_no_relogio_do_microfone()
+    {
+        var voice = new SungVoice(new Sung(0, 5000, 57));
+        var frames = Analyze(voice.At, 3000, startMs: 1_000_000);
+
+        Assert.All(frames.Zip(frames.Skip(1)), p => Assert.Equal(VoiceFrame.StepMs, p.Second.TimeMs - p.First.TimeMs, 6));
+        Assert.InRange(frames[0].TimeMs, 1_000_000, 1_000_100);
+        Assert.InRange(frames[^1].TimeMs, 1_002_900, 1_003_000);
+    }
+
+    [Fact]
+    public void Silencio_chiado_e_batida_nao_viram_voz()
+    {
+        var random = new Random(4);
+        Assert.DoesNotContain(Analyze(_ => 0, 2000), f => f.IsVoice);
+        Assert.DoesNotContain(Analyze(_ => 0.05 * (random.NextDouble() - 0.5), 3000), f => f.IsVoice);
+
+        // Palmas: ruído forte e curto, duas vezes por segundo.
+        Assert.DoesNotContain(Analyze(ms => 0.8 * (random.NextDouble() - 0.5) * Math.Exp(-(ms % 500) / 15), 3000), f => f.HasNote);
+    }
+
+    [Fact]
+    public void Musica_alta_vazando_no_microfone_nao_e_voz_e_nao_atrapalha_quem_canta()
+    {
+        const int Rate = VoiceAnalyzer.SampleRate;
+        var music = VoiceDspTests.Music(new Random(8), 14 * Rate);
+        var reference = new EchoReference();
+        var voice = SungVoice.Scale(8000, 500, 60, 57, 60, 64, 62, 59, 57, 60, 64);
+
+        // As caixas tocam a música; o microfone a ouve 35 ms depois, com um reflexo, quase tão alta quanto a voz.
+        double Playing(double ms)
+        {
+            var at = ms * Rate / 1000;
+            var i = (int)at;
+            return i >= 0 && i + 1 < music.Length ? music[i] + ((at - i) * (music[i + 1] - music[i])) : 0;
+        }
+
+        double Heard(double ms) => voice.At(ms) + (0.9 * Playing(ms - 35)) + (0.4 * Playing(ms - 52));
+
+        var frames = Analyze(Heard, 12_800, reference, Playing);
+
+        // Dois segundos bastam para aprender a sala.
+        var only = frames.Where(f => f.TimeMs is > 2000 and < 7900).ToList();
+        Assert.InRange(only.Count(f => f.IsVoice) / (double)only.Count, 0, 0.01);
+        Assert.InRange(only.Count(f => (f.Flags & VoiceFlags.Music) != 0) / (double)only.Count, 0.8, 1);
+        var sung = frames.Where(f => voice.NoteAt(f.TimeMs, 60) is not null).ToList();
+        Assert.InRange(sung.Count(f => f.HasNote && Math.Abs(f.Note - voice.NoteAt(f.TimeMs)!.Value) < 0.5) / (double)sung.Count, 0.9, 1);
+    }
+
+    [Fact]
+    public void Entrada_estourada_e_falha_de_audio_marcam_os_quadros()
+    {
+        var frames = new List<VoiceFrame>();
+        var analyzer = new VoiceAnalyzer(frames.Add);
+        var voice = new SungVoice(new Sung(0, 9000, 57));
+        for (var ms = 0; ms < 3000; ms += 10)
+        {
+            // Faltam 300 ms no meio; antes disso, um trecho estoura.
+            if (ms is < 1500 or >= 1800)
+            {
+                analyzer.Process(Block(voice.At, ms), ms, afterBreak: ms == 1800, isClipped: ms is >= 800 and < 900);
+            }
+        }
+
+        var clipped = frames.Where(f => (f.Flags & VoiceFlags.Clipped) != 0).ToList();
+        Assert.InRange(clipped[0].TimeMs, 740, 810);
+        Assert.InRange(clipped[^1].TimeMs, 890, 960);
+        var resumed = Assert.Single(frames, f => (f.Flags & VoiceFlags.AfterBreak) != 0);
+        Assert.InRange(resumed.TimeMs, 1800, 1900);
+        Assert.DoesNotContain(frames, f => f.TimeMs is > 1500 and < 1800);
+        Assert.All(frames.Where(f => f.TimeMs > 1950), f => Assert.Equal(voice.NoteAt(f.TimeMs)!.Value, f.Note, 0.1));
+    }
+
+    [Fact]
+    public void Notas_sao_contadas_com_comeco_fim_altura_e_firmeza()
+    {
+        var voice = new SungVoice(new Sung(300, 1300, 60), new Sung(1300, 2300, 64), new Sung(2600, 3600, 62)) { VibratoCents = 60 };
+        var notes = Track(Analyze(voice.At, 4000));
+
+        Assert.Equal(3, notes.Count);
+        Assert.All(notes.Zip(voice.Notes), p =>
+        {
+            Assert.Equal(p.Second.Note, p.First.Note, 0.15);
+            Assert.Equal(p.Second.StartMs, p.First.StartMs, 45.0);
+            Assert.Equal(p.Second.EndMs, p.First.EndMs, 45.0);
+
+            // Vibrato largo e regular ainda é uma nota firme.
+            Assert.InRange(p.First.WobbleCents, 0, 12);
+        });
+    }
+
+    [Fact]
+    public void Nota_que_escorrega_e_menos_firme_que_uma_sustentada()
+    {
+        // A altura passeia 0,7 semitom para cima e para baixo, devagar demais para ser vibrato.
+        var steady = Assert.Single(Track(Analyze(new SungVoice(new Sung(200, 3200, 57)).At, 3400)));
+        var drifting = Track(Analyze(new SungVoice(new Sung(200, 3200, 57)) { VibratoCents = 70, VibratoHertz = 0.7 }.At, 3400));
+
+        Assert.InRange(steady.WobbleCents, 0, 8);
+        Assert.InRange(drifting.Max(n => n.WobbleCents), 25, 60);
+    }
+
+    internal static float[] Block(Func<double, double> signal, double startMs, int milliseconds = 10)
+        => [.. Enumerable.Range(0, (int)(milliseconds * AudioFormat.FramesPerMs)).Select(i => (float)signal(startMs + (i / AudioFormat.FramesPerMs)))];
+
+    private static List<SungNote> Track(List<VoiceFrame> frames)
+    {
+        var tracker = new NoteTracker();
+        var notes = frames.Select(f => tracker.Add(f)).Append(tracker.Finish()).OfType<SungNote>().ToList();
+        return notes;
+    }
+
+    private static List<VoiceFrame> Analyze(Func<double, double> signal, double lengthMs, EchoReference? reference = null, Func<double, double>? playing = null, double startMs = 0)
+    {
+        var frames = new List<VoiceFrame>();
+        var analyzer = new VoiceAnalyzer(frames.Add, reference);
+        for (var ms = 0; ms < lengthMs; ms += 10)
+        {
+            if (reference is not null)
+            {
+                // A saída anda 30 ms na frente do que se ouve.
+                reference.Mix([.. Block(playing!, ms + 30).SelectMany(v => new[] { v, v })], startMs + ms + 30);
+            }
+
+            analyzer.Process(Block(signal, ms), startMs + ms);
+        }
+
+        return frames;
+    }
+}

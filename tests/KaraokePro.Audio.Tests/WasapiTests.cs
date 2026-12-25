@@ -10,6 +10,7 @@ using Xunit.Abstractions;
 namespace KaraokePro.Audio.Tests;
 
 [Trait("Category", RealSound.Category)]
+[Collection(RealSound.Cable)]
 [SuppressMessage("Interoperability", "CA1416", Justification = "Só roda no Windows; veja RealSound.")]
 public sealed class WasapiTests(ITestOutputHelper log)
 {

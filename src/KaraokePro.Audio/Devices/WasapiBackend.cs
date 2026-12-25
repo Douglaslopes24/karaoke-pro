@@ -55,8 +55,11 @@ public sealed class WasapiBackend : IAudioBackend
         }
     }
 
-    public IOutputStream OpenOutput(OutputRequest request, RenderCallback render, Action<AudioDeviceException> failed)
+    public IAudioStream OpenOutput(OutputRequest request, RenderCallback render, Action<AudioDeviceException> failed)
         => new WasapiOutput(Find(request.DeviceId, AudioDirection.Output), request, render, failed, _clock, _log);
+
+    public IAudioStream OpenInput(InputRequest request, CaptureCallback capture, Action<AudioDeviceException> failed)
+        => new WasapiInput(Find(request.DeviceId, AudioDirection.Input), request, capture, failed, _clock, _log);
 
     public void Dispose()
     {
@@ -204,7 +207,7 @@ internal static class WasapiFormats
     /// <summary>Formatos tentados no modo exclusivo, do melhor para o mais comum.</summary>
     public static IEnumerable<(WaveFormat Format, SampleKind Kind)> Exclusive(int rate, int channels)
     {
-        var mask = channels == 1 ? 4 : 3;
+        var mask = Speakers(channels);
         yield return (new WaveFormatExtensible(rate, 32, channels, true, 32, mask), SampleKind.Float32);
         yield return (new WaveFormatExtensible(rate, 32, channels, false, 32, mask), SampleKind.Int32);
         yield return (new WaveFormatExtensible(rate, 32, channels, false, 24, mask), SampleKind.Int32);
@@ -213,7 +216,50 @@ internal static class WasapiFormats
         yield return (new WaveFormat(rate, 16, channels), SampleKind.Int16);
     }
 
-    public static WaveFormat Shared(int rate, int channels) => new WaveFormatExtensible(rate, 32, channels, true, 32, channels == 1 ? 4 : 3);
+    public static WaveFormat Shared(int rate, int channels) => new WaveFormatExtensible(rate, 32, channels, true, 32, Speakers(channels));
+
+    /// <summary>Um canal é o do centro, dois são esquerdo e direito; acima disso não são caixas, são entradas de uma mesa.</summary>
+    public static int Speakers(int channels) => channels switch
+    {
+        1 => 4,
+        2 => 3,
+        _ => 0,
+    };
+
+    public static unsafe void Read(nint source, Span<float> samples, SampleKind kind)
+    {
+        switch (kind)
+        {
+            case SampleKind.Float32:
+                new ReadOnlySpan<float>((void*)source, samples.Length).CopyTo(samples);
+                break;
+            case SampleKind.Int32:
+                var wide = new ReadOnlySpan<int>((void*)source, samples.Length);
+                for (var i = 0; i < samples.Length; i++)
+                {
+                    samples[i] = wide[i] / 2147483648f;
+                }
+
+                break;
+            case SampleKind.Int24:
+                var bytes = new ReadOnlySpan<byte>((void*)source, samples.Length * 3);
+                for (var i = 0; i < samples.Length; i++)
+                {
+                    // Os três bytes vão para a parte alta de um inteiro, que já traz o sinal.
+                    samples[i] = ((bytes[i * 3] << 8) | (bytes[(i * 3) + 1] << 16) | (bytes[(i * 3) + 2] << 24)) / 2147483648f;
+                }
+
+                break;
+            default:
+                var narrow = new ReadOnlySpan<short>((void*)source, samples.Length);
+                for (var i = 0; i < samples.Length; i++)
+                {
+                    samples[i] = narrow[i] / 32768f;
+                }
+
+                break;
+        }
+    }
 
     public static unsafe void Write(ReadOnlySpan<float> samples, nint target, SampleKind kind)
     {
@@ -254,7 +300,7 @@ internal static class WasapiFormats
 }
 
 [SupportedOSPlatform("windows")]
-internal sealed class WasapiOutput : IOutputStream
+internal sealed class WasapiOutput : IAudioStream
 {
     private const int Channels = 2;
     private const long TicksPerMs = 10_000;

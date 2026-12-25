@@ -2,6 +2,12 @@ using KaraokePro.Core.Time;
 
 namespace KaraokePro.Audio.Devices;
 
+/// <summary>O que um microfone simulado ouve, e como se comporta.</summary>
+/// <param name="Signal">A amostra de um canal num instante, em milissegundos do relógio.</param>
+/// <param name="BurstMs">De quanto em quanto tempo o áudio chega: um Bluetooth entrega vários blocos de uma vez.</param>
+/// <param name="JitterMs">Quanto os carimbos de tempo tremem.</param>
+public sealed record VirtualSound(Func<double, int, double> Signal, int BurstMs = 10, double JitterMs = 0);
+
 /// <summary>
 /// Dispositivos simulados: servem aos testes e a computadores sem placa de som. Com um relógio
 /// manual, o áudio só anda quando <see cref="Advance"/> é chamado e o resultado é sempre o mesmo.
@@ -12,7 +18,8 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
 
     private readonly Lock _lock = new();
     private readonly List<AudioDevice> _devices = [];
-    private readonly List<VirtualOutput> _outputs = [];
+    private readonly List<VirtualStream> _streams = [];
+    private readonly Dictionary<string, VirtualSound> _sounds = [];
 
     public event Action? DevicesChanged;
 
@@ -22,16 +29,9 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
     /// <summary>Faz a próxima abertura falhar com esta mensagem.</summary>
     public string? RefuseToOpen { get; set; }
 
-    public IReadOnlyList<VirtualOutput> Outputs
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return [.. _outputs];
-            }
-        }
-    }
+    public IReadOnlyList<VirtualOutput> Outputs => Streams<VirtualOutput>();
+
+    public IReadOnlyList<VirtualInput> Inputs => Streams<VirtualInput>();
 
     public IReadOnlyList<AudioDevice> Devices(AudioDirection direction)
     {
@@ -58,6 +58,22 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
         return device;
     }
 
+    /// <summary>Liga um microfone simulado, já com o que ele ouve.</summary>
+    public AudioDevice AddMicrophone(string id, VirtualSound sound, string? name = null, int channels = 1, int sampleRate = AudioFormat.SampleRate, AudioConnection connection = AudioConnection.Usb)
+    {
+        Feed(id, sound);
+        return Add(id, AudioDirection.Input, name, channels: channels, sampleRate: sampleRate, connection: connection);
+    }
+
+    /// <summary>Muda o que um microfone ouve, mesmo com ele aberto.</summary>
+    public void Feed(string id, VirtualSound sound)
+    {
+        lock (_lock)
+        {
+            _sounds[id] = sound;
+        }
+    }
+
     public void SetDefault(string id)
     {
         lock (_lock)
@@ -73,32 +89,22 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
     /// <summary>Puxa o cabo.</summary>
     public void Remove(string id)
     {
-        List<VirtualOutput> cut;
+        List<VirtualStream> cut;
         lock (_lock)
         {
             _devices.RemoveAll(d => d.Id == id);
-            cut = _outputs.FindAll(o => o.Device.Id == id);
+            cut = _streams.FindAll(s => s.Device.Id == id);
         }
 
-        cut.ForEach(o => o.Fail(new AudioDeviceException("O dispositivo foi desconectado.")));
+        cut.ForEach(s => s.Fail(new AudioDeviceException("O dispositivo foi desconectado.")));
         DevicesChanged?.Invoke();
     }
 
-    public IOutputStream OpenOutput(OutputRequest request, RenderCallback render, Action<AudioDeviceException> failed)
-    {
-        lock (_lock)
-        {
-            var device = _devices.Find(d => d.Id == request.DeviceId && d.Direction == AudioDirection.Output) ?? throw new AudioDeviceException("O dispositivo não existe.");
-            if (RefuseToOpen is { } reason)
-            {
-                throw new AudioDeviceException(reason);
-            }
+    public IAudioStream OpenOutput(OutputRequest request, RenderCallback render, Action<AudioDeviceException> failed)
+        => Open(request.DeviceId, AudioDirection.Output, device => new VirtualOutput(this, device, request, render, failed, clock));
 
-            var output = new VirtualOutput(this, device, request, render, failed, clock, Record);
-            _outputs.Add(output);
-            return output;
-        }
-    }
+    public IAudioStream OpenInput(InputRequest request, CaptureCallback capture, Action<AudioDeviceException> failed)
+        => Open(request.DeviceId, AudioDirection.Input, device => new VirtualInput(this, device, capture, failed, clock));
 
     /// <summary>Faz o tempo andar, bloco a bloco, em todos os dispositivos abertos.</summary>
     public void Advance(double ms)
@@ -112,18 +118,58 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
         {
             foreach (var output in Outputs)
             {
-                output.Render(BlockMs);
+                output.Step();
             }
 
             manual.Advance(Math.Min(BlockMs, left));
+
+            // Um microfone só entrega o que já aconteceu.
+            foreach (var input in Inputs)
+            {
+                input.Step();
+            }
         }
     }
 
     public void Dispose()
     {
-        foreach (var output in Outputs)
+        foreach (var stream in Streams<VirtualStream>())
         {
-            output.Dispose();
+            stream.Dispose();
+        }
+    }
+
+    private T Open<T>(string id, AudioDirection direction, Func<AudioDevice, T> open)
+        where T : VirtualStream
+    {
+        lock (_lock)
+        {
+            var device = _devices.Find(d => d.Id == id && d.Direction == direction) ?? throw new AudioDeviceException("O dispositivo não existe.");
+            if (RefuseToOpen is { } reason)
+            {
+                throw new AudioDeviceException(reason);
+            }
+
+            var stream = open(device);
+            _streams.Add(stream);
+            stream.Start();
+            return stream;
+        }
+    }
+
+    private List<T> Streams<T>()
+    {
+        lock (_lock)
+        {
+            return [.. _streams.OfType<T>()];
+        }
+    }
+
+    private VirtualSound? Sound(string id)
+    {
+        lock (_lock)
+        {
+            return _sounds.GetValueOrDefault(id);
         }
     }
 
@@ -138,42 +184,122 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
         }
     }
 
-    public sealed class VirtualOutput : IOutputStream
+    public abstract class VirtualStream : IAudioStream
     {
         private readonly VirtualBackend _owner;
-        private readonly RenderCallback _render;
         private readonly Action<AudioDeviceException> _failed;
         private readonly IMonotonicClock _clock;
-        private readonly List<float>? _recording;
-        private readonly Thread? _thread;
-        private readonly double _startMs;
-        private long _framesDone;
-        private volatile bool _stopped;
+        private Thread? _thread;
 
-        internal VirtualOutput(VirtualBackend owner, AudioDevice device, OutputRequest request, RenderCallback render, Action<AudioDeviceException> failed, IMonotonicClock clock, bool record)
+        private protected VirtualStream(VirtualBackend owner, AudioDevice device, Action<AudioDeviceException> failed, IMonotonicClock clock)
         {
             _owner = owner;
             Device = device;
-            LatencyMs = request.BufferMs;
-            _render = render;
             _failed = failed;
             _clock = clock;
-            _recording = record ? [] : null;
-            _startMs = clock.NowMs;
-            if (clock is not ManualClock)
-            {
-                _thread = AudioThread.Start("Saída virtual", Run);
-            }
+            StartMs = clock.NowMs;
         }
 
         public AudioDevice Device { get; }
 
         public bool IsExclusive => false;
 
-        public double LatencyMs { get; }
+        public double LatencyMs { get; private protected init; }
+
+        private protected double StartMs { get; }
+
+        /// <summary>Blocos já feitos.</summary>
+        private protected long Blocks { get; private set; }
+
+        /// <summary>Quantos blocos além do instante atual já precisam estar prontos: a saída anda na frente do som.</summary>
+        private protected virtual int Ahead => 0;
+
+        private protected bool IsStopped => Volatile.Read(ref _stopped);
+
+        private bool _stopped;
+
+        public void Dispose()
+        {
+            Volatile.Write(ref _stopped, true);
+            if (_thread is not null && _thread != Thread.CurrentThread)
+            {
+                _thread.Join();
+            }
+
+            lock (_owner._lock)
+            {
+                _owner._streams.Remove(this);
+            }
+        }
+
+        internal void Start()
+        {
+            if (_clock is not ManualClock)
+            {
+                _thread = AudioThread.Start("Dispositivo virtual", Run);
+            }
+        }
+
+        internal void Step()
+        {
+            if (!IsStopped)
+            {
+                Handle();
+                Blocks++;
+            }
+        }
+
+        internal void Fail(AudioDeviceException error)
+        {
+            Volatile.Write(ref _stopped, true);
+            _failed(error);
+        }
+
+        private protected abstract void Handle();
+
+        private void Run()
+        {
+            try
+            {
+                while (!IsStopped)
+                {
+                    // Atrasado demais (computador suspenso): recomeça daqui em vez de correr atrás.
+                    var due = (long)((_clock.NowMs - StartMs) / BlockMs) + Ahead;
+                    if (due - Blocks > 500 / BlockMs)
+                    {
+                        Blocks = due;
+                    }
+
+                    while (Blocks < due && !IsStopped)
+                    {
+                        Step();
+                    }
+
+                    Thread.Sleep(BlockMs / 2);
+                }
+            }
+            catch (Exception error)
+            {
+                Fail(new AudioDeviceException("O dispositivo simulado falhou.", error));
+            }
+        }
+    }
+
+    public sealed class VirtualOutput : VirtualStream
+    {
+        private readonly RenderCallback _render;
+        private readonly List<float>? _recording;
+
+        internal VirtualOutput(VirtualBackend owner, AudioDevice device, OutputRequest request, RenderCallback render, Action<AudioDeviceException> failed, IMonotonicClock clock)
+            : base(owner, device, failed, clock)
+        {
+            LatencyMs = request.BufferMs;
+            _render = render;
+            _recording = owner.Record ? [] : null;
+        }
 
         /// <summary>Quando o primeiro quadro gravado soou.</summary>
-        public double RecordingStartMs => _startMs + LatencyMs;
+        public double RecordingStartMs => StartMs + LatencyMs;
 
         /// <summary>O que saiu até agora, em estéreo intercalado.</summary>
         public float[] Recording
@@ -187,32 +313,23 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
             }
         }
 
-        public void Dispose()
-        {
-            _stopped = true;
-            if (_thread is not null && _thread != Thread.CurrentThread)
-            {
-                _thread.Join();
-            }
+        private protected override int Ahead => 1;
 
-            lock (_owner._lock)
+        /// <summary>O que se ouvia na caixa num instante, com os dois lados somados.</summary>
+        public double HeardAt(double timeMs)
+        {
+            lock (_recording!)
             {
-                _owner._outputs.Remove(this);
+                var frame = (int)Math.Round((timeMs - RecordingStartMs) * AudioFormat.FramesPerMs);
+                return frame >= 0 && frame < _recording.Count / 2 ? (_recording[frame * 2] + _recording[(frame * 2) + 1]) / 2 : 0;
             }
         }
 
-        internal void Render(double ms)
+        private protected override void Handle()
         {
-            if (_stopped)
-            {
-                return;
-            }
-
-            var frames = (int)(ms * AudioFormat.FramesPerMs);
-            Span<float> block = stackalloc float[frames * 2];
+            Span<float> block = stackalloc float[(int)(BlockMs * AudioFormat.FramesPerMs) * 2];
             block.Clear();
-            _render(block, RecordingStartMs + (_framesDone / AudioFormat.FramesPerMs));
-            _framesDone += frames;
+            _render(block, RecordingStartMs + (Blocks * BlockMs));
             if (_recording is not null)
             {
                 lock (_recording)
@@ -221,38 +338,61 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
                 }
             }
         }
+    }
 
-        internal void Fail(AudioDeviceException error)
+    public sealed class VirtualInput : VirtualStream
+    {
+        private readonly VirtualBackend _owner;
+        private readonly InputConverter _converter;
+        private readonly Random _shake = new(20);
+        private readonly List<(float[] Samples, double AtMs)> _waiting = [];
+        private int _lost;
+        private bool _afterBreak;
+
+        internal VirtualInput(VirtualBackend owner, AudioDevice device, CaptureCallback capture, Action<AudioDeviceException> failed, IMonotonicClock clock)
+            : base(owner, device, failed, clock)
         {
-            _stopped = true;
-            _failed(error);
+            _owner = owner;
+            _converter = new InputConverter(device.SampleRate, device.Channels, capture);
         }
 
-        private void Run()
+        /// <summary>Perde os próximos blocos, como um USB que engasga.</summary>
+        public void Lose(int ms) => Interlocked.Add(ref _lost, ms / BlockMs);
+
+        private protected override void Handle()
         {
-            try
+            var sound = _owner.Sound(Device.Id);
+            if (Volatile.Read(ref _lost) > 0)
             {
-                while (!_stopped)
-                {
-                    // Atrasado demais (computador suspenso): recomeça daqui em vez de correr atrás.
-                    var due = (long)((_clock.NowMs - _startMs) * AudioFormat.FramesPerMs);
-                    if (due - _framesDone > AudioFormat.SampleRate / 2)
-                    {
-                        _framesDone = due;
-                    }
-
-                    while (_framesDone <= due && !_stopped)
-                    {
-                        Render(BlockMs);
-                    }
-
-                    Thread.Sleep(BlockMs / 2);
-                }
+                Interlocked.Decrement(ref _lost);
+                _afterBreak = true;
+                return;
             }
-            catch (Exception error)
+
+            // Os quadros são contados desde a abertura: numa frequência como 44,1 kHz eles não cabem certo num bloco.
+            var from = FrameAt(Blocks * BlockMs);
+            var samples = new float[(FrameAt((Blocks + 1) * BlockMs) - from) * Device.Channels];
+            var startsAtMs = StartMs + (from * 1000.0 / Device.SampleRate);
+            for (var i = 0; sound is not null && i < samples.Length; i++)
             {
-                Fail(new AudioDeviceException("A saída simulada falhou.", error));
+                samples[i] = (float)Math.Clamp(sound.Signal(startsAtMs + (i / Device.Channels * 1000.0 / Device.SampleRate), i % Device.Channels), -1, 1);
             }
+
+            _waiting.Add((samples, startsAtMs + ((_shake.NextDouble() - 0.5) * 2 * (sound?.JitterMs ?? 0))));
+            if (_waiting.Count * BlockMs < (sound?.BurstMs ?? BlockMs))
+            {
+                return;
+            }
+
+            foreach (var (block, atMs) in _waiting)
+            {
+                _converter.Push(block, atMs, _afterBreak);
+                _afterBreak = false;
+            }
+
+            _waiting.Clear();
         }
+
+        private long FrameAt(double ms) => (long)Math.Round(ms * Device.SampleRate / 1000);
     }
 }

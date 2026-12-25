@@ -133,8 +133,13 @@ jobs:
         shell: pwsh
         run: ./tests/som/cabo-virtual.ps1
 
+      - name: Driver ASIO
+        shell: pwsh
+        run: ./tests/som/asio.ps1
+
       - name: Tocar e ouvir pelo Windows
         env:
           KARAOKE_SAIDA: VB-Audio Virtual Cable
           KARAOKE_ENTRADA: VB-Audio Virtual Cable
+          KARAOKE_ASIO: FlexASIO
         run: dotnet test tests/KaraokePro.Audio.Tests --configuration Release --filter "Category=SomDeVerdade" --logger "console;verbosity=detailed"

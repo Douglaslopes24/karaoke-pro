@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using KaraokePro.Audio.Devices;
+using KaraokePro.Audio.Dsp;
 using KaraokePro.Audio.Playback;
 using KaraokePro.Core.Time;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -92,7 +93,7 @@ public sealed class OutputTests : IDisposable
         output.Attach(heard);
         Until(() => output.Status.Device is not null);
         _backend.Advance(10);
-        Assert.Equal(170, heard.FirstMs, 0.001);
+        Assert.Equal(170 + Limiter.DelayMs, heard.FirstMs, 0.001);
     }
 
     public void Dispose() => _backend.Dispose();

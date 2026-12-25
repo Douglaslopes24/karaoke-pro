@@ -6,6 +6,9 @@ namespace KaraokePro.Audio.Dsp;
 /// </summary>
 public sealed class Limiter
 {
+    /// <summary>Quanto o som sai depois de entrar aqui.</summary>
+    public const double DelayMs = Look / Devices.AudioFormat.FramesPerMs;
+
     private const int Look = 96;
 
     private readonly float _ceiling;

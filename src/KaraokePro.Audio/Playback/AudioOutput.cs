@@ -84,7 +84,7 @@ public sealed class AudioOutput : IDisposable
     private void Render(Span<float> stereo, double playsAtMs)
     {
         stereo.Clear();
-        var heardAt = playsAtMs + _choice.DelayMs;
+        var heardAt = playsAtMs + Limiter.DelayMs + _choice.DelayMs;
         foreach (var input in _inputs)
         {
             input.Mix(stereo, heardAt);
@@ -105,7 +105,7 @@ public sealed class AudioOutput : IDisposable
 
     private void Supervise()
     {
-        IOutputStream? stream = null;
+        IAudioStream? stream = null;
         OutputRequest? opened = null;
         while (!_stop)
         {
@@ -129,7 +129,7 @@ public sealed class AudioOutput : IDisposable
         stream?.Dispose();
     }
 
-    private (IOutputStream? Stream, OutputRequest? Request) Adjust(IOutputStream? stream, OutputRequest? opened)
+    private (IAudioStream? Stream, OutputRequest? Request) Adjust(IAudioStream? stream, OutputRequest? opened)
     {
         var choice = _choice;
         var devices = _backend.Devices(AudioDirection.Output);

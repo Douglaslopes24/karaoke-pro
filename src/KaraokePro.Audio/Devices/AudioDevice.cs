@@ -47,6 +47,9 @@ public sealed record AudioDevice
 /// <param name="BufferMs">Áudio preparado com antecedência. Menos é mais rápido, mais é mais seguro.</param>
 public sealed record OutputRequest(string DeviceId, bool Exclusive = false, int BufferMs = 30);
 
+/// <param name="Exclusive">Tenta o modo exclusivo; se o dispositivo não aceitar, usa o compartilhado.</param>
+public sealed record InputRequest(string DeviceId, bool Exclusive = false, int BufferMs = 20);
+
 /// <summary>
 /// Pede os próximos quadros, em estéreo intercalado a <see cref="AudioFormat.SampleRate"/>.
 /// <paramref name="playsAtMs"/> é quando o primeiro deles sairá na caixa, no relógio do sistema.
@@ -54,13 +57,23 @@ public sealed record OutputRequest(string DeviceId, bool Exclusive = false, int 
 /// </summary>
 public delegate void RenderCallback(Span<float> stereo, double playsAtMs);
 
-public interface IOutputStream : IDisposable
+/// <summary>
+/// Entrega o que acabou de ser captado: todos os canais do dispositivo, intercalados, a
+/// <see cref="AudioFormat.SampleRate"/>. <paramref name="capturedAtMs"/> é quando o primeiro quadro
+/// entrou, no relógio do sistema; <paramref name="afterBreak"/>, se faltou áudio antes deste bloco.
+/// Chamado na linha de execução do áudio: não pode esperar por nada.
+/// </summary>
+public delegate void CaptureCallback(ReadOnlySpan<float> interleaved, int channels, double capturedAtMs, bool afterBreak);
+
+/// <summary>Um dispositivo aberto, de entrada ou de saída.</summary>
+public interface IAudioStream : IDisposable
 {
+    /// <summary>Com os canais e a frequência realmente em uso.</summary>
     AudioDevice Device { get; }
 
     bool IsExclusive { get; }
 
-    /// <summary>Do pedido dos quadros até eles saírem.</summary>
+    /// <summary>Atraso informado pelo driver: do pedido dos quadros até soarem, ou de entrarem até a entrega.</summary>
     double LatencyMs { get; }
 }
 
@@ -77,7 +90,10 @@ public interface IAudioBackend : IDisposable
 
     /// <param name="failed">Chamado uma vez se o dispositivo sumir ou falhar depois de aberto; o fluxo não volta sozinho.</param>
     /// <exception cref="AudioDeviceException">O dispositivo não existe, está ocupado ou recusou o formato.</exception>
-    IOutputStream OpenOutput(OutputRequest request, RenderCallback render, Action<AudioDeviceException> failed);
+    IAudioStream OpenOutput(OutputRequest request, RenderCallback render, Action<AudioDeviceException> failed);
+
+    /// <inheritdoc cref="OpenOutput"/>
+    IAudioStream OpenInput(InputRequest request, CaptureCallback capture, Action<AudioDeviceException> failed);
 }
 
 public static class AudioFormat

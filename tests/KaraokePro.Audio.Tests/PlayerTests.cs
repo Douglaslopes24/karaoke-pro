@@ -10,7 +10,7 @@ public sealed class PlayerTests : IDisposable
     private readonly ManualClock _clock = new(1000);
     private readonly VirtualBackend _backend;
     private readonly SongPlayer _player;
-    private readonly IOutputStream _stream;
+    private readonly IAudioStream _stream;
 
     public PlayerTests()
     {
