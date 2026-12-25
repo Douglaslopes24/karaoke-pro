@@ -18,7 +18,7 @@ public sealed record SourceFile(string Path, long Size, DateTimeOffset ModifiedA
 public sealed record SongSource
 {
     /// <summary>Aumente quando a leitura dos arquivos mudar: tudo é relido na próxima varredura.</summary>
-    private const int ReaderVersion = 1;
+    private const int ReaderVersion = 2;
 
     public required string Directory { get; init; }
 

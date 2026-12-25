@@ -129,7 +129,9 @@ public sealed class MidiSong
                         break;
 
                     case 0xF0 or 0xF7:
-                        position += (int)ReadVariable(data, ref position);
+                        // Mensagem de fabricante, como o "GS Reset": só o tamanho interessa, para pular.
+                        var skipped = (int)ReadVariable(data, ref position);
+                        position += skipped;
                         break;
 
                     case >= 0x80 and < 0xF0:

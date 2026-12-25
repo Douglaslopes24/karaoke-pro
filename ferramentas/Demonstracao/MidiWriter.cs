@@ -59,6 +59,9 @@ public sealed class MidiTrackWriter(int ticksPerQuarter)
 
     public void Meta(double beat, byte type, byte[] data) => Add(beat, 1, [0xFF, type, .. Variable(data.Length), .. data]);
 
+    /// <summary>Mensagem exclusiva de um fabricante, sem o F0 e o F7 das pontas.</summary>
+    public void Exclusive(double beat, byte[] data) => Add(beat, 0, [0xF0, .. Variable(data.Length + 1), .. data, 0xF7]);
+
     public void Program(double beat, int channel, int program) => Add(beat, 1, [(byte)(0xC0 | channel), (byte)program]);
 
     public void Control(double beat, int channel, int controller, int value) => Add(beat, 1, [(byte)(0xB0 | channel), (byte)controller, (byte)value]);

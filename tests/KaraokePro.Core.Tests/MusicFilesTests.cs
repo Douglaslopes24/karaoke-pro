@@ -134,6 +134,24 @@ public sealed class MusicFilesTests
     }
 
     [Fact]
+    public void Mensagem_de_fabricante_no_comeco_do_arquivo_nao_tira_a_musica_do_tempo()
+    {
+        // "GS Reset": quase todo arquivo .kar começa assim.
+        var writer = new MidiWriter();
+        var track = writer.AddTrack("Melodia");
+        track.Exclusive(0, [0x41, 0x10, 0x42, 0x12, 0x40, 0x00, 0x7F, 0x00, 0x41]);
+        track.Program(0, 0, 24);
+        track.Note(1, 1, 0, 60);
+        track.Exclusive(2, [0x43, 0x10, 0x4C, 0x00, 0x00, 0x7E, 0x00]);
+        track.Note(3, 1, 0, 64);
+
+        var song = MidiSong.Parse(writer.ToArray());
+
+        Assert.Equal([(60, 500), (64, 1500)], song.Notes.Select(n => (n.Key, (int)n.StartMs)));
+        Assert.Equal((0, (byte)24), song.Messages.Where(m => m.Command == 0xC0).Select(m => ((int)m.TimeMs, m.Data1)).Single());
+    }
+
+    [Fact]
     public void Kar_traz_titulo_letra_e_a_melodia_confirmada_pelas_silabas()
     {
         var kar = MidiKaraokeReader.Read(MidiSong.Parse(SampleFiles.Karaoke(named: false)));
