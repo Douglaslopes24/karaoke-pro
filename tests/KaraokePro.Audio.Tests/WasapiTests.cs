@@ -62,13 +62,14 @@ public sealed class WasapiTests(ITestOutputHelper log)
         var first = Array.FindIndex(level, v => v > loudest / 2);
         var last = Array.FindLastIndex(level, v => v > loudest / 2);
         var heardAt = startsAt + first;
+        log.WriteLine($"Carimbos da captura: {recorder.Spread}");
         log.WriteLine($"Pico {loudest:0.000}; previsto {toneAt:0.0}, ouvido {heardAt:0.0} (diferença {heardAt - toneAt:0.0} ms); durou {last - first + 1} ms");
 
         Assert.True(loudest > 0.05, "O tom não chegou à entrada.");
         Assert.InRange(last - first + 1, ToneMs - 6, ToneMs + 6);
         Assert.All(level[(first + 5)..(last - 5)], v => Assert.InRange(v, loudest * 0.7, loudest * 1.05));
-        // O cabo virtual tem o próprio atraso, mas nunca adianta o som.
-        Assert.InRange(heardAt - toneAt, -5, 200);
+        // O cabo virtual tem o próprio atraso e conta o tempo em blocos de 10 ms.
+        Assert.InRange(heardAt - toneAt, -10, 200);
 
         void Render(Span<float> stereo, double playsAtMs)
         {
@@ -91,7 +92,8 @@ public sealed class WasapiTests(ITestOutputHelper log)
         private readonly AutoResetEvent _ready = new(false);
         private readonly List<float> _samples = [];
         private readonly Thread _thread;
-        private double _startsAt = double.NaN;
+        // Um carimbo sozinho pode errar um bloco inteiro; o do meio, entre centenas, não.
+        private readonly List<double> _starts = [];
         private volatile bool _stop;
 
         public Recorder(string name)
@@ -110,8 +112,10 @@ public sealed class WasapiTests(ITestOutputHelper log)
             _stop = true;
             _ready.Set();
             _thread.Join();
-            return (_startsAt, [.. _samples]);
+            return (_starts.Order().ElementAtOrDefault(_starts.Count / 2), [.. _samples]);
         }
+
+        public string Spread => $"{_starts.Count}, de {_starts.Min() - _starts[0]:0.0} a {_starts.Max() - _starts[0]:0.0} ms em volta do primeiro";
 
         public void Dispose()
         {
@@ -129,9 +133,9 @@ public sealed class WasapiTests(ITestOutputHelper log)
                 while (capture.GetNextPacketSize() > 0)
                 {
                     var data = capture.GetBuffer(out var frames, out var flags, out _, out var qpc);
-                    if (double.IsNaN(_startsAt))
+                    if (!flags.HasFlag(AudioClientBufferFlags.TimestampError))
                     {
-                        _startsAt = SystemMonotonicClock.FromQpc100Ns(qpc);
+                        _starts.Add(SystemMonotonicClock.FromQpc100Ns(qpc) - (_samples.Count / AudioFormat.FramesPerMs));
                     }
 
                     _samples.AddRange(flags.HasFlag(AudioClientBufferFlags.Silent) ? new float[frames] : new ReadOnlySpan<float>((void*)data, frames).ToArray());

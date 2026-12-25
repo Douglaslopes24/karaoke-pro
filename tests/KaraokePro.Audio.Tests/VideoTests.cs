@@ -61,7 +61,7 @@ public sealed class VideoTests : IDisposable
     public async Task Video_de_dvd_sai_com_a_proporcao_certa_e_sem_linhas_alternadas()
     {
         var source = Path.Combine(_folder, "dvd.mpg");
-        SampleFiles.Ffmpeg("-f", "lavfi", "-i", "testsrc2=s=720x480:r=50:d=2", "-vf", "tinterlace=mode=interleave_top,setsar=8/9", "-flags", "+ilme+ildct", "-c:v", "mpeg2video", "-b:v", "4M", source);
+        SampleFiles.Ffmpeg("-f", "lavfi", "-i", "testsrc2=s=720x240:r=50:d=2", "-vf", "weave=first_field=top,setfield=tff,setsar=8/9", "-flags", "+ilme+ildct", "-c:v", "mpeg2video", "-b:v", "4M", source);
         var info = (await Signal.Tools.ProbeAsync(source))!;
         Assert.True(info.IsInterlaced);
 
