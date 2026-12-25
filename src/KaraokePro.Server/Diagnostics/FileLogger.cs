@@ -45,8 +45,11 @@ public sealed class FileLoggerProvider : ILoggerProvider
 
     public void Dispose()
     {
-        _queue.CompleteAdding();
-        _writer.Join(TimeSpan.FromSeconds(3));
+        if (!_queue.IsAddingCompleted)
+        {
+            _queue.CompleteAdding();
+            _writer.Join(TimeSpan.FromSeconds(3));
+        }
     }
 
     private static bool IsFramework(string category) => category.StartsWith("Microsoft.", StringComparison.Ordinal) || category.StartsWith("System.", StringComparison.Ordinal);

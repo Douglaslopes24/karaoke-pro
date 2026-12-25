@@ -46,7 +46,7 @@ jobs:
         shell: pwsh
         run: ./tests/janela/abrir.ps1 -Programa src/KaraokePro.Desktop/bin/Release/net10.0-windows/KaraokePro.exe -Saida janela
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: janela

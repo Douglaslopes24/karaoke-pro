@@ -20,8 +20,13 @@ namespace KaraokePro.Server;
 public sealed class KaraokeServer : IAsyncDisposable
 {
     private readonly WebApplication _app;
+    private readonly FileLoggerProvider _fileLog;
 
-    private KaraokeServer(WebApplication app) => _app = app;
+    private KaraokeServer(WebApplication app, FileLoggerProvider fileLog)
+    {
+        _app = app;
+        _fileLog = fileLog;
+    }
 
     public IServiceProvider Services => _app.Services;
 
@@ -50,7 +55,7 @@ public sealed class KaraokeServer : IAsyncDisposable
         }
 
         // O banco abre antes de tudo: as portas e os serviços dependem das configurações.
-        using var startupLogs = LoggerFactory.Create(l => l.AddProvider(fileLog));
+        using var startupLogs = LoggerFactory.Create(l => l.Services.AddSingleton<ILoggerProvider>(fileLog));
         var database = new Database(Path.Combine(options.DataDirectory, "karaokepro.db"), startupLogs.CreateLogger<Database>());
         database.Migrate();
         var settings = new SettingsStore(database);
@@ -93,7 +98,7 @@ public sealed class KaraokeServer : IAsyncDisposable
             log.LogWarning("A porta {Wanted} está ocupada por outro programa; usando a {Port}", serverSettings.HttpPort, addresses.HttpPort);
         }
 
-        return new KaraokeServer(app);
+        return new KaraokeServer(app, fileLog);
     }
 
     /// <summary>Endereço de uma tela já autorizada para este PC. O bilhete vale uma vez, por dois minutos.</summary>
@@ -122,6 +127,8 @@ public sealed class KaraokeServer : IAsyncDisposable
         }
 
         await _app.DisposeAsync();
+        // Por último, para registrar também o encerramento e soltar o arquivo.
+        _fileLog.Dispose();
     }
 
     private static void ConfigureServices(IServiceCollection services, KaraokeServerOptions options, Database database, SettingsStore settings, ServerAddresses addresses, FileLoggerProvider fileLog)
