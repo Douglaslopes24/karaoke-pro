@@ -1,0 +1,68 @@
+namespace KaraokePro.Audio.Playback;
+
+/// <summary>Onde a música está em um instante. <paramref name="IsMoving"/> é falso em pausa ou em silêncio.</summary>
+public readonly record struct SongPosition(double Ms, bool IsMoving);
+
+/// <summary>
+/// Memória do que soou e quando. A linha de áudio anota cada bloco; qualquer outra pergunta em que
+/// ponto da música o ouvinte estava em um instante, inclusive no passado recente, que é o que a
+/// pontuação precisa para compensar o atraso do microfone. A leitura nunca segura a escrita.
+/// </summary>
+public sealed class PositionTrack
+{
+    private const int Size = 1024;
+
+    private readonly Block[] _blocks = new Block[Size];
+    private long _count;
+    private int _version;
+
+    public void Add(double playsAtMs, double positionMs, double durationMs)
+    {
+        // Número ímpar: escrita em andamento.
+        Interlocked.Increment(ref _version);
+        _blocks[_count % Size] = new Block(playsAtMs, positionMs, durationMs);
+        _count++;
+        Interlocked.Increment(ref _version);
+    }
+
+    /// <returns>Nulo antes do primeiro bloco ou para um instante antigo demais.</returns>
+    public SongPosition? At(double timeMs)
+    {
+        while (true)
+        {
+            var version = Volatile.Read(ref _version);
+            if ((version & 1) == 0)
+            {
+                var result = Find(timeMs);
+                Interlocked.MemoryBarrier();
+                if (Volatile.Read(ref _version) == version)
+                {
+                    return result;
+                }
+            }
+
+            Thread.SpinWait(8);
+        }
+    }
+
+    private SongPosition? Find(double timeMs)
+    {
+        var count = _count;
+        for (var i = count - 1; i >= 0 && i > count - Size; i--)
+        {
+            var block = _blocks[i % Size];
+            if (block.PlaysAtMs > timeMs)
+            {
+                continue;
+            }
+
+            var elapsed = timeMs - block.PlaysAtMs;
+            // Os blocos se emendam; a pequena folga evita tremer entre um e outro.
+            return new SongPosition(block.PositionMs + Math.Min(elapsed, block.DurationMs), block.DurationMs > 0 && elapsed <= block.DurationMs + 5);
+        }
+
+        return null;
+    }
+
+    private readonly record struct Block(double PlaysAtMs, double PositionMs, double DurationMs);
+}

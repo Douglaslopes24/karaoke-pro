@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/KaraokePro.Audio/KaraokePro.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../ferramentas/Demonstracao/MidiWriter.cs" Link="MidiWriter.cs" />
+    <Compile Include="../KaraokePro.Core.Tests/SampleFiles.cs" Link="SampleFiles.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

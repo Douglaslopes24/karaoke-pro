@@ -4,6 +4,9 @@ namespace KaraokePro.Core.Music;
 
 public readonly record struct MidiNote(int Track, int Channel, int Key, int Velocity, double StartMs, double EndMs);
 
+/// <summary>Uma ordem para o sintetizador, no instante em que deve ser cumprida.</summary>
+public readonly record struct MidiMessage(double TimeMs, int Track, byte Channel, byte Command, byte Data1, byte Data2);
+
 public readonly record struct MidiText(int Track, bool IsLyric, double TimeMs, byte[] Bytes);
 
 /// <summary>
@@ -14,13 +17,17 @@ public sealed class MidiSong
 {
     private const int DefaultTempo = 500_000;
 
-    private MidiSong(IReadOnlyList<MidiNote> notes, IReadOnlyList<MidiText> texts, IReadOnlyDictionary<int, string> trackNames, double durationMs)
+    private MidiSong(IReadOnlyList<MidiMessage> messages, IReadOnlyList<MidiNote> notes, IReadOnlyList<MidiText> texts, IReadOnlyDictionary<int, string> trackNames, double durationMs)
     {
+        Messages = messages;
         Notes = notes;
         Texts = texts;
         TrackNames = trackNames;
         DurationMs = durationMs;
     }
+
+    /// <summary>Tudo o que os canais recebem, em ordem de execução.</summary>
+    public IReadOnlyList<MidiMessage> Messages { get; }
 
     public IReadOnlyList<MidiNote> Notes { get; }
 
@@ -60,6 +67,7 @@ public sealed class MidiSong
         }
 
         var toMs = TimeMap(tracks.SelectMany(t => t.Tempos), division);
+        var messages = new List<MidiMessage>();
         var notes = new List<MidiNote>();
         var texts = new List<MidiText>();
         var names = new Dictionary<int, string>();
@@ -73,13 +81,14 @@ public sealed class MidiSong
                 names[i] = TextFile.Decode(track.Name).Trim();
             }
 
+            messages.AddRange(track.Messages.Select(m => new MidiMessage(toMs(m.Tick), i, (byte)(m.Status & 0x0F), (byte)(m.Status & 0xF0), m.Data1, m.Data2)));
             notes.AddRange(track.Notes.Select(n => new MidiNote(i, n.Channel, n.Key, n.Velocity, toMs(n.Start), toMs(n.End))));
             texts.AddRange(track.Texts.Select(t => new MidiText(i, t.IsLyric, toMs(t.Tick), t.Bytes)));
         }
 
         // A música acaba na última nota; muitos arquivos têm compassos vazios depois dela.
         var end = notes.Count > 0 ? notes.Max(n => n.EndMs) + 1500 : toMs(lastTick);
-        return new MidiSong([.. notes.OrderBy(n => n.StartMs)], [.. texts.OrderBy(t => t.TimeMs)], names, end);
+        return new MidiSong([.. messages.OrderBy(m => m.TimeMs)], [.. notes.OrderBy(n => n.StartMs)], [.. texts.OrderBy(t => t.TimeMs)], names, end);
     }
 
     private static Track ReadTrack(ReadOnlySpan<byte> data)
@@ -128,6 +137,7 @@ public sealed class MidiSong
                         var channel = status & 0x0F;
                         var first = data[position++];
                         var second = (status & 0xF0) is 0xC0 or 0xD0 ? (byte)0 : data[position++];
+                        track.Messages.Add((tick, status, first, second));
                         if ((status & 0xF0) == 0x90 && second > 0)
                         {
                             Close(track, open, channel, first, tick);
@@ -239,6 +249,8 @@ public sealed class MidiSong
 
     private sealed class Track
     {
+        public List<(long Tick, byte Status, byte Data1, byte Data2)> Messages { get; } = [];
+
         public List<(int Channel, int Key, int Velocity, long Start, long End)> Notes { get; } = [];
 
         public List<(bool IsLyric, long Tick, byte[] Bytes)> Texts { get; } = [];

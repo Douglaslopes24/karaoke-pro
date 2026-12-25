@@ -5,7 +5,11 @@ namespace KaraokePro.Core.Music;
 
 /// <summary>O que um MIDI ou KAR oferece ao karaokê.</summary>
 /// <param name="Problem">Por que não há melodia de referência, quando ela falta.</param>
-public sealed record MidiKaraoke(string? Title, string? Artist, Lyrics Lyrics, Melody? Melody, string? Problem, double DurationMs);
+public sealed record MidiKaraoke(string? Title, string? Artist, Lyrics Lyrics, Melody? Melody, string? Problem, double DurationMs)
+{
+    /// <summary>Trilha e canal de cada voz da melodia, para baixar a guia na reprodução.</summary>
+    public IReadOnlyList<(int Track, int Channel)> MelodyChannels { get; init; } = [];
+}
 
 /// <summary>
 /// Tira a letra e a melodia de um MIDI. A melodia só é aceita quando dá para comprovar qual trilha
@@ -26,13 +30,13 @@ public static partial class MidiKaraokeReader
     {
         var (title, artist) = ReadCredits(song);
         var lyrics = ReadLyrics(song);
-        var (melody, problem) = FindMelody(song, lyrics);
+        var (melody, voices, problem) = FindMelody(song, lyrics);
         if (melody is not null)
         {
             lyrics = AssignVoices(lyrics, melody);
         }
 
-        return new MidiKaraoke(title, artist, lyrics, melody, problem, song.DurationMs);
+        return new MidiKaraoke(title, artist, lyrics, melody, problem, song.DurationMs) { MelodyChannels = [.. voices.Select(v => (v.Notes[0].Track, v.Notes[0].Channel))] };
     }
 
     /// <summary>
@@ -151,7 +155,7 @@ public static partial class MidiKaraokeReader
         return lines;
     }
 
-    private static (Melody? Melody, string? Problem) FindMelody(MidiSong song, Lyrics lyrics)
+    private static (Melody? Melody, List<Candidate> Voices, string? Problem) FindMelody(MidiSong song, Lyrics lyrics)
     {
         var syllables = lyrics.Lines.SelectMany(l => l.Syllables).Where(s => s.Text.Any(char.IsLetterOrDigit)).Select(s => s.StartMs).Order().ToArray();
         var candidates = song.Notes
@@ -171,28 +175,28 @@ public static partial class MidiKaraokeReader
 
         if (accepted.Count == 0)
         {
-            var duet = hasLyrics ? FindDuet(candidates, syllables) : null;
-            return duet is not null
-                ? (duet, null)
-                : (null, song.Notes.Count == 0 ? "O MIDI não tem notas." : "Nenhuma trilha do MIDI pôde ser confirmada como a melodia da voz.");
+            var duet = hasLyrics ? FindDuet(candidates, syllables) : [];
+            return duet.Count > 0
+                ? (new Melody([.. duet.Select(c => ToPart(c, Lyrics.Empty))]), duet, null)
+                : (null, [], song.Notes.Count == 0 ? "O MIDI não tem notas." : "Nenhuma trilha do MIDI pôde ser confirmada como a melodia da voz.");
         }
 
-        return (new Melody([ToPart(accepted[0], lyrics)]), null);
+        return (new Melody([ToPart(accepted[0], lyrics)]), [accepted[0]], null);
     }
 
     /// <summary>Duas trilhas nomeadas de voz que, juntas, cobrem a letra: um dueto escrito.</summary>
-    private static Melody? FindDuet(List<Candidate> candidates, double[] syllables)
+    private static List<Candidate> FindDuet(List<Candidate> candidates, double[] syllables)
     {
         var named = candidates.Where(c => c.IsNamed && c.Precision >= 0.6 && c.Recall >= 0.2).OrderByDescending(c => c.Recall).Take(2).ToList();
         if (named.Count < 2)
         {
-            return null;
+            return [];
         }
 
         var together = named.SelectMany(c => c.Notes).Select(n => n.StartMs).Order().ToArray();
         return syllables.Count(s => HasOnset(together, s, OnsetToleranceMs)) >= syllables.Length * 0.72
-            ? new Melody([.. named.OrderBy(c => c.Notes[0].Track).Select(c => ToPart(c, Lyrics.Empty))])
-            : null;
+            ? [.. named.OrderBy(c => c.Notes[0].Track)]
+            : [];
     }
 
     private static Candidate Evaluate(MidiSong song, List<MidiNote> notes, double[] syllables)
