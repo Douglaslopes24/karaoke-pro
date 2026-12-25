@@ -98,6 +98,13 @@ a {
   min-width: 0;
 }
 
+/* Corta só na horizontal: na vertical, sumiriam o acento das maiúsculas e a cedilha. */
+@supports (overflow: clip) {
+  .ellipsis {
+    overflow: clip visible;
+  }
+}
+
 /* Botões ---------------------------------------------------------------- */
 .button {
   display: inline-flex;

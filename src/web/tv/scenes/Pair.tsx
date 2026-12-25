@@ -32,7 +32,7 @@ export function Pair() {
   return (
     <main class="pairing">
       <section class="bill">
-        <p class="bill-venue">{session.value?.serverName}</p>
+        <p class="bill-venue ellipsis">{session.value?.serverName}</p>
         <svg class="bill-headline" viewBox={`0 0 ${HEADLINE.width} ${HEADLINE.height}`} role="img" aria-label="Mostrar o karaokê aqui">
           <PosterText text="Mostrar o karaokê aqui" box={HEADLINE} />
         </svg>

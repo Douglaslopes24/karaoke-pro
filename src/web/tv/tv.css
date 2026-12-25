@@ -117,15 +117,12 @@ body {
 }
 
 .bill-venue {
-  overflow: hidden;
   padding-bottom: 1.6rem;
   border-bottom: 0.7rem solid var(--black);
   font-size: 3.2rem;
   font-stretch: 78%;
   font-weight: 800;
   line-height: 1.1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .bill-headline {
@@ -303,6 +300,8 @@ body {
 .announce-song strong {
   display: -webkit-box;
   overflow: hidden;
+  margin: -0.14em 0 -0.05em;
+  padding: 0.14em 0 0.05em;
   font: 850 7.6rem/0.96 var(--display);
   text-transform: uppercase;
   -webkit-box-orient: vertical;
@@ -515,12 +514,8 @@ body {
 }
 
 .program-song strong {
-  overflow: hidden;
-  padding-top: 0.12em;
   font: 850 5rem/1 var(--display);
-  text-overflow: ellipsis;
   text-transform: uppercase;
-  white-space: nowrap;
 }
 
 .program-song span {

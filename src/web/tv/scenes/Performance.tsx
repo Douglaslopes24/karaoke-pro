@@ -66,7 +66,7 @@ function Program({ item, isQuiet }: { item: QueueItem; isQuiet: boolean }) {
   return (
     <header class={isQuiet ? 'program quiet' : 'program'}>
       <div class="program-song">
-        <strong>{item.song.title}</strong>
+        <strong class="ellipsis">{item.song.title}</strong>
         <span>{item.song.artist}</span>
       </div>
       <ul class="program-singers">

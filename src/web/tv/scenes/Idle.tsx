@@ -22,7 +22,7 @@ export function Idle({ stage }: { stage: StageState }) {
     <main class="idle">
       <Wall />
       <section class="bill">
-        <p class="bill-venue">{server?.name}</p>
+        <p class="bill-venue ellipsis">{server?.name}</p>
         <svg class="bill-headline" viewBox={`0 0 ${HEADLINE.width} ${HEADLINE.height}`} role="img" aria-label="Hoje tem karaokê">
           <PosterText text="Hoje tem karaokê" box={HEADLINE} />
         </svg>
