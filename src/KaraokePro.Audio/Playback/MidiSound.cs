@@ -65,7 +65,7 @@ public sealed class MidiSound(SoundFontStore fonts, string path, GuideVolume gui
         }
 
         var melody = MidiKaraokeReader.Read(song).MelodyChannels.ToHashSet();
-        return new Source(new Synthesizer(fonts.Get(), new SynthesizerSettings(AudioFormatRate)), song, melody, guide, startMs);
+        return new Source(new Synthesizer(fonts.Get(), new SynthesizerSettings(AudioFormatRate)) { MasterVolume = 1 }, song, melody, guide, startMs);
     }
 
     private const int AudioFormatRate = Devices.AudioFormat.SampleRate;

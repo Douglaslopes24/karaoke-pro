@@ -24,6 +24,10 @@ public static partial class MidiKaraokeReader
     [GeneratedRegex(@"\b(melod\w*|vocals?|voz(es)?|voices?|sing(er)?|canto|solista|lead\s*vo\w*|cantor\w*)\b", RegexOptions.IgnoreCase)]
     private static partial Regex VoiceTrackName();
 
+    /// <summary>"Voz 1" e "Voz 2", "Vocal A" e "Vocal B": quem fez o arquivo separou as partes.</summary>
+    [GeneratedRegex(@"\b(?:melod\w*|vocals?|voz|voices?|singer|cantor\w*)\s*[-_#]?\s*(1|2|a|b|i|ii|um|uma|dois|duas)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NumberedVoice();
+
     public static MidiKaraoke Read(string path) => Read(MidiSong.Read(path));
 
     public static MidiKaraoke Read(MidiSong song)
@@ -166,6 +170,11 @@ public static partial class MidiKaraokeReader
             .ToList();
 
         var hasLyrics = syllables.Length >= 12;
+        if (hasLyrics && FindWrittenDuet(candidates, syllables) is { Count: 2 } written)
+        {
+            return (new Melody([.. written.Select(c => ToPart(c, lyrics))]), written, null);
+        }
+
         var accepted = candidates
             .Where(c => hasLyrics
                 ? c.Recall >= (c.IsNamed ? 0.6 : 0.72) && c.Precision >= (c.IsNamed ? 0.45 : 0.6)
@@ -177,26 +186,41 @@ public static partial class MidiKaraokeReader
         {
             var duet = hasLyrics ? FindDuet(candidates, syllables) : [];
             return duet.Count > 0
-                ? (new Melody([.. duet.Select(c => ToPart(c, Lyrics.Empty))]), duet, null)
+                ? (new Melody([.. duet.Select(c => ToPart(c, lyrics))]), duet, null)
                 : (null, [], song.Notes.Count == 0 ? "O MIDI não tem notas." : "Nenhuma trilha do MIDI pôde ser confirmada como a melodia da voz.");
         }
 
         return (new Melody([ToPart(accepted[0], lyrics)]), [accepted[0]], null);
     }
 
+    /// <summary>
+    /// Duas partes numeradas por quem fez o arquivo. Mesmo que uma delas sozinha cubra quase toda a
+    /// letra, as duas são cantadas: ficar só com a maior tiraria a referência do segundo cantor.
+    /// </summary>
+    private static List<Candidate> FindWrittenDuet(List<Candidate> candidates, double[] syllables)
+    {
+        var numbered = candidates
+            .Where(c => c.Precision >= 0.6 && c.Recall >= 0.2 && NumberedVoice().IsMatch(c.Name))
+            .GroupBy(c => NumberedVoice().Match(c.Name).Groups[1].Value.ToUpperInvariant() is "1" or "A" or "I" or "UM" or "UMA")
+            .Select(g => (IsFirst: g.Key, Best: g.MaxBy(c => c.Recall)!))
+            .ToList();
+        return numbered.Count == 2 && Cover([.. numbered.Select(n => n.Best)], syllables) >= 0.6
+            ? [.. numbered.OrderByDescending(n => n.IsFirst).Select(n => n.Best)]
+            : [];
+    }
+
+    /// <summary>Quanto da letra tem nota em pelo menos uma das trilhas.</summary>
+    private static double Cover(List<Candidate> voices, double[] syllables)
+    {
+        var together = voices.SelectMany(c => c.Notes).Select(n => n.StartMs).Order().ToArray();
+        return syllables.Count(s => HasOnset(together, s, OnsetToleranceMs)) / (double)syllables.Length;
+    }
+
     /// <summary>Duas trilhas nomeadas de voz que, juntas, cobrem a letra: um dueto escrito.</summary>
     private static List<Candidate> FindDuet(List<Candidate> candidates, double[] syllables)
     {
         var named = candidates.Where(c => c.IsNamed && c.Precision >= 0.6 && c.Recall >= 0.2).OrderByDescending(c => c.Recall).Take(2).ToList();
-        if (named.Count < 2)
-        {
-            return [];
-        }
-
-        var together = named.SelectMany(c => c.Notes).Select(n => n.StartMs).Order().ToArray();
-        return syllables.Count(s => HasOnset(together, s, OnsetToleranceMs)) >= syllables.Length * 0.72
-            ? [.. named.OrderBy(c => c.Notes[0].Track)]
-            : [];
+        return named.Count == 2 && Cover(named, syllables) >= 0.72 ? [.. named.OrderBy(c => c.Notes[0].Track)] : [];
     }
 
     private static Candidate Evaluate(MidiSong song, List<MidiNote> notes, double[] syllables)

@@ -6,6 +6,9 @@
     <Project Path="src/KaraokePro.Console/KaraokePro.Console.csproj" />
     <Project Path="src/KaraokePro.Desktop/KaraokePro.Desktop.csproj" />
   </Folder>
+  <Folder Name="/ferramentas/">
+    <Project Path="ferramentas/Demonstracao/Demonstracao.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/KaraokePro.Core.Tests/KaraokePro.Core.Tests.csproj" />
     <Project Path="tests/KaraokePro.Audio.Tests/KaraokePro.Audio.Tests.csproj" />

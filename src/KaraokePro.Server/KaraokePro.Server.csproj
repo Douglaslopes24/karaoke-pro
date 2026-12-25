@@ -13,6 +13,8 @@
   <ItemGroup>
     <!-- Gerado por "npm run build" em src/web. -->
     <None Include="wwwroot/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Escritas por ferramentas/Demonstracao; um teste confere. -->
+    <None Include="demonstracao/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Microsoft.AspNetCore.Builder" />

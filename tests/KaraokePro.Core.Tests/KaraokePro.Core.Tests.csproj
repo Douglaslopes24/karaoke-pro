@@ -12,7 +12,8 @@
     <ProjectReference Include="../../src/KaraokePro.Core/KaraokePro.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../ferramentas/Demonstracao/MidiWriter.cs" Link="MidiWriter.cs" />
+    <Compile Include="../../ferramentas/Demonstracao/*.cs" Exclude="../../ferramentas/Demonstracao/Program.cs" LinkBase="Demonstracao" />
+    <None Include="../../src/KaraokePro.Server/demonstracao/*" LinkBase="demonstracao" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
