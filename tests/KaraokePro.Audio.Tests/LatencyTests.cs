@@ -61,6 +61,18 @@ public sealed class LatencyTests : IDisposable
     }
 
     [Fact]
+    public async Task Engasgo_no_meio_do_teste_faz_medir_de_novo()
+    {
+        // Uma vez só, o atraso muda; dali em diante ele é outro.
+        var stall = _room.Clock.NowMs + 2300;
+        var measured = await MeasureAsync(ms => 0.2 * Heard(ms - (ms < stall ? 36 : 44)));
+
+        Assert.Null(measured.Problem);
+        Assert.Equal(44, measured.DelayMs!.Value, 0.5);
+        Assert.InRange(measured.SpreadMs, 0, 0.5);
+    }
+
+    [Fact]
     public async Task Atraso_que_pula_a_cada_bipe_nao_vira_numero()
     {
         var measured = await MeasureAsync(ms => 0.2 * Heard(ms - 100 - (40 * ((int)(ms / 400) % 3))));

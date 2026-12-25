@@ -106,7 +106,7 @@ Os medidores ao vivo vêm no tópico `meters`, só enquanto alguém assina.
 | `POST /api/microphones` | administrador | cadastra um canal de uma entrada: `{ deviceId, channel, name }`, canal a partir de zero |
 | `PATCH /api/microphones/{id}` | operador | só os campos que mudam: `name`, `gainDb`, `monitor`, `volume`, `participantId`; `deviceId`, `channel` e `exclusive`, só administrador |
 | `DELETE /api/microphones/{id}` | administrador | retira |
-| `POST /api/microphones/{id}/calibration` | operador | toca bipes por uns 5 segundos e devolve `{ outputId, outputName, totalMs, spreadMs, measuredAt }`; 409 com o motivo quando não dá |
+| `POST /api/microphones/{id}/calibration` | operador | toca bipes por uns 5 segundos (10 se eles discordarem e for preciso repetir) e devolve `{ outputId, outputName, totalMs, spreadMs, measuredAt }`; 409 com o motivo quando não dá |
 
 ## Televisão
 

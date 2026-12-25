@@ -211,7 +211,7 @@ public sealed class MicrophoneService : BackgroundService
         return existed;
     }
 
-    /// <summary>Toca bipes e mede quanto demoram até este microfone. Leva uns cinco segundos, e o palco precisa estar livre.</summary>
+    /// <summary>Toca bipes e mede quanto demoram até este microfone. Leva de cinco a dez segundos, e o palco precisa estar livre.</summary>
     /// <exception cref="MicrophoneException">Não deu para medir; a mensagem diz por quê.</exception>
     public async Task<MeasuredDelay> CalibrateAsync(string id, CancellationToken cancellation)
     {

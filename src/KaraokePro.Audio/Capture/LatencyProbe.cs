@@ -18,8 +18,7 @@ public sealed record LatencyMeasurement(double? DelayMs, double SpreadMs, int He
 /// </summary>
 public sealed class LatencyProbe : IMixerInput
 {
-    /// <summary>Quanto dura o teste, do primeiro som ao resultado.</summary>
-    public const double DurationMs = LeadMs + LastSweepMs + SweepMs + LongestDelayMs + 200;
+    private const double DurationMs = LeadMs + LastSweepMs + SweepMs + LongestDelayMs + 200;
 
     private const int Rate = AudioFormat.SampleRate;
     private const double SweepMs = 120;
@@ -31,6 +30,9 @@ public sealed class LatencyProbe : IMixerInput
 
     // Quanto dois bipes podem discordar por causa de um Bluetooth e ainda ser o mesmo atraso.
     private const double AgreementMs = 8;
+
+    /// <summary>Variação normal de um microfone com fio ou de um Bluetooth bom.</summary>
+    private const double SteadyMs = 3;
     private const double ClearlyHeard = 7;
 
     // Intervalos desiguais: o eco de um bipe nunca cai sempre no mesmo lugar em relação ao seguinte.
@@ -44,8 +46,23 @@ public sealed class LatencyProbe : IMixerInput
     private double _heardFromMs = double.NaN;
     private long _frame;
 
-    /// <summary>Toca o teste numa saída e mede num microfone, que precisa estar aberto.</summary>
+    /// <summary>
+    /// Toca o teste numa saída e mede num microfone, que precisa estar aberto. Leva uns cinco segundos; se
+    /// os bipes discordarem, porque o computador engasgou ou alguém esbarrou no microfone, repete uma vez.
+    /// </summary>
     public static async Task<LatencyMeasurement> MeasureAsync(AudioOutput output, Microphone microphone, Func<double, CancellationToken, Task> waitMs, CancellationToken cancellation = default)
+    {
+        var first = await PlayAsync(output, microphone, waitMs, cancellation);
+        if (first.SpreadMs <= SteadyMs)
+        {
+            return first;
+        }
+
+        var second = await PlayAsync(output, microphone, waitMs, cancellation);
+        return second.DelayMs is not null && (first.DelayMs is null || second.SpreadMs < first.SpreadMs) ? second : first;
+    }
+
+    private static async Task<LatencyMeasurement> PlayAsync(AudioOutput output, Microphone microphone, Func<double, CancellationToken, Task> waitMs, CancellationToken cancellation)
     {
         var probe = new LatencyProbe();
         using (microphone.Listen(probe.Hear))
@@ -142,7 +159,7 @@ public sealed class LatencyProbe : IMixerInput
         var delay = found[found.Count / 2];
         var spread = found.Select(d => Math.Abs(d - delay)).Order().ElementAt(found.Count * 3 / 4);
         return found.Count < (StartsMs.Length * 5 / 8) || spread > AgreementMs
-            ? Failure(found.Count, "Os bipes chegaram com atrasos diferentes entre si. Tente de novo em silêncio, com o microfone parado.")
+            ? Failure(found.Count, "Os bipes chegaram com atrasos diferentes entre si. Tente de novo em silêncio, com o microfone parado.", spread)
             : new LatencyMeasurement(delay, spread, found.Count, StartsMs.Length);
     }
 
@@ -238,7 +255,7 @@ public sealed class LatencyProbe : IMixerInput
         return null;
     }
 
-    private static LatencyMeasurement Failure(int heard, string problem) => new(null, 0, heard, StartsMs.Length, problem);
+    private static LatencyMeasurement Failure(int heard, string problem, double spreadMs = 0) => new(null, spreadMs, heard, StartsMs.Length, problem);
 
     /// <summary>Um assobio que sobe de 400 a 3400 Hz: passa inteiro até por um microfone Bluetooth e só se parece consigo mesmo.</summary>
     private static float[] MakeSweep()

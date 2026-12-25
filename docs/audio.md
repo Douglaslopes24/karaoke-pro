@@ -65,8 +65,9 @@ aparelho ou uma voz ligada às caixas.
 ### Atraso
 
 **Microfones › Medir** toca oito bipes e procura cada um no microfone. O resultado soma tudo o que os
-drivers não contam: televisão, caixa Bluetooth, distância, receptor sem fio. Se os bipes não
-concordam entre si, não há medida, e a tela diz por quê. O valor vale para o par microfone e saída.
+drivers não contam: televisão, caixa Bluetooth, distância, receptor sem fio. Se os bipes discordam
+entre si, o teste se repete uma vez; se continuarem discordando, não há medida, e a tela diz por quê.
+O valor vale para o par microfone e saída.
 
 ### Voz nas caixas
 
