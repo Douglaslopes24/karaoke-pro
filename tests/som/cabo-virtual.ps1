@@ -13,6 +13,15 @@ Set-Service Audiosrv -StartupType Automatic
 Start-Service AudioEndpointBuilder
 Start-Service Audiosrv
 
+# Sem isto o Windows nega o microfone aos programas (0x80070005), como em Configurações > Privacidade.
+foreach ($raiz in 'HKLM:', 'HKCU:') {
+    $chave = "$raiz\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+    foreach ($caminho in $chave, "$chave\NonPackaged") {
+        New-Item $caminho -Force | Out-Null
+        Set-ItemProperty $caminho -Name Value -Value 'Allow'
+    }
+}
+
 # O pacote confere a soma do arquivo do fabricante, mas o instalador dele espera um clique.
 choco install vb-cable --yes --no-progress --limit-output
 if ($LASTEXITCODE -notin 0, 1641, 3010) {
