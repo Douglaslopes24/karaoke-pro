@@ -73,6 +73,9 @@ apertando "pular" ao mesmo tempo pulam uma música só.
 A música sai da fila quando sobe ao palco e volta para o começo dela se for interrompida, se o
 programa fechar ou se o computador desligar. Depois de reiniciar, nada toca até alguém pedir.
 
+O que a televisão mostra em cada momento, e como a imagem acompanha o som, está em
+[televisão](televisao.md).
+
 ## Janelas do Windows
 
 `DesktopApp` cuida do ícone ao lado do relógio e de duas janelas com WebView2:

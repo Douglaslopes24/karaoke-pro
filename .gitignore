@@ -22,3 +22,8 @@ componentes/
 .DS_Store
 Thumbs.db
 .idea/
+
+# Testes de ponta a ponta
+tests/e2e/.amostras*/
+tests/e2e/falhas/
+tests/e2e/relatorio/

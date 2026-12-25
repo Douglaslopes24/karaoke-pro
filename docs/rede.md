@@ -1,4 +1,4 @@
-# Rede, API e segurança
+# Rede e segurança
 
 ## Como os aparelhos encontram o karaokê
 
@@ -54,7 +54,7 @@ Do servidor:
 ```json
 { "t": "hello", "epoch": "9f2c…", "now": 88123.4, "device": { "id": "…", "role": "operator" } }
 { "t": "state", "topic": "queue", "rev": 41, "data": { } }
-{ "t": "event", "topic": "playback", "name": "…", "data": { } }
+{ "t": "event", "topic": "stage", "name": "sheet-changed", "data": { } }
 { "t": "pong", "c": 1234.5, "s": 88125.1 }
 { "t": "denied", "topic": "devices" }
 { "t": "access-changed" }
@@ -68,36 +68,15 @@ aparelho e a do servidor: o cliente fica com a medida de menor ida e volta do ú
 | Tópico | Quem recebe | Conteúdo |
 | --- | --- | --- |
 | `server` | todos | nome, endereços, versão, configurações visíveis |
-| `pairing` | televisão e painel | PIN e QR Code |
+| `pairing` | operador e televisão | PIN e QR Code |
 | `devices` | administrador | aparelhos pareados e conectados |
-| `queue`, `participants`, `playlists` | controles | fila, cantores e listas |
-| `library` | controles | total de músicas e versão do catálogo |
-| `stage` | todos | fase, música, cantores, posição; evento `song-failed` |
+| `queue`, `participants` | todos | fila e cantores |
+| `playlists` | controles | listas guardadas |
+| `library` | todos | total de músicas e versão do catálogo |
+| `stage` | todos | fase, música, cantores, posição; eventos `song-failed` e `sheet-changed` |
 | `sound` | todos | volumes, saída em uso, atraso, problema |
+| `screen` | todos | tamanho da letra, margem, adiantamento da imagem |
 | `import`, `audio-devices` | administrador | leitura das pastas; dispositivos de som |
+| `shell` | administrador | monitores e janela da televisão deste computador |
 
-## Palco e som
-
-| Rota | Papel | O que faz |
-| --- | --- | --- |
-| `GET /api/stage` | convidado | estado atual, igual ao tópico |
-| `POST /api/stage/play` | operador | começa, adianta a contagem ou continua |
-| `POST /api/stage/pause` | operador | pausa a música ou segura a contagem |
-| `POST /api/stage/start` `{ itemId }` | operador | leva um pedido da fila direto ao palco |
-| `POST /api/stage/skip` `{ take }` | operador | próxima música; `take` evita pular duas |
-| `POST /api/stage/restart`, `/stop` | operador | recomeça; interrompe e devolve à fila |
-| `POST /api/stage/seek` `{ positionMs }` | operador | vai a um ponto da música |
-| `PUT /api/sound/volume` `{ music, guide }` | operador | volumes de 0 a 100 |
-| `GET/PUT /api/settings/stage` | operador | emenda automática e tempos de troca |
-| `GET/PUT /api/settings/sound` | administrador | saída, modo exclusivo, folga, atraso |
-| `PUT /api/library/folders`, `POST /api/library/scan` | administrador | pastas e nova leitura |
-
-Um comando que não faz sentido no momento devolve 409 com uma frase explicando.
-
-## Erros da API
-
-Todo erro tem o mesmo corpo, com um código estável e uma frase pronta para mostrar:
-
-```json
-{ "error": "pin_incorreto", "message": "PIN incorreto. Confira o número na televisão ou no computador." }
-```
+As rotas HTTP estão em [API](api.md).

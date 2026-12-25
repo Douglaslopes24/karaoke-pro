@@ -19,7 +19,7 @@ O projeto é construído em etapas; cada uma só entra na `main` depois de compi
 | 1. Servidor local e comunicação de rede | pronta |
 | 2. Controle no tablet e celular | pronta |
 | 3. Biblioteca e reprodução musical | pronta |
-| 4. Tela da televisão e letras sincronizadas | a fazer |
+| 4. Tela da televisão e letras sincronizadas | pronta |
 | 5. Captura e processamento de voz | a fazer |
 | 6. Pontuação vocal | a fazer |
 | 7. Participantes, rankings e histórico | a fazer |
@@ -45,6 +45,7 @@ dotnet run --project src/KaraokePro.Console      # qualquer sistema, só o servi
 
 O servidor de console mostra no terminal o endereço, o PIN e os links do painel e da televisão.
 Para mexer nas telas com recarga automática, deixe-o rodando com `--porta 8123` e use `npm run dev`.
+Os testes no navegador, com tablet, celular e televisão, estão em [testes](docs/testes.md).
 
 ## Organização
 
@@ -59,8 +60,9 @@ Para mexer nas telas com recarga automática, deixe-o rodando com `--porta 8123`
 | `ferramentas` | músicas de demonstração e componentes de terceiros |
 | `tests` | testes automatizados |
 
-Documentação técnica: [arquitetura](docs/arquitetura.md), [rede, API e segurança](docs/rede.md),
-[biblioteca](docs/biblioteca.md) e [áudio](docs/audio.md).
+Documentação técnica: [arquitetura](docs/arquitetura.md), [rede e segurança](docs/rede.md),
+[API](docs/api.md), [biblioteca](docs/biblioteca.md), [áudio](docs/audio.md),
+[televisão](docs/televisao.md) e [testes](docs/testes.md).
 
 ## Componentes de terceiros
 

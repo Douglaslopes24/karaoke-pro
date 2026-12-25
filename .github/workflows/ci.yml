@@ -66,6 +66,58 @@ jobs:
           path: janela
           if-no-files-found: ignore
 
+  telas:
+    name: Telas
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            src/web/package-lock.json
+            tests/e2e/package-lock.json
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: componentes
+          key: componentes-${{ hashFiles('ferramentas/componentes.ps1') }}
+      - name: FFmpeg e instrumentos
+        shell: pwsh
+        run: |
+          ./ferramentas/componentes.ps1
+          Add-Content $env:GITHUB_PATH "$PWD/componentes/ffmpeg"
+
+      - name: Compilar
+        run: |
+          npm ci --prefix src/web
+          npm run build --prefix src/web
+          dotnet build src/KaraokePro.Console --configuration Release
+
+      # O Edge do computador do CI é o mesmo motor que abre as telas no programa.
+      - name: Tablet, celular e televisão
+        working-directory: tests/e2e
+        env:
+          KARAOKE_NAVEGADOR: msedge
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: telas
+          path: |
+            tests/e2e/relatorio
+            tests/e2e/falhas
+          if-no-files-found: ignore
+
   som:
     name: Som de verdade
     runs-on: windows-latest

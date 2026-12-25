@@ -1,0 +1,146 @@
+# API
+
+As três telas usam só esta API e o [WebSocket](rede.md#websocket). Corpos e respostas em JSON, nomes
+em `camelCase`. Cada linha diz o papel mínimo; um teste confere esta página com o servidor.
+
+- **Autenticação**: o cookie recebido em `POST /api/session`. A televisão usa um cookie próprio e
+  acrescenta `?as=tv` às chamadas.
+- **Sem corpo**: comandos que dão certo respondem 204.
+- **Erros**: sempre o mesmo corpo, com um código estável e uma frase pronta para mostrar.
+
+```json
+{ "error": "pin_incorreto", "message": "PIN incorreto. Confira o número na televisão ou no computador." }
+```
+
+| Código | Quando |
+| --- | --- |
+| 400 | um valor não é aceito |
+| 401 | o aparelho não está pareado |
+| 403 | o papel do aparelho não permite, ou o pedido veio de outro site |
+| 404 | o item não existe mais |
+| 409 | o comando não faz sentido agora: pular sem ninguém no palco, por exemplo |
+| 429 | PIN errado vezes demais; `retryAfterSeconds` diz quanto esperar |
+
+## Aparelhos
+
+| Rota | Papel | O que faz |
+| --- | --- | --- |
+| `GET /healthz` | qualquer um | responde `ok` |
+| `GET /api/info` | qualquer um | nome e versão do servidor |
+| `GET /api/certificate` | qualquer um | certificado raiz, para instalar o aplicativo no Android |
+| `GET /api/session` | qualquer um | se este aparelho está pareado e com qual papel |
+| `POST /api/session` | qualquer um | pareia com `{ pin }` ou `{ ticket }`, mais `name`, `kind`, `platform` |
+| `PATCH /api/session` | convidado | muda o nome deste aparelho: `{ name }` |
+| `DELETE /api/session` | convidado | esquece este aparelho |
+| `POST /api/session/handoff` | convidado | endereço para abrir em `karaoke.local` já pareado |
+| `GET /api/devices` | administrador | aparelhos pareados e conectados |
+| `PUT /api/devices/{id}` | administrador | `{ name, role }` |
+| `DELETE /api/devices/{id}` | administrador | remove e desconecta na hora |
+| `POST /api/pairing/pin` | administrador | sorteia outro PIN |
+
+## Catálogo
+
+| Rota | Papel | O que faz |
+| --- | --- | --- |
+| `GET /api/home` | convidado | prateleiras da página inicial |
+| `GET /api/songs` | convidado | busca: `q`, `artist`, `genre`, `letter`, `media`, `scored`, `favorites`, `favoritesOf`, `sort`, `offset`, `limit` |
+| `GET /api/songs/{id}` | convidado | uma música e a referência de pontuação dela |
+| `PUT /api/songs/{id}` | operador | corrige `title`, `artist`, `genre`, `year`, `lyricsOffsetMs` |
+| `PUT /api/songs/{id}/favorite` | convidado | favorita da casa, ou de `?participant=` |
+| `DELETE /api/songs/{id}/favorite` | convidado | desfaz |
+| `GET /api/artists` | convidado | `q`, `letter`, `offset`, `limit` |
+| `GET /api/artists/{id}` | convidado | um artista |
+| `GET /api/genres` | convidado | gêneros e quantas músicas cada um tem |
+| `GET /media/covers/{file}` | convidado, TV | capa |
+| `GET /media/avatars/{file}` | convidado, TV | foto de participante |
+
+## Participantes, fila e listas
+
+| Rota | Papel | O que faz |
+| --- | --- | --- |
+| `GET /api/participants` | convidado | todos |
+| `POST /api/participants` | convidado | cadastra: `{ name, color }` |
+| `PUT /api/participants/{id}` | convidado | só quem cadastrou, ou um operador |
+| `DELETE /api/participants/{id}` | convidado | idem |
+| `PUT /api/participants/{id}/avatar` | convidado | a imagem é o corpo do pedido |
+| `DELETE /api/participants/{id}/avatar` | convidado | remove a foto |
+| `GET /api/queue` | convidado | a fila, igual ao tópico |
+| `POST /api/queue` | convidado | `{ songId, mode, duet, singers: [{ participantId, microphoneId }], next }` |
+| `PUT /api/queue/{id}` | convidado | altera um pedido; o de outro aparelho, só operador |
+| `DELETE /api/queue/{id}` | convidado | retira um pedido; idem |
+| `POST /api/queue/{id}/move` | operador | `{ beforeId }`; nulo manda para o fim |
+| `DELETE /api/queue` | operador | esvazia |
+| `POST /api/queue/save` | operador | guarda a fila como lista: `{ name }` |
+| `GET /api/playlists` | convidado | listas guardadas |
+| `GET /api/playlists/{id}` | convidado | as músicas de uma lista |
+| `POST /api/playlists` | operador | `{ name, songIds }` |
+| `PUT /api/playlists/{id}` | operador | muda o nome |
+| `PUT /api/playlists/{id}/songs` | operador | troca as músicas e a ordem: `{ songIds }` |
+| `POST /api/playlists/{id}/songs/{songId}` | operador | acrescenta uma |
+| `DELETE /api/playlists/{id}` | operador | apaga a lista |
+| `POST /api/playlists/{id}/queue` | operador | põe a lista na fila: `{ shuffle }` |
+
+## Palco e som
+
+| Rota | Papel | O que faz |
+| --- | --- | --- |
+| `GET /api/stage` | convidado, TV | estado atual, igual ao tópico |
+| `POST /api/stage/play` | operador | começa, adianta a contagem ou continua |
+| `POST /api/stage/start` | operador | leva um pedido da fila direto ao palco: `{ itemId }` |
+| `POST /api/stage/pause` | operador | pausa a música ou segura a contagem |
+| `POST /api/stage/skip` | operador | próxima música; com `{ take }`, dois toques não pulam duas |
+| `POST /api/stage/restart` | operador | recomeça |
+| `POST /api/stage/seek` | operador | vai a um ponto: `{ positionMs }` |
+| `POST /api/stage/stop` | operador | interrompe e devolve a música à fila |
+| `PUT /api/sound/volume` | operador | `{ music, guide }`, de 0 a 100 |
+| `POST /api/sound/test` | administrador | toca um som de teste |
+
+## Televisão
+
+| Rota | Papel | O que faz |
+| --- | --- | --- |
+| `POST /api/screen` | administrador, TV | a tela conta quais formatos de vídeo mostra: `{ plays }` |
+| `GET /api/screen/wall` | operador, TV | músicas dos cartazes da tela de espera |
+| `GET /api/stage/sheet` | operador, TV | letra, vídeo e CD+G da música do palco; 204 sem ninguém |
+| `POST /api/stage/video-problem` | administrador, TV | o vídeo não abriu: `{ take, message }` |
+| `GET /media/songs/{id}/video` | operador, TV | o vídeo já no formato da tela, com pedidos por faixa |
+| `GET /media/songs/{id}/cdg` | operador, TV | as imagens do disco de karaokê |
+
+## Biblioteca
+
+| Rota | Papel | O que faz |
+| --- | --- | --- |
+| `PUT /api/library/folders` | administrador | `{ folders: [{ path, order }], demoSongs }` |
+| `GET /api/library/browse` | administrador | pastas do computador, para escolher na tela |
+| `POST /api/library/scan` | administrador | lê as pastas de novo: `{ rereadAll }` |
+| `GET /api/library/problems` | administrador | arquivos que não puderam ser usados, e por quê |
+| `GET /api/library/prepared` | administrador | espaço usado pelos vídeos convertidos |
+| `DELETE /api/library/prepared` | administrador | apaga os que não estão na fila |
+
+## Configurações
+
+`GET` devolve a seção inteira. `PATCH` recebe só os campos que mudam e devolve o resultado, já
+trazido para dentro dos limites: dois aparelhos mexendo ao mesmo tempo não desfazem um ao outro.
+
+| Rota | Papel | Campos |
+| --- | --- | --- |
+| `GET /api/settings/server` | administrador | nome, portas, HTTPS, papel de quem entra, PIN ligado |
+| `PATCH /api/settings/server` | administrador | |
+| `GET /api/settings/stage` | operador | emenda automática e tempos de troca |
+| `PATCH /api/settings/stage` | operador | |
+| `GET /api/settings/sound` | administrador | saída, modo exclusivo, folga, atraso |
+| `PATCH /api/settings/sound` | administrador | |
+| `GET /api/settings/screen` | administrador | tamanho da letra, margem, adiantamento da imagem |
+| `PATCH /api/settings/screen` | administrador | |
+| `GET /api/settings/desktop` | administrador | monitor da televisão, abertura automática |
+| `PATCH /api/settings/desktop` | administrador | |
+
+## Computador
+
+| Rota | Papel | O que faz |
+| --- | --- | --- |
+| `GET /api/system` | administrador | versão, memória, banco, sistema |
+| `GET /api/system/log` | administrador | últimos registros |
+| `POST /api/system/backup` | administrador | copia o banco agora |
+| `POST /api/shell/tv` | administrador | abre ou fecha a janela da televisão: `{ enabled }` |
+| `POST /api/shell/startup` | administrador | abrir junto com o Windows: `{ enabled }` |

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using KaraokePro.Core.Devices;
 using KaraokePro.Server.Security;
 using Microsoft.AspNetCore.Routing;
@@ -25,7 +26,7 @@ public sealed class AccessTests
         var protectedGets = server.Get<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => !open.Contains("/" + e.RoutePattern.RawText!.TrimStart('/')))
             .Where(e => e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("GET") == true)
-            .Select(e => "/" + System.Text.RegularExpressions.Regex.Replace(e.RoutePattern.RawText!.TrimStart('/'), @"\{[^}]+\}", "1"))
+            .Select(e => "/" + Regex.Replace(e.RoutePattern.RawText!.TrimStart('/'), @"\{[^}]+\}", "1"))
             .ToList();
 
         using var stranger = server.Client();
@@ -36,6 +37,34 @@ public sealed class AccessTests
         }
 
         await stranger.PostAsync("/api/session/handoff", expect: HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Toda_rota_esta_na_documentacao_com_o_papel_certo()
+    {
+        await using var server = await TestServer.StartAsync();
+        var actual = server.Get<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Select(e => (Path: "/" + Regex.Replace(e.RoutePattern.RawText!.TrimStart('/'), @":\w+\}", "}"), Methods: e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods, Rule: e.Metadata.GetMetadata<AccessRule>()!))
+            .Where(e => e.Methods is not null && Regex.IsMatch(e.Path, "^/(api|media|healthz)") && !e.Path.Contains('*'))
+            .SelectMany(e => e.Methods!.Select(method => $"{method} {e.Path}: {Role(e.Rule)}"));
+
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "KaraokePro.slnx")))
+        {
+            root = root.Parent!;
+        }
+
+        var documented = Regex.Matches(await File.ReadAllTextAsync(Path.Combine(root.FullName, "docs", "api.md")), @"^\| `([A-Z]+ [^`]+)` \| ([^|]+) \|", RegexOptions.Multiline)
+            .Select(row => $"{row.Groups[1].Value}: {row.Groups[2].Value}");
+        Assert.Equal(actual.Order(StringComparer.Ordinal), documented.Order(StringComparer.Ordinal));
+
+        static string Role(AccessRule rule) => rule.Minimum switch
+        {
+            null => "qualquer um",
+            DeviceRole.Guest => "convidado",
+            DeviceRole.Operator => "operador",
+            _ => "administrador",
+        } + (rule is { Minimum: not null, AllowDisplay: true } ? ", TV" : "");
     }
 
     [Theory]

@@ -1,0 +1,15 @@
+{
+  "name": "karaoke-pro-e2e",
+  "private": true,
+  "description": "Tablet, celular, painel e televisão num navegador de verdade, contra o servidor de verdade.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test --trace off",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2"
+  }
+}
