@@ -16,6 +16,10 @@ public sealed record Lane(IReadOnlyList<Passage> Passages)
 {
     /// <summary>Quando acaba a última nota que vale pontos.</summary>
     public double EndMs => Passages.SelectMany(p => p.Notes.Concat(p.Alternative ?? [])).Where(n => n.Kind != NoteKind.Freestyle).Select(n => n.EndMs).DefaultIfEmpty().Max();
+
+    /// <summary>Há alguma nota que vale pontos entre estes dois pontos da música?</summary>
+    public bool HasNotes(double fromMs, double toMs)
+        => Passages.SelectMany(p => p.Notes.Concat(p.Alternative ?? [])).Any(n => n.Kind != NoteKind.Freestyle && n.EndMs > fromMs && n.StartMs < toMs);
 }
 
 /// <summary>Distribui a melodia entre os microfones pela mesma regra que pinta a letra na televisão.</summary>

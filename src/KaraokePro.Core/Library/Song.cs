@@ -141,6 +141,9 @@ public sealed record SongMedia
 
     public bool Measured { get; init; }
 
+    /// <summary>Quanto a gravação está acima do lá 440 Hz, em centésimos de semitom; nulo quando não deu para medir.</summary>
+    public double? TuningCents { get; init; }
+
     public int VideoGapMs { get; init; }
 
     /// <summary>Ajuste feito à mão: positivo atrasa a letra e a melodia.</summary>

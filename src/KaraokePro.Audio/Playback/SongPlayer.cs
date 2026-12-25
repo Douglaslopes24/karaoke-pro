@@ -98,6 +98,9 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
         return _track.At(timeMs) ?? new SongPosition(Volatile.Read(ref _active)?.StartMs ?? 0, false);
     }
 
+    /// <summary>O caminho percorrido até aqui, para quem ainda tem voz por conferir depois que outra música entrar.</summary>
+    public PositionTrack History() => _track.Copy();
+
     public void Mix(Span<float> stereo, double playsAtMs)
     {
         if (Volatile.Read(ref _incoming) is { } next && (_active is null || _fade <= 0))

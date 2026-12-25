@@ -15,6 +15,10 @@ public static class SampleFiles
 
     /// <summary>WAV PCM de 16 bits com um tom.</summary>
     public static void Wav(string path, double seconds, double hertz = 440, int rate = 22050, int channels = 1)
+        => Wav(path, seconds, t => Math.Sin(2 * Math.PI * hertz * t), rate, channels);
+
+    /// <param name="signal">De -1 a 1, a partir do tempo em segundos.</param>
+    public static void Wav(string path, double seconds, Func<double, double> signal, int rate = 22050, int channels = 1)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var frames = (int)(seconds * rate);
@@ -34,7 +38,7 @@ public static class SampleFiles
         writer.Write(size);
         for (var i = 0; i < frames; i++)
         {
-            var sample = (short)(Math.Sin(2 * Math.PI * hertz * i / rate) * 12000);
+            var sample = (short)(signal((double)i / rate) * 12000);
             for (var c = 0; c < channels; c++)
             {
                 writer.Write(sample);

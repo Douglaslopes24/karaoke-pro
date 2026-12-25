@@ -108,6 +108,19 @@ Os medidores ao vivo vêm no tópico `meters`, só enquanto alguém assina.
 | `DELETE /api/microphones/{id}` | administrador | retira |
 | `POST /api/microphones/{id}/calibration` | operador | toca bipes por uns 5 segundos (10 se eles discordarem e for preciso repetir) e devolve `{ outputId, outputName, totalMs, spreadMs, measuredAt }`; 409 com o motivo quando não dá |
 
+## Pontuação e apresentações
+
+A nota da música do palco vem no tópico [`score`](rede.md#tópicos). Como ela é calculada está em
+[pontuacao.md](pontuacao.md).
+
+| Rota | Papel | O que faz |
+| --- | --- | --- |
+| `GET /api/stage/melody` | convidado, TV | as notas que cada microfone deve cantar na música do palco; 204 quando ela não é avaliada |
+| `GET /api/performances` | convidado | o histórico, do mais novo ao mais antigo: `participant`, `song`, `offset`, `limit` |
+| `GET /api/performances/{id}` | convidado, TV | uma apresentação: quem cantou, as notas e os motivos quando não há nota |
+| `GET /api/performances/{id}/analysis` | convidado, TV | a comparação com a melodia: cada nota, cada linha e o traço da voz |
+| `POST /api/performances/{id}/verify` | operador | refaz a conta a partir das medidas guardadas: `{ matches, engine, voices }` |
+
 ## Televisão
 
 | Rota | Papel | O que faz |
@@ -141,6 +154,8 @@ trazido para dentro dos limites: dois aparelhos mexendo ao mesmo tempo não desf
 | `PATCH /api/settings/server` | administrador | |
 | `GET /api/settings/stage` | operador | emenda automática e tempos de troca |
 | `PATCH /api/settings/stage` | operador | |
+| `GET /api/settings/scoring` | operador | ligada ou não, peso das quatro partes, tolerâncias, o que aparece na televisão |
+| `PATCH /api/settings/scoring` | operador | |
 | `GET /api/settings/sound` | administrador | saída, modo exclusivo, folga, atraso |
 | `PATCH /api/settings/sound` | administrador | |
 | `GET /api/settings/screen` | administrador | tamanho da letra, margem, adiantamento da imagem |

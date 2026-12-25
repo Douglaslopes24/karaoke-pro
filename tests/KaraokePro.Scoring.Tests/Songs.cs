@@ -35,13 +35,16 @@ internal sealed record Singer
     /// <summary>Consoantes e respiração: quanto falta no começo de cada nota.</summary>
     public double ConsonantMs { get; init; } = 35;
 
+    /// <summary>Quanto a voz ainda é medida depois do fim de cada nota.</summary>
+    public double RingMs { get; init; }
+
     /// <summary>O que o microfone mediu do começo ao fim da música.</summary>
     public VoiceTrack Sing(IEnumerable<MelodyNote> melody, double? untilMs = null)
     {
         var sung = melody.Where((_, i) => i % Every == 0).Select(n =>
         {
             var (start, off) = (LateMs + (LooseMs * Normal()), (Cents + (Unsure * Normal())) / 100);
-            return (Start: n.StartMs + start + ConsonantMs, End: n.EndMs + LateMs + (LooseMs * Normal() * 0.5), Note: (Drone ?? n.Midi) + off + (12 * Octaves));
+            return (Start: n.StartMs + start + ConsonantMs, End: n.EndMs + LateMs + (LooseMs * Normal() * 0.5) + RingMs, Note: (Drone ?? n.Midi) + off + (12 * Octaves));
         }).ToList();
         var track = new VoiceTrack();
         var until = untilMs ?? sung.Max(s => s.End) + 2000;

@@ -1,0 +1,129 @@
+using KaraokePro.Audio.Capture;
+using KaraokePro.Audio.Playback;
+using KaraokePro.Core.Music;
+using KaraokePro.Core.Performances;
+using KaraokePro.Core.Queue;
+using KaraokePro.Scoring;
+
+namespace KaraokePro.Server.Performances;
+
+/// <summary>Um microfone que está sendo avaliado.</summary>
+/// <param name="Singers">Posições, na lista de cantores, de quem canta nele.</param>
+internal sealed record EvaluatedVoice(string MicrophoneId, Microphone? Microphone, IReadOnlyList<int> Singers, Lane Lane, VoiceRecorder Recorder)
+{
+    public bool IsDelayMeasured { get; set; }
+}
+
+/// <summary>Uma apresentação do anúncio ao resultado: o que cada microfone deveria ouvir e o que ouviu.</summary>
+internal sealed class Evaluation(long take, QueueItem item, Melody? melody, Lyrics lyrics, double tuningCents, double? restartedAtMs)
+{
+    /// <summary>Depois da última nota, o que ainda pode chegar dela com um microfone Bluetooth sem o atraso medido.</summary>
+    private const double TailMs = 600;
+
+    /// <summary>A voz sai analisada algumas dezenas de milissegundos depois de captada.</summary>
+    private const double AnalysisMs = 40;
+
+    /// <summary>Um microfone que parou de ouvir não segura o resultado dos outros.</summary>
+    private const double PatienceMs = 1500;
+
+    private IReadOnlyList<string?>? _plan;
+    private double _closedAtMs;
+
+    public long Take => take;
+
+    public QueueItem Item => item;
+
+    public double TuningCents { get; set; } = tuningCents;
+
+    public bool HasReference => melody is not null;
+
+    public IReadOnlyList<EvaluatedVoice> Voices { get; private set; } = [];
+
+    /// <summary>O último resultado parcial, um por voz.</summary>
+    public IReadOnlyList<ScoreCard> Cards { get; set; } = [];
+
+    /// <summary>Cantaram até a última nota.</summary>
+    public bool IsComplete { get; private set; }
+
+    /// <summary>A conta falhou no meio da música. Ela só é tentada de novo no fim.</summary>
+    public bool HasFailed { get; set; }
+
+    /// <summary>Até que ponto da música alguém já foi ouvido.</summary>
+    public double UntilMs => Voices.Count == 0 ? double.NegativeInfinity : Voices.Max(v => v.Recorder.Heard.UntilMs);
+
+    /// <summary>Quando acaba a última nota que vale pontos.</summary>
+    public double EndMs => Voices.Count == 0 ? double.PositiveInfinity : Voices.Max(v => v.Lane.EndMs);
+
+    /// <summary>Por que não haverá nota; nulo quando dá para avaliar.</summary>
+    public UnscoredReason? Problem(ScoringSettings rules) => !rules.Enabled ? UnscoredReason.Disabled
+        : melody is null ? UnscoredReason.NoReference
+        : Voices.Count == 0 ? UnscoredReason.NoMicrophone
+        : null;
+
+    /// <summary>Distribui a melodia entre os microfones escolhidos e passa a ouvi-los.</summary>
+    /// <param name="plan">Um microfone por cantor; nulo para quem ficou sem.</param>
+    /// <returns>Se mudou alguma coisa.</returns>
+    public bool Arrange(IReadOnlyList<string?> plan, Func<string, Microphone?> find, Func<double, SongPosition> positionAt)
+    {
+        if (_plan is not null && _plan.SequenceEqual(plan))
+        {
+            return false;
+        }
+
+        Leave();
+        Cards = [];
+        _plan = plan;
+        var microphones = plan.OfType<string>().Distinct().ToList();
+        var lanes = melody is null || microphones.Count == 0 ? [] : Casting.Assign(melody, lyrics, item.Mode, item.Duet, microphones.Count);
+        Voices = [.. lanes.Zip(microphones, (lane, id) => new EvaluatedVoice(
+            id,
+            find(id),
+            [.. Enumerable.Range(0, Math.Min(plan.Count, item.Singers.Count)).Where(i => plan[i] == id)],
+            lane,
+            new VoiceRecorder(lane, positionAt, restartedAtMs)))];
+        foreach (var voice in Voices)
+        {
+            voice.Microphone?.FrameReady += voice.Recorder.Hear;
+        }
+
+        return true;
+    }
+
+    /// <summary>Traz o que os microfones ouviram desde a última vez.</summary>
+    public void Update(Func<string, double?> delayOf)
+    {
+        foreach (var voice in Voices)
+        {
+            var delay = delayOf(voice.MicrophoneId);
+            voice.IsDelayMeasured = delay is not null;
+            voice.Recorder.DelayMs = delay ?? 0;
+            voice.Recorder.Update();
+        }
+    }
+
+    /// <summary>A música saiu do palco. O que já soou continua valendo para a voz que ainda está a caminho.</summary>
+    public void Close(PositionTrack history, double nowMs, bool isComplete)
+    {
+        IsComplete = isComplete;
+        _closedAtMs = nowMs;
+        foreach (var voice in Voices)
+        {
+            voice.Recorder.Close(history);
+        }
+    }
+
+    /// <summary>Já chegou tudo o que podia chegar das vozes?</summary>
+    public bool IsHeard(double nowMs) => nowMs > _closedAtMs + PatienceMs || Voices.All(v =>
+        v.Microphone is not { } microphone || v.Recorder.Heard.UntilMs > v.Lane.EndMs + TailMs || microphone.AnalyzedUntilMs > _closedAtMs + v.Recorder.DelayMs + AnalysisMs);
+
+    /// <summary>Para de ouvir os microfones.</summary>
+    public void Leave()
+    {
+        foreach (var voice in Voices)
+        {
+            voice.Microphone?.FrameReady -= voice.Recorder.Hear;
+        }
+    }
+
+    public Analysis Analyze(ScoringSettings rules) => new([.. Voices.Select(v => new AnalyzedVoice(v.Lane, v.Recorder.Heard, v.IsDelayMeasured))], TuningCents, rules);
+}

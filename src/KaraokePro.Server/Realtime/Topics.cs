@@ -43,6 +43,12 @@ public static class Topics
     /// <summary>Medidores dos microfones, vinte vezes por segundo. Assinar mantém os microfones abertos. Operadores.</summary>
     public const string Meters = "meters";
 
+    /// <summary>A nota da música que está no palco, durante e depois dela.</summary>
+    public const string Score = "score";
+
+    /// <summary>A linha que cada voz desenha agora, vinte vezes por segundo, para a televisão.</summary>
+    public const string Voice = "voice";
+
     /// <summary>Monitores e janela da televisão deste PC. Administradores.</summary>
     public const string Shell = "shell";
 }

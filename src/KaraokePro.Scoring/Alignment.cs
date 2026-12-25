@@ -16,6 +16,9 @@ internal static class Alignment
     /// <summary>Abaixo disto a voz não seguia a melodia, e não há o que alinhar.</summary>
     private const double LeastAgreement = 0.4;
 
+    /// <summary>A voz ainda soa um instante depois de solta. Sem contar com isto, toda voz pareceria atrasada.</summary>
+    private const double TailMs = 40;
+
     /// <summary>Cada 100 ms de deslocamento precisam render três pontos percentuais a mais de acordo.</summary>
     private const double CostPerMs = 0.0003;
 
@@ -80,10 +83,11 @@ internal static class Alignment
 
     private static void Fill(Target[] targets, IReadOnlyList<MelodyNote> notes, bool isAlternative)
     {
+        // Em ordem: a nota seguinte cobre o rabo da anterior.
         foreach (var note in notes.Where(n => n.Kind != NoteKind.Freestyle))
         {
             var pitch = note.Kind == NoteKind.Rap ? Target.Spoken : (short)note.Midi;
-            for (var i = Math.Max(0, (int)Math.Round(note.StartMs / GridMs)); i < Math.Min(targets.Length, note.EndMs / GridMs); i++)
+            for (var i = Math.Max(0, (int)Math.Round(note.StartMs / GridMs)); i < Math.Min(targets.Length, (note.EndMs + TailMs) / GridMs); i++)
             {
                 targets[i] = isAlternative ? targets[i] with { Second = pitch } : targets[i] with { First = pitch };
             }

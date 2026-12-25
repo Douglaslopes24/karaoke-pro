@@ -69,6 +69,10 @@ internal sealed class NoteJudge(HeardVoice voice, ScoringSettings rules)
     private const double PitchReach = 4;
     private const double FollowReach = 5.5;
 
+    /// <summary>Esta altura ainda é esta nota, e não a vizinha? No trecho falado, basta ter voz.</summary>
+    public static bool IsHit(double pitch, MelodyNote note, ScoringSettings rules)
+        => note.Kind == NoteKind.Rap || Math.Abs(100 * HeardVoice.Fold(pitch - note.Midi)) <= rules.PitchTolerance * HitReach;
+
     public JudgedNote Judge(MelodyNote note, MelodyNote? previous, MelodyNote? next)
     {
         var lead = Math.Min(LeadMs, note.DurationMs * 0.25);
@@ -99,7 +103,7 @@ internal sealed class NoteJudge(HeardVoice voice, ScoringSettings rules)
 
             var cents = Cents(i, note);
             sum += cents;
-            hits += Math.Abs(cents) <= rules.PitchTolerance * HitReach ? 1 : 0;
+            hits += IsHit(voice.Perceived(i), note, rules) ? 1 : 0;
             var nearest = Math.Abs(cents);
             if (previous is { } p && voice.Time(i) < Math.Max(p.EndMs, note.StartMs) + NeighborMs && note.StartMs - p.EndMs < NeighborMs)
             {

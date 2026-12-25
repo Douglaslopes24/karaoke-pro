@@ -10,9 +10,14 @@ public static class MicrophonePlan
     /// divide um microfone com os outros: nunca se finge que são vozes separadas.
     /// </summary>
     /// <param name="ready">Os microfones que podem ser usados agora, na ordem em que foram cadastrados.</param>
-    /// <returns>Um por cantor, na mesma ordem; nulo se não há microfone nenhum.</returns>
+    /// <returns>Um por cantor, na mesma ordem; nulo se não há microfone nenhum. Sem ninguém escalado, um só: o de quem quiser cantar.</returns>
     public static IReadOnlyList<string?> Assign(SingingMode mode, IReadOnlyList<Singer> singers, IReadOnlyList<MicrophoneProfile> ready)
     {
+        if (singers.Count == 0)
+        {
+            return [(ready.FirstOrDefault(m => m.ParticipantId is null) ?? ready.FirstOrDefault())?.Id];
+        }
+
         var chosen = new string?[singers.Count];
         if (ready.Count == 0)
         {

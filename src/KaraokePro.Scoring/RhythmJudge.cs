@@ -43,7 +43,7 @@ internal sealed class RhythmJudge(HeardVoice voice, ScoringSettings rules, doubl
             }
             else if (previous is { IsHeard: true, Sung: >= 0.2 } && IsPitched(previous.Note) && IsPitched(judged.Note))
             {
-                judged.OnsetMs = Change(previous.Note, judged.Note);
+                judged.OnsetMs = Change(previous, judged);
                 Add(judged.OnsetMs, 1);
             }
 
@@ -85,51 +85,57 @@ internal sealed class RhythmJudge(HeardVoice voice, ScoringSettings rules, doubl
         }
     }
 
-    /// <summary>Quando a voz trocou de uma nota para a outra, em relação ao que se esperava; nulo se não passou pelas duas.</summary>
-    private double? Change(MelodyNote from, MelodyNote to)
+    /// <summary>
+    /// Quando a voz trocou de uma nota para a outra, em relação ao que se esperava; nulo se não trocou. O tempo
+    /// não depende da afinação: o que as duas notas têm em comum de desafinado é descontado antes.
+    /// </summary>
+    private double? Change(JudgedNote from, JudgedNote to)
     {
-        if (Math.Abs(HeardVoice.Fold(to.Midi - from.Midi)) < 1)
+        var interval = HeardVoice.Fold(to.Note.Midi - from.Note.Midi);
+        if (Math.Abs(interval) < 1)
         {
             return null;
         }
 
-        var first = voice.IndexOf(Math.Max(from.StartMs, to.StartMs - 250));
-        var last = voice.IndexOf(Math.Min(to.EndMs, to.StartMs + 350));
-        var (old, @new) = (0, 0);
-        var sides = new List<(double Ms, bool IsNew)>(last - first);
+        var startMs = to.Note.StartMs;
+        var first = voice.IndexOf(Math.Max(from.Note.StartMs, startMs - 250));
+        var last = voice.IndexOf(Math.Min(to.Note.EndMs, startMs + 350));
+        var middle = from.Note.Midi + (interval / 2) + Common(from.Cents ?? 0, to.Cents ?? 0);
+        var sides = new List<(double Ms, double Height)>(last - first);
         for (var i = first; i < last; i++)
         {
-            if (voice.Pitch(i) <= 0)
+            // Para cima do meio, com o sinal da nota nova.
+            var height = Math.Sign(interval) * HeardVoice.Fold(voice.Pitch(i) - middle);
+            if (voice.Pitch(i) > 0 && Math.Abs(height) <= (Math.Abs(interval) / 2) + 1.5)
             {
-                continue;
+                sides.Add((voice.Time(i), height));
             }
-
-            var (toOld, toNew) = (Math.Abs(HeardVoice.Fold(voice.Pitch(i) - from.Midi)), Math.Abs(HeardVoice.Fold(voice.Pitch(i) - to.Midi)));
-            if (Math.Min(toOld, toNew) <= 1.5)
-            {
-                sides.Add((voice.Time(i), toNew < toOld));
-                _ = toNew < toOld ? @new++ : old++;
-            }
-        }
-
-        if (old < 4 || @new < 4)
-        {
-            return null;
         }
 
         // O corte que melhor separa quem ainda estava na nota antiga de quem já estava na nova.
-        var (agreement, best, at) = (@new, @new, 0);
+        var agreement = sides.Count(s => s.Height > 0);
+        var (best, at) = (agreement, 0);
         for (var i = 0; i < sides.Count; i++)
         {
-            agreement += sides[i].IsNew ? -1 : 1;
+            agreement += sides[i].Height > 0 ? -1 : 1;
             if (agreement > best)
             {
                 (best, at) = (agreement, i + 1);
             }
         }
 
-        return best >= sides.Count * 0.8 && at > 0 && at < sides.Count ? ((sides[at - 1].Ms + sides[at].Ms) / 2) - to.StartMs : null;
+        if (at < 4 || sides.Count - at < 4 || best < sides.Count * 0.8)
+        {
+            return null;
+        }
+
+        var moved = sides.Skip(at).Average(s => s.Height) - sides.Take(at).Average(s => s.Height);
+        return moved >= Math.Abs(interval) / 2 ? ((sides[at - 1].Ms + sides[at].Ms) / 2) - startMs : null;
     }
+
+    /// <summary>Quanto as duas notas saíram para o mesmo lado, em semitons, até um semitom.</summary>
+    private static double Common(double first, double second)
+        => first * second > 0 ? Math.Sign(first) * Math.Min(100, Math.Min(Math.Abs(first), Math.Abs(second))) / 100 : 0;
 
     /// <summary>Soltar a frase cedo demais pesa mais do que segurá-la: os arquivos costumam encurtar a última nota.</summary>
     private void JudgeEnding(MelodyNote note, double pause)

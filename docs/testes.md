@@ -4,7 +4,8 @@
 | --- | --- | --- |
 | `tests/KaraokePro.Core.Tests` | formatos musicais, banco, busca, fila, planos de vídeo | `dotnet test` |
 | `tests/KaraokePro.Audio.Tests` | reprodução, relógio, volume, troca de saída, captura, análise da voz, medida do atraso | `dotnet test` |
-| `tests/KaraokePro.Server.Tests` | servidor de verdade por HTTP e WebSocket: permissões, palco, vídeos, microfones | `dotnet test` |
+| `tests/KaraokePro.Scoring.Tests` | a conta da nota: cada critério, duetos, confiança, arquivo de análise | `dotnet test` |
+| `tests/KaraokePro.Server.Tests` | servidor de verdade por HTTP e WebSocket: permissões, palco, vídeos, microfones, pessoas simuladas cantando até o resultado | `dotnet test` |
 | `src/web/tests` | cálculo da letra, do vídeo e do CD+G; medidores | `npm test`, em `src/web` |
 | `tests/e2e` | tablet, celular e televisão no navegador, contra o programa real | ver abaixo |
 | `tests/janela` | janelas do Windows: painel, segundo monitor, segunda execução | só no CI |
@@ -47,9 +48,9 @@ tom, 120 ms atrasada), `calar 2`, `desligar usb`, `ligar usb`.
 | 2 | dois microfones USB | `CaptureTests.Dois_microfones_USB_ao_mesmo_tempo_nao_se_misturam` |
 | 3 | interface de áudio com dois canais | `CaptureTests.Interface_com_dois_canais_e_um_dispositivo_e_dois_microfones` |
 | 4 | microfone Bluetooth | `CaptureTests.Microfone_Bluetooth_com_qualidade_de_telefone_atraso_e_entregas_irregulares` |
-| 5 | microfone desconectado durante uma música | `CaptureTests.Microfone_desconectado_durante_a_musica_nao_para_nada_e_volta_sozinho` e `tests/e2e/microfones.spec.ts` |
-| 6 | dois participantes cantando ao mesmo tempo | etapa 6 |
-| 7 | dois participantes alternando | etapa 6 |
+| 5 | microfone desconectado durante uma música | `CaptureTests.Microfone_desconectado_durante_a_musica_nao_para_nada_e_volta_sozinho`, `PerformanceTests.Microfone_que_cai_no_meio_marca_a_nota_e_nao_prejudica_o_outro` e `tests/e2e/microfones.spec.ts` |
+| 6 | dois participantes cantando ao mesmo tempo | `PerformanceTests.No_duelo_cada_um_tem_a_propria_nota_e_vence_quem_canta_melhor` e `PerformanceTests.Com_duas_partes_escritas_cada_microfone_segue_a_sua` |
+| 7 | dois participantes alternando | `PerformanceTests.Alternando_cada_um_so_responde_pelas_suas_linhas` |
 | 8 | perda de conexão do tablet | `tests/e2e/quedas.spec.ts` |
 | 9 | reinicialização do servidor | `tests/e2e/quedas.spec.ts` |
 | 10 | reprodução simultânea com análise vocal | `CaptureTests.Musica_e_dois_microfones_ao_mesmo_tempo_com_a_musica_vazando` e `CaptureTests.Analise_travada_nao_para_a_musica_nem_a_captura` |

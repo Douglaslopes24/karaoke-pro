@@ -1,10 +1,14 @@
 using System.Text.Json;
 using KaraokePro.Core.Music;
+using KaraokePro.Core.Performances;
 
 namespace KaraokePro.Scoring.Tests;
 
 public sealed class ScorerTests
 {
+    /// <summary>Mi, Fá, Mi, Fá...</summary>
+    private static readonly MelodyPart MiFa = new("", [.. Enumerable.Range(0, 48).Select(i => new MelodyNote(1000 + (i * 400), 1390 + (i * 400), 64 + (i % 2), NoteKind.Normal, i / 8, "la"))]);
+
     private readonly MelodyPart _song = Songs.Part(lines: 16);
 
     [Fact]
@@ -74,6 +78,34 @@ public sealed class ScorerTests
         Assert.InRange(halfSung.Total!.Value, 40, 65);
     }
 
+    [Theory]
+    [InlineData(70)]
+    [InlineData(-70)]
+    public void Desafinar_sempre_para_o_mesmo_lado_nao_custa_ritmo_nem_nas_trocas_de_meio_tom(double cents)
+    {
+        // A 70 centésimos do tom, a voz fica mais perto da nota vizinha do que da certa.
+        var card = Songs.Score(MiFa, new Singer { Cents = cents }.Sing(MiFa.Notes));
+        Assert.InRange(card.Criteria.Rhythm!.Value, 98, 100);
+        Assert.All(card.Notes, n => Assert.InRange(n.OnsetMs ?? 0, -40, 40));
+    }
+
+    [Fact]
+    public void Voz_que_nao_mudou_de_altura_nao_tem_troca_para_medir()
+    {
+        // Parada entre o Mi e o Fá, caindo um pouco no fim de cada nota, como toda voz.
+        var track = new VoiceTrack();
+        for (var ms = 0.0; ms < MiFa.Notes[^1].EndMs + 500; ms += VoiceSample.StepMs)
+        {
+            var note = MiFa.Notes.LastOrDefault(n => n.StartMs <= ms && ms < n.EndMs);
+            track.Add(note.EndMs > 0
+                ? new VoiceSample(ms, -18, ms < note.EndMs - 90 ? 64.6 : 64.4, 0.95, SampleFlags.Voice)
+                : new VoiceSample(ms, -60, 0, 0, SampleFlags.None));
+        }
+
+        // Só dá para medir a primeira entrada.
+        Assert.Single(Songs.Score(MiFa, track).Notes, n => n.OnsetMs is not null);
+    }
+
     [Fact]
     public void Quem_nunca_para_de_cantar_nao_ganha_o_ritmo()
     {
@@ -84,19 +116,32 @@ public sealed class ScorerTests
     [Fact]
     public void Atraso_igual_na_musica_inteira_e_descontado_ate_onde_a_medicao_permite()
     {
-        var residue = Songs.Score(_song, new Singer { LateMs = 90 }.Sing(_song.Notes));
-        Assert.InRange(residue.AlignmentMs, 80, 130);
+        // Com as notas emendadas, a voz só troca de altura depois da consoante.
+        var residue = Songs.Score(_song, new Singer { LateMs = 90, ConsonantMs = 20, RingMs = 35 }.Sing(_song.Notes));
+        Assert.InRange(residue.AlignmentMs, 100, 120);
         Assert.InRange(residue.Total!.Value, 98, 100);
 
         // Um Bluetooth que ninguém mediu.
-        var unmeasured = Songs.Score(_song, new Singer { LateMs = 300 }.Sing(_song.Notes), isDelayMeasured: false);
-        Assert.InRange(unmeasured.AlignmentMs, 280, 340);
+        var unmeasured = Songs.Score(_song, new Singer { LateMs = 300, ConsonantMs = 20, RingMs = 35 }.Sing(_song.Notes), isDelayMeasured: false);
+        Assert.InRange(unmeasured.AlignmentMs, 310, 330);
         Assert.InRange(unmeasured.Total!.Value, 98, 100);
 
         // Com o atraso medido, trezentos milissegundos são de quem canta.
-        var late = Songs.Score(_song, new Singer { LateMs = 300 }.Sing(_song.Notes));
+        var late = Songs.Score(_song, new Singer { LateMs = 300, ConsonantMs = 20, RingMs = 35 }.Sing(_song.Notes));
         Assert.InRange(late.AlignmentMs, 100, 120);
         Assert.InRange(late.Criteria.Rhythm!.Value, 0, 55);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    public void O_fim_de_cada_nota_soando_um_pouco_mais_nao_e_atraso(double lateMs)
+    {
+        // Notas separadas, como nos arquivos em grade: a voz ainda aparece no intervalo entre elas.
+        var notes = Enumerable.Range(0, 64).Select(i => new MelodyNote(1000 + (i * 400), 1340 + (i * 400), 60 + (i * 5 % 8), NoteKind.Normal, i / 8, "la"));
+        var song = new MelodyPart("", [.. notes]);
+        var card = Songs.Score(song, new Singer { LateMs = lateMs, ConsonantMs = 20, RingMs = 35 }.Sing(song.Notes));
+        Assert.Equal(lateMs, card.AlignmentMs);
     }
 
     [Theory]

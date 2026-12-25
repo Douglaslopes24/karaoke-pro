@@ -40,6 +40,9 @@ public sealed record Melody(IReadOnlyList<MelodyPart> Parts)
 
     public double EndMs => Parts.SelectMany(p => p.Notes).Select(n => n.EndMs).DefaultIfEmpty().Max();
 
+    /// <summary>A mesma melodia, mais tarde (ou mais cedo, se negativo).</summary>
+    public Melody Shift(double ms) => ms == 0 ? this : new Melody([.. Parts.Select(p => p with { Notes = [.. p.Notes.Select(n => n with { StartMs = n.StartMs + ms, EndMs = n.EndMs + ms })] })]);
+
     public string ToJson()
     {
         var buffer = new ArrayBufferWriter<byte>();

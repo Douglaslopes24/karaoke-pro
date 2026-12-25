@@ -4,9 +4,10 @@ using KaraokePro.Audio.Dsp;
 namespace KaraokePro.Audio.Playback;
 
 /// <param name="GainDb">Correção para as músicas saírem com o mesmo volume; nula se só há silêncio.</param>
-public sealed record SongMeasure(double DurationMs, double? GainDb);
+/// <param name="TuningCents">Quanto a gravação está acima do lá 440 Hz; nulo quando não dá para dizer.</param>
+public sealed record SongMeasure(double DurationMs, double? GainDb, double? TuningCents);
 
-/// <summary>Decodifica a música inteira, mais rápido que o tempo real, para medir duração e volume.</summary>
+/// <summary>Decodifica a música inteira, mais rápido que o tempo real, para medir duração, volume e afinação.</summary>
 public static class SongAnalyzer
 {
     /// <summary>Um pouco abaixo do que os serviços de música usam: sobra espaço para a voz.</summary>
@@ -20,16 +21,18 @@ public static class SongAnalyzer
         using var source = sound.Open(0);
         using var stop = cancellation.Register(source.Dispose);
         var meter = new LoudnessMeter();
+        var tuning = new TuningMeter();
         var block = new float[8192];
         int frames;
         while ((frames = source.Read(block)) > 0)
         {
             cancellation.ThrowIfCancellationRequested();
             meter.Add(block.AsSpan(0, frames * 2));
+            tuning.Add(block.AsSpan(0, frames * 2));
         }
 
         cancellation.ThrowIfCancellationRequested();
-        return new SongMeasure(meter.Frames / AudioFormat.FramesPerMs, meter.Integrated is { } lufs ? GainFor(lufs, meter.Peak) : null);
+        return new SongMeasure(meter.Frames / AudioFormat.FramesPerMs, meter.Integrated is { } lufs ? GainFor(lufs, meter.Peak) : null, tuning.Cents);
     }
 
     internal static double GainFor(double lufs, double peak)

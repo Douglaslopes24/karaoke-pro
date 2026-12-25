@@ -21,7 +21,7 @@ O projeto é construído em etapas; cada uma só entra na `main` depois de compi
 | 3. Biblioteca e reprodução musical | pronta |
 | 4. Tela da televisão e letras sincronizadas | pronta |
 | 5. Captura e processamento de voz | pronta |
-| 6. Pontuação vocal | a fazer |
+| 6. Pontuação vocal | em andamento |
 | 7. Participantes, rankings e histórico | a fazer |
 | 8. Efeitos de áudio e configurações | a fazer |
 | 9. Testes de estabilidade, desempenho e sincronização | a fazer |
@@ -53,6 +53,7 @@ Os testes no navegador, com tablet, celular e televisão, estão em [testes](doc
 | --- | --- |
 | `src/KaraokePro.Core` | banco SQLite, biblioteca, formatos musicais, fila, participantes, configurações, relógio |
 | `src/KaraokePro.Audio` | dispositivos de som, reprodução, sintetizador, captura e análise da voz |
+| `src/KaraokePro.Scoring` | a nota: compara a voz medida com a melodia de referência |
 | `src/KaraokePro.Server` | API HTTP, WebSocket, pareamento, permissões, descoberta na rede, palco |
 | `src/KaraokePro.Desktop` | janelas do Windows, bandeja, segundo monitor, início automático |
 | `src/KaraokePro.Console` | o mesmo servidor sem janelas |
@@ -62,7 +63,7 @@ Os testes no navegador, com tablet, celular e televisão, estão em [testes](doc
 
 Documentação técnica: [arquitetura](docs/arquitetura.md), [rede e segurança](docs/rede.md),
 [API](docs/api.md), [biblioteca](docs/biblioteca.md), [áudio](docs/audio.md),
-[televisão](docs/televisao.md) e [testes](docs/testes.md).
+[pontuação](docs/pontuacao.md), [televisão](docs/televisao.md) e [testes](docs/testes.md).
 
 ## Componentes de terceiros
 

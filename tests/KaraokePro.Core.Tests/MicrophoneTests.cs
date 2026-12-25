@@ -54,7 +54,15 @@ public sealed class MicrophoneTests
     {
         Assert.Equal(["m1"], Assign(SingingMode.Solo, Two, Singer(1, "sumiu")));
         Assert.Equal([null, null], Assign(SingingMode.Duet, [], Singer(1), Singer(2)));
-        Assert.Empty(Assign(SingingMode.Solo, Two));
+    }
+
+    [Fact]
+    public void Sem_ninguem_escalado_vale_o_primeiro_microfone_sem_dono()
+    {
+        Assert.Equal(["m1"], Assign(SingingMode.Solo, Two));
+        Assert.Equal(["m2"], Assign(SingingMode.Solo, [Profile("m1") with { ParticipantId = 7 }, Profile("m2")]));
+        Assert.Equal(["m1"], Assign(SingingMode.Solo, [Profile("m1") with { ParticipantId = 7 }]));
+        Assert.Equal([null], Assign(SingingMode.Solo, []));
     }
 
     [Fact]

@@ -7,7 +7,7 @@ using KaraokePro.Server.Stage;
 namespace KaraokePro.Server.Library;
 
 /// <summary>
-/// Adianta o que dá para adiantar das músicas que estão na fila: mede o volume e a duração exata e
+/// Adianta o que dá para adiantar das músicas que estão na fila: mede o volume, a afinação e a duração exata e
 /// deixa o vídeo num formato que a televisão mostra. Uma tarefa por vez e com prioridade baixa,
 /// para não disputar com a que está tocando.
 /// </summary>
@@ -104,8 +104,12 @@ public sealed class SongPreparer(QueueRepository queue, SongRepository songs, So
                 throw new SongSoundException("O áudio está vazio.");
             }
 
-            songs.SetMeasured(media.Id, (int)Math.Round(measure.DurationMs), measure.GainDb);
-            log.LogInformation("Música {Id} medida em {Time:0} ms: {Duration:0.0} s, {Gain:+0.0;-0.0;0.0} dB", media.Id, watch.Elapsed.TotalMilliseconds, measure.DurationMs / 1000, measure.GainDb ?? 0);
+            // O sintetizador toca sempre no diapasão; o coro de alguns instrumentos é que confundiria a medida.
+            var tuning = media.Media == MediaKind.Midi ? 0 : measure.TuningCents;
+            songs.SetMeasured(media.Id, (int)Math.Round(measure.DurationMs), measure.GainDb, tuning);
+            log.LogInformation(
+                "Música {Id} medida em {Time:0} ms: {Duration:0.0} s, {Gain:+0.0;-0.0;0.0} dB, afinação {Tuning:+0;-0;0}",
+                media.Id, watch.Elapsed.TotalMilliseconds, measure.DurationMs / 1000, measure.GainDb ?? 0, tuning);
             Measured?.Invoke(media.Id);
         }
         catch (Exception error) when (error is not OperationCanceledException)

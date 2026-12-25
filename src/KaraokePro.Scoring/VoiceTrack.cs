@@ -103,6 +103,18 @@ public sealed class VoiceTrack
     /// <summary>A música voltou: esquece o que foi cantado deste ponto em diante.</summary>
     public void Rewind(double songMs) => Count = IndexOf(songMs);
 
+    /// <summary>Fica igual a <paramref name="source"/>. As primeiras <paramref name="same"/> medidas já são as mesmas e não são copiadas.</summary>
+    public void Follow(VoiceTrack source, int same)
+    {
+        if (_samples.Length < source.Count)
+        {
+            Array.Resize(ref _samples, source._samples.Length);
+        }
+
+        source.Samples[same..].CopyTo(_samples.AsSpan(same));
+        Count = source.Count;
+    }
+
     /// <summary>A primeira medida neste ponto da música ou depois dele.</summary>
     public int IndexOf(double songMs)
     {

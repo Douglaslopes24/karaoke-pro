@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../KaraokePro.Audio/KaraokePro.Audio.csproj" />
     <ProjectReference Include="../KaraokePro.Core/KaraokePro.Core.csproj" />
+    <ProjectReference Include="../KaraokePro.Scoring/KaraokePro.Scoring.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Gerado por "npm run build" em src/web. -->

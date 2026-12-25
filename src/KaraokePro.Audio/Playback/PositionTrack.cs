@@ -34,6 +34,27 @@ public sealed class PositionTrack
         Interlocked.Increment(ref _version);
     }
 
+    /// <summary>O que já soou até agora, sem o que vier depois.</summary>
+    public PositionTrack Copy()
+    {
+        while (true)
+        {
+            var version = Volatile.Read(ref _version);
+            if ((version & 1) == 0)
+            {
+                var copy = new PositionTrack { _count = _count };
+                _blocks.CopyTo(copy._blocks, 0);
+                Interlocked.MemoryBarrier();
+                if (Volatile.Read(ref _version) == version)
+                {
+                    return copy;
+                }
+            }
+
+            Thread.SpinWait(8);
+        }
+    }
+
     /// <returns>Nulo antes do primeiro bloco ou para um instante antigo demais.</returns>
     public SongPosition? At(double timeMs)
     {

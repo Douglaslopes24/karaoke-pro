@@ -54,6 +54,24 @@ public sealed record StageState
     public string? Problem { get; init; }
 }
 
+/// <summary>O que há para mostrar de uma apresentação que acabou.</summary>
+public enum Outcome
+{
+    Nothing,
+
+    /// <summary>Não vai haver nota, e quem cantou merece saber por quê.</summary>
+    Explanation,
+    Score,
+}
+
+/// <summary>Quem avalia as apresentações. O palco só avisa que uma acabou; a conta é feita fora dele.</summary>
+public interface IPerformanceJudge
+{
+    /// <param name="hasEnded">Tocou até o fim; se não, parou em <paramref name="positionMs"/>.</param>
+    /// <param name="wasPlayed">Tocou o bastante para contar como cantada.</param>
+    Outcome Close(long take, double positionMs, bool hasEnded, bool wasPlayed);
+}
+
 /// <summary>O comando não faz sentido agora; a mensagem é para quem usa.</summary>
 public sealed class StageException(string message) : Exception(message);
 
@@ -67,6 +85,9 @@ public sealed class StageService : BackgroundService
     private const double PublishDriftMs = 12;
     private const double ProblemPauseMs = 5000;
     private const int VideoCheckMs = 150;
+
+    /// <summary>Ler por que não houve nota leva menos tempo que ver o resultado.</summary>
+    private const int LongestExplanationSeconds = 8;
 
     private readonly QueueRepository _queue;
     private readonly SongRepository _songs;
@@ -119,6 +140,8 @@ public sealed class StageService : BackgroundService
     }
 
     public event Action? StateChanged;
+
+    public IPerformanceJudge? Judge { private get; set; }
 
     /// <summary>A música não abriu, com a mensagem pronta para mostrar.</summary>
     public event Action<QueueItem, string>? SongFailed;
@@ -212,10 +235,18 @@ public sealed class StageService : BackgroundService
             throw new StageException("Não há nenhuma música tocando.");
         }
 
-        if (take is null || take == _take)
+        if (take is not null && take != _take)
         {
-            LeaveStage(isComplete: false);
+            return Task.CompletedTask;
+        }
+
+        if (_state.Phase == StagePhase.Results)
+        {
             Continue();
+        }
+        else
+        {
+            EndSong(hasEnded: false);
         }
 
         return Task.CompletedTask;
@@ -334,8 +365,7 @@ public sealed class StageService : BackgroundService
                 break;
 
             case StagePhase.Playing when _player.HasEnded:
-                LeaveStage(isComplete: true);
-                Continue();
+                EndSong(hasEnded: true);
                 break;
 
             case StagePhase.Playing or StagePhase.Paused:
@@ -350,6 +380,26 @@ public sealed class StageService : BackgroundService
             case StagePhase.Results when _state.ContinuesAt <= now:
                 Continue();
                 break;
+        }
+    }
+
+    /// <summary>A música acabou ou foi pulada: mostra o resultado, se houver, e segue.</summary>
+    private void EndSong(bool hasEnded)
+    {
+        var item = _state.Item;
+        var seconds = LeaveStage(hasEnded) switch
+        {
+            Outcome.Score => _settings.Get<StageSettings>().ResultsSeconds,
+            Outcome.Explanation => Math.Min(_settings.Get<StageSettings>().ResultsSeconds, LongestExplanationSeconds),
+            _ => 0,
+        };
+        if (seconds > 0)
+        {
+            Set(new StageState { Phase = StagePhase.Results, Take = _take, Item = item, ContinuesAt = _clock.NowMs + (seconds * 1000) });
+        }
+        else
+        {
+            Continue();
         }
     }
 
@@ -371,7 +421,7 @@ public sealed class StageService : BackgroundService
     {
         if (_state.Phase is not (StagePhase.Idle or StagePhase.Results))
         {
-            LeaveStage(isComplete: false);
+            LeaveStage(hasEnded: false);
         }
 
         _nextAt = null;
@@ -479,12 +529,16 @@ public sealed class StageService : BackgroundService
         return Task.CompletedTask;
     }
 
-    private void LeaveStage(bool isComplete)
+    /// <summary>Tira a música do palco e entrega a apresentação a quem avalia.</summary>
+    private Outcome LeaveStage(bool hasEnded)
     {
+        var outcome = Outcome.Nothing;
         if (_state.Item is { } item)
         {
             var position = _player.PositionAt(_clock.NowMs).Ms;
-            if (isComplete || position > _state.DurationMs * 0.5)
+            var wasPlayed = hasEnded || position > _state.DurationMs * 0.5;
+            outcome = Judge?.Close(_take, position, hasEnded, wasPlayed) ?? Outcome.Nothing;
+            if (wasPlayed)
             {
                 _songs.CountPlay(item.Song.Id, DateTimeOffset.UtcNow);
             }
@@ -504,6 +558,7 @@ public sealed class StageService : BackgroundService
         Unload();
         _state = new StageState { Phase = StagePhase.Idle, Take = _take };
         _queue.FinishOnStage();
+        return outcome;
     }
 
     private void Unload()

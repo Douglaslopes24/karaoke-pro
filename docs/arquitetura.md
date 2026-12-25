@@ -74,6 +74,10 @@ apertando "pular" ao mesmo tempo pulam uma música só.
 pediu, depois o que é dela, depois um sem dono. A escolha fica congelada quando a música começa: quem
 perder o seu no meio espera ele voltar, em vez de cantar no do outro.
 
+`PerformanceJudge` acompanha o palco, compara cada voz com a melodia e guarda o resultado. O palco pergunta
+a ele o que mostrar quando a música acaba: a nota, uma explicação curta ou nada, e aí a próxima entra na
+hora. Como a nota é feita está em [pontuação](pontuacao.md).
+
 A música sai da fila quando sobe ao palco e volta para o começo dela se for interrompida, se o
 programa fechar ou se o computador desligar. Depois de reiniciar, nada toca até alguém pedir.
 

@@ -96,6 +96,23 @@ public sealed class DspTests
     [InlineData(-17, 0.5, 0)]
     public void Correcao_de_volume_respeita_os_picos(double lufs, double peak, double expected) => Assert.Equal(expected, SongAnalyzer.GainFor(lufs, peak), 0.01);
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(23)]
+    [InlineData(-31)]
+    [InlineData(47)]
+    public void A_afinacao_da_gravacao_aparece_apesar_da_bateria(double cents)
+        => Assert.Equal(cents, Tuning(Band(cents, drums: 0.35))!.Value, 2.0);
+
+    [Fact]
+    public void Ruido_batida_e_silencio_nao_tem_afinacao()
+    {
+        Assert.Null(Tuning(new float[96_000 * 4]));
+        Assert.Null(Tuning(Band(0, drums: 0.5, notes: 0)));
+        var random = new Random(4);
+        Assert.Null(Tuning([.. Enumerable.Range(0, 96_000 * 10).Select(_ => (float)(random.NextDouble() - 0.5))]));
+    }
+
     [Fact]
     public void Filtros_fazem_o_que_prometem()
     {
@@ -132,6 +149,44 @@ public sealed class DspTests
         Assert.InRange(worst, 0, 1.2);
         // Um salto de verdade é aceito na hora.
         Assert.Equal(90_000, timeline.Next(90_000, 480));
+    }
+
+    private static double? Tuning(float[] stereo)
+    {
+        var meter = new TuningMeter();
+        foreach (var block in stereo.Chunk(5000))
+        {
+            meter.Add(block);
+        }
+
+        return meter.Cents;
+    }
+
+    /// <summary>Doze segundos de acordes com harmônicos, uma melodia por cima e batidas de ruído.</summary>
+    private static float[] Band(double cents, double drums, double notes = 0.1)
+    {
+        int[][] chords = [[45, 57, 60, 64], [50, 57, 62, 65], [43, 55, 59, 62], [48, 55, 60, 64]];
+        int[] melody = [69, 72, 76, 74, 71, 72, 69, 67];
+        var random = new Random(9);
+        var stereo = new float[48_000 * 2 * 12];
+        for (var i = 0; i < stereo.Length / 2; i++)
+        {
+            var seconds = i / 48_000.0;
+            var sum = 0.0;
+            foreach (var midi in chords[(int)(seconds / 1.5) % 4].Append(melody[(int)(seconds / 0.375) % 8]))
+            {
+                var hz = 440 * Math.Pow(2, (midi - 69 + (cents / 100)) / 12);
+                for (var h = 1; h <= 6; h++)
+                {
+                    sum += Math.Sin(Math.Tau * hz * h * seconds) / h;
+                }
+            }
+
+            var beat = Math.Exp(-(seconds % 0.375) * 18) * (random.NextDouble() - 0.5);
+            stereo[i * 2] = stereo[(i * 2) + 1] = (float)((sum * notes) + (beat * drums));
+        }
+
+        return stereo;
     }
 
     private static double Response(BiquadCoefficients coefficients, double hertz)

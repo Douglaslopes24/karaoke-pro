@@ -10,6 +10,7 @@ using KaraokePro.Core.Library;
 using KaraokePro.Core.Library.Import;
 using KaraokePro.Core.Media;
 using KaraokePro.Core.People;
+using KaraokePro.Core.Performances;
 using KaraokePro.Core.Queue;
 using KaraokePro.Core.Settings;
 using KaraokePro.Core.Time;
@@ -18,6 +19,7 @@ using KaraokePro.Server.Diagnostics;
 using KaraokePro.Server.Discovery;
 using KaraokePro.Server.Library;
 using KaraokePro.Server.Microphones;
+using KaraokePro.Server.Performances;
 using KaraokePro.Server.Realtime;
 using KaraokePro.Server.Security;
 using KaraokePro.Server.Shell;
@@ -110,6 +112,7 @@ public sealed class KaraokeServer : IAsyncDisposable
         app.Services.GetRequiredService<CatalogTopics>();
         app.Services.GetRequiredService<StageTopics>();
         app.Services.GetRequiredService<MicrophoneService>();
+        app.Services.GetRequiredService<PerformanceJudge>();
         await app.StartAsync(cancellation);
         log.LogInformation("Karaokê Pro {Version} no ar em {Url}", app.Services.GetRequiredService<ServerIdentity>().Version, addresses.PrimaryUrl);
         if (options.HttpPort is null && addresses.HttpPort != serverSettings.HttpPort)
@@ -177,6 +180,7 @@ public sealed class KaraokeServer : IAsyncDisposable
         services.AddSingleton<ParticipantRepository>();
         services.AddSingleton<QueueRepository>();
         services.AddSingleton<PlaylistRepository>();
+        services.AddSingleton<PerformanceRepository>();
         services.AddSingleton<CatalogTopics>();
         ConfigureMusic(services, options);
         services.AddSingleton<DeviceDirectory>();
@@ -262,6 +266,8 @@ public sealed class KaraokeServer : IAsyncDisposable
         services.AddSingleton<StageTopics>();
         services.AddSingleton<MicrophoneService>();
         services.AddHostedService(p => p.GetRequiredService<MicrophoneService>());
+        services.AddSingleton<PerformanceJudge>();
+        services.AddHostedService(p => p.GetRequiredService<PerformanceJudge>());
     }
 
     private static VirtualBackend SilentBackend(IMonotonicClock clock)
@@ -287,6 +293,7 @@ public sealed class KaraokeServer : IAsyncDisposable
         QueueApi.Map(app);
         StageApi.Map(app);
         MicrophoneApi.Map(app);
+        PerformanceApi.Map(app);
         ScreenApi.Map(app);
         SettingsApi.Map(app);
         ImportApi.Map(app);

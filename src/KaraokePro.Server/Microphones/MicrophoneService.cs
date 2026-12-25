@@ -20,7 +20,7 @@ namespace KaraokePro.Server.Microphones;
 public sealed class MicrophoneException(string message) : Exception(message);
 
 /// <summary>Com qual microfone cada um canta a apresentação de agora.</summary>
-/// <param name="Microphones">Na ordem dos cantores; nulo para quem ficou sem.</param>
+/// <param name="Microphones">Na ordem dos cantores; nulo para quem ficou sem. Sem ninguém escalado, um só.</param>
 public sealed record StageMicrophones(long Take, IReadOnlyList<string?> Microphones);
 
 /// <summary>
@@ -126,6 +126,13 @@ public sealed class MicrophoneService : BackgroundService
 
     /// <summary>Quem canta com qual; nulo com o palco vazio.</summary>
     public StageMicrophones? OnStage => _onStage;
+
+    /// <summary>
+    /// Quanto depois da hora marcada para a música soar este microfone a ouve, já descontado o ajuste da
+    /// televisão; nulo enquanto não for medido com a saída em uso.
+    /// </summary>
+    public double? DelayMs(string id)
+        => Profiles().FirstOrDefault(p => p.Id == id) is { } profile && Delay(profile) is { } delay ? delay.TotalMs - _settings.Get<SoundSettings>().OutputDelayMs : null;
 
     public object State()
     {
@@ -380,7 +387,7 @@ public sealed class MicrophoneService : BackgroundService
                 (float)Math.Pow(10, p.GainDb / 20),
                 // Durante a medição os bipes não podem voltar às caixas pelo microfone.
                 p.Monitor && !isCalibrating ? (float)Math.Pow(p.Volume / 100.0, 2) : 0,
-                Math.Max(0, (Delay(p)?.TotalMs ?? 0) - _settings.Get<SoundSettings>().OutputDelayMs - EchoMarginMs),
+                Math.Max(0, (DelayMs(p.Id) ?? 0) - EchoMarginMs),
                 p.Exclusive))]);
         }
 
@@ -393,16 +400,18 @@ public sealed class MicrophoneService : BackgroundService
     private bool Follow()
     {
         var stage = _stage.State;
-        var isSinging = stage.Phase is StagePhase.Announcing or StagePhase.Playing or StagePhase.Paused;
+
+        // Com o resultado na tela, o fim da última nota ainda pode estar a caminho.
+        var isBusy = stage.Phase != StagePhase.Idle;
         var profiles = Profiles();
         lock (_following)
         {
-            if (isSinging)
+            if (isBusy)
             {
                 _calibration?.Stop();
             }
 
-            var isNeeded = isSinging || _hub.HasSubscribers(Topics.Meters) || profiles.Any(p => p.Monitor);
+            var isNeeded = isBusy || _hub.HasSubscribers(Topics.Meters) || profiles.Any(p => p.Monitor);
             if (isNeeded)
             {
                 _hold ??= _bank.Hold();
@@ -414,7 +423,7 @@ public sealed class MicrophoneService : BackgroundService
             }
 
             var before = _onStage;
-            if (!isSinging || stage.Item is not { } item)
+            if (!isBusy || stage.Item is not { } item)
             {
                 _onStage = null;
             }

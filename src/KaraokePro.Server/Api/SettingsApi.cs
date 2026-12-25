@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using KaraokePro.Audio.Devices;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Settings;
+using KaraokePro.Scoring;
 using KaraokePro.Server.Security;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,6 +22,7 @@ internal static class SettingsApi
         Section<DesktopSettings>(app, DeviceRole.Admin);
         Section<ScreenSettings>(app, DeviceRole.Admin);
         Section<StageSettings>(app, DeviceRole.Operator);
+        Section<ScoringSettings>(app, DeviceRole.Operator);
         Section<SoundSettings>(app, DeviceRole.Admin, complete: (sound, services) => sound with
         {
             // O nome fica guardado para dizer qual saída falta quando ela não estiver ligada.

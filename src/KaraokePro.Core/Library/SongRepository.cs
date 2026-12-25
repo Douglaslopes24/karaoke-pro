@@ -139,7 +139,7 @@ public sealed class SongRepository(Database database)
             r => new SongFile(DbEnum.Parse<SongFileRole>(r.GetString(0)), r.GetString(1), r.GetInt64(2), r.Instant(3)),
             ("$id", songId));
         return c.QueryFirst(
-            "SELECT id, media, lyrics, duration_ms, available, gain_db, measured, video_gap_ms, lyrics_offset_ms FROM songs WHERE id = $id",
+            "SELECT id, media, lyrics, duration_ms, available, gain_db, measured, video_gap_ms, lyrics_offset_ms, tuning_cents FROM songs WHERE id = $id",
             r => new SongMedia
             {
                 Id = r.GetInt64(0),
@@ -151,20 +151,21 @@ public sealed class SongRepository(Database database)
                 Measured = r.Flag(6),
                 VideoGapMs = r.GetInt32(7),
                 LyricsOffsetMs = r.GetInt32(8),
+                TuningCents = r.Real(9),
                 Files = files,
             },
             ("$id", songId));
     });
 
-    /// <summary>Guarda o que só a decodificação completa revela: a duração exata e o volume.</summary>
-    public void SetMeasured(long songId, int durationMs, double? gainDb)
+    /// <summary>Guarda o que só a decodificação completa revela: a duração exata, o volume e a afinação.</summary>
+    public void SetMeasured(long songId, int durationMs, double? gainDb, double? tuningCents = null)
     {
         var isDifferent = database.Write(c =>
         {
             var old = c.Scalar<int>("SELECT duration_ms FROM songs WHERE id = $id", ("$id", songId));
             c.Execute(
-                "UPDATE songs SET duration_ms = $d, gain_db = $g, measured = 1 WHERE id = $id",
-                ("$id", songId), ("$d", durationMs), ("$g", gainDb));
+                "UPDATE songs SET duration_ms = $d, gain_db = $g, tuning_cents = $t, measured = 1 WHERE id = $id",
+                ("$id", songId), ("$d", durationMs), ("$g", gainDb), ("$t", tuningCents));
             return Math.Abs(old - durationMs) >= 1000;
         });
         if (isDifferent)

@@ -1,4 +1,5 @@
 using KaraokePro.Core.Music;
+using KaraokePro.Core.Performances;
 using KaraokePro.Core.Queue;
 
 namespace KaraokePro.Scoring.Tests;
