@@ -84,6 +84,7 @@ test('no tablet a nota anda com a música, e o resultado mostra de onde ela saiu
 
   // No tablet, o mesmo resultado pelo placar.
   await tablet.getByRole('navigation', { name: 'Principal' }).getByRole('button', { name: 'Placar' }).click();
+  await tablet.getByRole('button', { name: 'Apresentações' }).click();
   await tablet.getByRole('button', { name: new RegExp(`Escala.*Bia.*${total}`) }).first().click();
   await expect(tablet.locator('.placard .total')).toHaveText(total);
   const verses = tablet.getByRole('slider', { name: 'Nota de cada verso' });
