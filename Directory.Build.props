@@ -10,6 +10,9 @@
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
     <!-- Permite compilar a casca do Windows também no Linux e no macOS. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- Os laços já nascem otimizados. Sem isto a análise da voz começa várias vezes mais lenta, e num
+         computador ocupado a primeira música da noite perderia um trecho. -->
+    <TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>
 
     <Product>Karaokê Pro</Product>
     <Company>Karaokê Pro</Company>

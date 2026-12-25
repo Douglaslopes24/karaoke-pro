@@ -118,6 +118,33 @@ public sealed class CaptureTests : IDisposable
     }
 
     [Fact]
+    public async Task Analise_que_engasga_alcanca_depois_sem_perder_nada()
+    {
+        // Um computador ocupado por alguns segundos: a voz espera na fila, e a música que vaza ainda é descontada.
+        var voice = SungVoice.Scale(Start + 1000, 700, 100, 64, 67, 69, 72);
+        var music = VoiceDspTests.Music(new Random(8), 12 * VoiceAnalyzer.SampleRate);
+        _room.Backend.AddMicrophone("usb", new VirtualSound((ms, _) => voice.At(ms) + (0.5 * _room.Backend.Outputs[0].HeardAt(ms - 22))));
+        _room.Use(new MicrophoneSetup("m1", "usb", "usb"));
+        _room.UntilListening("m1");
+        await _room.Player.LoadAsync(new PlainSound(music));
+        _room.Player.Play();
+        _room.Advance(3000);
+
+        using var stuck = new ManualResetEventSlim(false);
+        void Hang(VoiceFrame frame) => stuck.Wait();
+        _room.Bank["m1"]!.FrameReady += Hang;
+        _room.Backend.Advance(5000);
+        _room.Bank["m1"]!.FrameReady -= Hang;
+        stuck.Set();
+        _room.Advance(1000);
+
+        Assert.Equal(0, _room.Bank["m1"]!.DroppedBlocks);
+        var frames = _room.Frames("m1");
+        Assert.All(frames.Zip(frames.Skip(1)), p => Assert.Equal(VoiceFrame.StepMs, p.Second.TimeMs - p.First.TimeMs, 3));
+        AssertHears("m1", voice, 0.9);
+    }
+
+    [Fact]
     public async Task Analise_travada_nao_para_a_musica_nem_a_captura()
     {
         var voice = new SungVoice(new Sung(Start, Start + 60_000, 60));
@@ -133,18 +160,17 @@ public sealed class CaptureTests : IDisposable
         void Hang(VoiceFrame frame) => stuck.Wait();
         _room.Bank["m1"]!.FrameReady += Hang;
         var stuckAt = _room.Clock.NowMs;
-        _room.Backend.Advance(4000);
-        Assert.InRange(_room.Bank["m1"]!.DroppedBlocks, 100, 200);
-
+        _room.Backend.Advance(12_000);
         _room.Bank["m1"]!.FrameReady -= Hang;
         stuck.Set();
         _room.Advance(1000);
 
-        AssertMusicIsWhole(6000);
+        Assert.InRange(_room.Bank["m1"]!.DroppedBlocks, 150, 250);
+        AssertMusicIsWhole(14_000);
         var frames = _room.Frames("m1");
         var gap = frames.Zip(frames.Skip(1)).Single(p => p.Second.TimeMs - p.First.TimeMs > 100);
         Assert.NotEqual(VoiceFlags.None, gap.Second.Flags & VoiceFlags.AfterBreak);
-        Assert.InRange(gap.Second.TimeMs, stuckAt + 2500, stuckAt + 4200);
+        Assert.InRange(gap.Second.TimeMs, stuckAt + 10_000, stuckAt + 12_200);
     }
 
     [Fact]
@@ -340,15 +366,17 @@ public sealed class CaptureTests : IDisposable
     {
         var output = _room.Backend.Outputs[0];
         var end = _room.Clock.NowMs;
+        // Do que soou há mais de dez segundos o programa não se lembra.
+        var lastMs = Math.Min(lengthMs, 10_000);
         var (checkedMs, holes) = (0, 0);
-        for (var ms = Math.Ceiling(end - lengthMs) + 200; ms < end; ms++)
+        for (var ms = Math.Ceiling(end - lastMs) + 200; ms < end; ms++)
         {
             var position = _room.Player.PositionAt(ms);
             checkedMs++;
             holes += position.IsMoving ? 0 : 1;
         }
 
-        Assert.InRange(checkedMs, lengthMs - 300, lengthMs);
+        Assert.InRange(checkedMs, lastMs - 300, lastMs);
         Assert.Equal(0, holes);
         Assert.Equal(lengthMs, _room.Player.PositionAt(end).Ms, 150.0);
         Assert.NotEmpty(output.Recording);

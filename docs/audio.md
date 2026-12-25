@@ -90,12 +90,18 @@ microfone do palco cai, na televisão.
 | --- | --- | --- |
 | Saída de som | "Pro Audio" do Windows | nada: sem travas, sem alocação |
 | Captura, uma por dispositivo | "Pro Audio" do Windows | nada |
-| Análise da voz, uma por microfone | acima do normal | um bloco; se atrasar, descarta e avisa |
+| Análise da voz, uma por microfone | acima do normal | um bloco |
 | Decodificação | acima do normal | disco, FFmpeg |
 | Medição das próximas músicas | baixa | tudo |
 
 Se a decodificação atrasar, a saída toca silêncio, conta a falha e a posição da música espera junto:
-a letra não anda sozinha. Se a análise travar, a música e a captura continuam.
+a letra não anda sozinha.
+
+Se a análise travar, a música e a captura continuam. Num computador ocupado ela pode ficar até dez
+segundos para trás sem perder nada: o som captado espera na fila, o programa ainda se lembra do que saía
+das caixas naquela hora, e a nota final espera a voz ser analisada. Além disso, descarta e avisa. Os
+laços do programa são compilados já otimizados (`TieredCompilationQuickJitForLoops`), para a primeira
+música da noite não ser a mais lenta.
 
 ## Testes com som de verdade
 

@@ -29,6 +29,9 @@ internal sealed class Evaluation(long take, QueueItem item, Melody? melody, Lyri
     /// <summary>Um microfone que parou de ouvir não segura o resultado dos outros.</summary>
     private const double PatienceMs = 1500;
 
+    /// <summary>Mas o som que já foi captado e espera a análise, num computador ocupado, vale a espera.</summary>
+    private const double BacklogPatienceMs = 8000;
+
     private readonly IReadOnlyList<string> _verses = [.. lyrics.Lines.Select(l => l.Text)];
     private IReadOnlyList<string?>? _plan;
     private double _closedAtMs;
@@ -132,8 +135,11 @@ internal sealed class Evaluation(long take, QueueItem item, Melody? melody, Lyri
     }
 
     /// <summary>Já chegou tudo o que podia chegar das vozes?</summary>
-    public bool IsHeard(double nowMs) => nowMs > _closedAtMs + PatienceMs || Voices.All(v =>
-        v.Microphone is not { } microphone || v.Recorder.Heard.UntilMs > v.Lane.EndMs + TailMs || microphone.AnalyzedUntilMs > _closedAtMs + v.Recorder.DelayMs + AnalysisMs);
+    public bool IsHeard(double nowMs) => Voices.All(v =>
+        v.Microphone is not { } microphone
+        || v.Recorder.Heard.UntilMs > v.Lane.EndMs + TailMs
+        || microphone.AnalyzedUntilMs > _closedAtMs + v.Recorder.DelayMs + AnalysisMs
+        || nowMs > _closedAtMs + (microphone.WaitingBlocks > 0 ? BacklogPatienceMs : PatienceMs));
 
     /// <summary>Para de ouvir os microfones.</summary>
     public void Leave()

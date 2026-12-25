@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using KaraokePro.Audio.Capture;
+using KaraokePro.Audio.Voice;
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Performances;
@@ -150,6 +152,35 @@ public sealed class PerformanceTests : SingingRoom
         Assert.InRange(result.Voices[0].Total!.Value, 90, 100);
         Assert.NotEqual(Confidence.Reliable, result.Voices[1].Confidence);
         Assert.Contains(ScoreIssue.MissingSound, result.Voices[1].Issues);
+    }
+
+    [Fact]
+    public async Task Num_computador_ocupado_a_nota_espera_a_voz_que_ja_foi_captada()
+    {
+        var id = await AddSingerAsync(Sings(FirstPart));
+        await SingAsync("Escala", await AddPersonAsync("Ana"));
+        await AdvanceAsync(10_000);
+
+        // A análise engasga no meio da última linha e só volta três segundos depois de a música acabar.
+        using var stuck = new ManualResetEventSlim(false);
+        void Hang(VoiceFrame frame) => stuck.Wait();
+        var microphone = Server.Get<MicrophoneBank>()[id]!;
+        microphone.FrameReady += Hang;
+        for (var i = 0; i < 100 && Stage.Phase == StagePhase.Playing; i++)
+        {
+            Sound.Advance(100);
+            await Task.Delay(5);
+        }
+
+        Sound.Advance(3000);
+        await Task.Delay(300);
+        var (phase, early) = (Stage.Phase, Server.Get<PerformanceJudge>().State!.Result);
+        microphone.FrameReady -= Hang;
+        stuck.Set();
+        Assert.Equal((StagePhase.Results, null), (phase, early));
+        var voice = Assert.Single((await ResultAsync()).Voices);
+        Assert.Equal((Confidence.Reliable, 0), (voice.Confidence, voice.Issues.Count));
+        Assert.InRange(voice.Total!.Value, 90, 100);
     }
 
     [Fact]

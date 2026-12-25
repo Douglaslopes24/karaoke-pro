@@ -22,7 +22,8 @@ public readonly record struct MicrophoneReading(double PeakDb, double LevelDb, d
 /// </remarks>
 public sealed class Microphone : IDisposable
 {
-    private const int QueueBlocks = 256;
+    // Dez segundos de som: o computador pode engasgar por um tempo, que a análise alcança depois sem perder nada.
+    private const int QueueBlocks = 1024;
     private const float FullScale = 0.997f;
     private const double GapMs = 20;
     private const double MuteAfterMs = 4000;

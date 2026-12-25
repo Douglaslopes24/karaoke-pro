@@ -12,6 +12,12 @@ public sealed class PositionTrack
 {
     private const int Size = 1024;
 
+    /// <summary>
+    /// Blocos emendados viram um só até este tamanho: uma placa que pede um milissegundo por vez
+    /// também precisa de dez segundos de memória.
+    /// </summary>
+    private const double WholeMs = 10;
+
     private readonly Block[] _blocks = new Block[Size];
     private long _count;
     private int _version;
@@ -29,8 +35,16 @@ public sealed class PositionTrack
     {
         // Número ímpar: escrita em andamento.
         Interlocked.Increment(ref _version);
-        _blocks[_count % Size] = new Block(playsAtMs, positionMs, durationMs);
-        _count++;
+        if (_count > 0 && Join(_blocks[(_count - 1) % Size], new Block(playsAtMs, positionMs, durationMs)) is { } joined)
+        {
+            _blocks[(_count - 1) % Size] = joined;
+        }
+        else
+        {
+            _blocks[_count % Size] = new Block(playsAtMs, positionMs, durationMs);
+            _count++;
+        }
+
         Interlocked.Increment(ref _version);
     }
 
@@ -92,6 +106,19 @@ public sealed class PositionTrack
         }
 
         return null;
+    }
+
+    private static Block? Join(Block last, Block next)
+    {
+        if (last.DurationMs == 0)
+        {
+            return next.DurationMs == 0 && next.PositionMs == last.PositionMs ? last : null;
+        }
+
+        var isNext = next.DurationMs > 0
+            && Math.Abs(next.PlaysAtMs - last.PlaysAtMs - last.DurationMs) < 0.5
+            && Math.Abs(next.PositionMs - last.PositionMs - last.DurationMs) < 0.5;
+        return isNext && last.DurationMs + next.DurationMs <= WholeMs ? last with { DurationMs = last.DurationMs + next.DurationMs } : null;
     }
 
     private readonly record struct Block(double PlaysAtMs, double PositionMs, double DurationMs);

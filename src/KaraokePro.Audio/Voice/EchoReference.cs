@@ -10,7 +10,8 @@ namespace KaraokePro.Audio.Voice;
 /// </summary>
 public sealed class EchoReference : IMixerInput
 {
-    private const int Size = 1 << 17;
+    // Metade dele, quase onze segundos, é o que se pode ler: mais do que a análise pode ficar para trás.
+    private const int Size = 1 << 19;
     private const double SamplesPerMs = VoiceAnalyzer.SampleRate / 1000.0;
 
     private readonly float[] _samples = new float[Size];

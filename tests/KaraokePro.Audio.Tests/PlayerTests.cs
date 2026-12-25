@@ -20,6 +20,29 @@ public sealed class PlayerTests : IDisposable
         _stream = _backend.OpenOutput(new OutputRequest("caixa", BufferMs: 30), (block, at) => _player.Mix(block, at), _ => { });
     }
 
+    [Theory]
+    [InlineData(1.25)]
+    [InlineData(10)]
+    public void Placa_de_blocos_curtos_tambem_lembra_dez_segundos(double blockMs)
+    {
+        // Oito segundos tocando, um de pausa e um tocando de novo, de outro ponto.
+        var track = new PositionTrack();
+        track.Restart(500);
+        for (double at = 0; at < 10_000; at += blockMs)
+        {
+            var (position, duration) = at < 8000 ? (500 + at, blockMs) : at < 9000 ? (8500, 0) : (20_000 + at - 9000, blockMs);
+            track.Add(at, position, duration);
+        }
+
+        foreach (var at in new[] { 3, 1234.5, 7996 })
+        {
+            Assert.True(track.At(at) is { IsMoving: true } played && Math.Abs(played.Ms - 500 - at) < 0.01, $"{at} ms");
+        }
+
+        Assert.Equal(new SongPosition(8500, false), track.At(8700));
+        Assert.Equal(new SongPosition(20_500, true), track.At(9500));
+    }
+
     [Fact]
     public async Task O_que_soa_e_a_posicao_informada_sao_o_mesmo_ponto()
     {
