@@ -1502,19 +1502,25 @@ body {
   height: 4.2rem;
 }
 
+/* Entre as duas notas; quando há o selo do empate, pregado na borda de baixo dele. */
 .result-repeat {
   position: absolute;
-  bottom: 3rem;
+  top: 50%;
   left: 50%;
   z-index: 2;
-  padding: 1rem 2.6rem 1.2rem;
-  background: var(--black);
-  color: var(--paper);
-  font: 850 4rem/1 var(--display);
+  padding: 1rem 1.8rem 1.4rem;
+  background: var(--paper);
+  color: var(--black);
+  font: 900 4.6rem/0.95 var(--display);
+  text-align: center;
   text-transform: uppercase;
   white-space: nowrap;
-  transform: translateX(-50%) rotate(-1.2deg);
+  transform: translate(-50%, -50%) rotate(-3deg);
   animation: appear 0.3s 3.2s backwards;
+}
+
+.result-joint + .result-repeat {
+  top: calc(50% + 13.4rem);
 }
 
 .reservation {

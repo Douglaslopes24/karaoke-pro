@@ -121,7 +121,13 @@ function Versus({ result }: { result: PerformanceResult }) {
           )}
         </p>
       )}
-      {competition && mustRepeat(competition, result.id) && <p class="result-repeat">O duelo se repete</p>}
+      {competition && mustRepeat(competition, result.id) && (
+        <p class="result-repeat">
+          O duelo
+          <br />
+          se repete
+        </p>
+      )}
     </div>
   );
 }
