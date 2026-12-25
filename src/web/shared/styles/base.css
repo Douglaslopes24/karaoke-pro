@@ -327,6 +327,11 @@ a {
   scrollbar-width: none;
 }
 
+/* Dentro de uma folha o fundo é o mesmo do seletor: o trilho escurece para aparecer. */
+.sheet .segmented {
+  background: var(--bg);
+}
+
 .segmented button {
   min-height: 40px;
   padding: 0 16px;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, lineupText, type Lineup } from '@/lineup';
+import { arrange, chooseKind, lineupText, type Lineup } from '@/lineup';
 import { composePoster } from '../shared/ui/visuals';
 
 const nobody: Lineup = { people: [], mode: 'solo', duet: null };
@@ -20,11 +20,21 @@ describe('quem vai cantar', () => {
     expect(arrange([1, 3], { people: [1, 2], mode: 'duel', duet: null }, 1)).toEqual({ people: [1, 3], mode: 'duel', duet: null });
   });
 
+  it('um de cada vez é só do duelo, e fica ao trocar uma das pessoas', () => {
+    expect(chooseKind('duel', 'turns', 1)).toBe('turns');
+    expect(chooseKind('duel', 'parts', 2)).toBeNull();
+    expect(chooseKind('duet', 'turns', 1)).toBe('together');
+    expect(chooseKind('duet', 'turns', 2)).toBe('parts');
+    expect(arrange([1, 3], { people: [1, 2], mode: 'duel', duet: 'turns' }, 1).duet).toBe('turns');
+    expect(arrange([1, 2, 3], { people: [1, 2], mode: 'duel', duet: 'turns' }, 1).duet).toBeNull();
+  });
+
   it('descreve o grupo em uma linha', () => {
     const person = (name: string) => ({ id: 1, name, color: 0, avatar: null, createdBy: '' });
     expect(lineupText([], 'solo', null)).toBe('Quem quiser canta');
     expect(lineupText([person('Bia')], 'solo', null)).toBe('Bia');
     expect(lineupText([person('Bia'), person('Rui')], 'duet', 'parts')).toBe('Bia e Rui · dueto a duas vozes');
+    expect(lineupText([person('Bia'), person('Rui')], 'duel', 'turns')).toBe('Bia e Rui · duelo, um de cada vez');
   });
 });
 

@@ -19,19 +19,23 @@ export function arrange(people: number[], previous: Lineup, parts: number): Line
   }
 
   const mode = previous.mode === 'solo' ? 'duet' : previous.mode;
-  return { people, mode, duet: mode === 'duet' ? chooseDuet(previous.duet, parts) : null };
+  return { people, mode, duet: chooseKind(mode, previous.duet, parts) };
 }
 
-/** Só há duas partes separadas quando a referência da música traz duas vozes escritas. */
-export function chooseDuet(previous: DuetKind | null, parts: number): DuetKind {
-  if (parts > 1) {
-    return previous ?? 'parts';
+/**
+ * De que jeito os dois cantam. No duelo, juntos ou um de cada vez; no dueto, só há duas partes separadas
+ * quando a referência da música traz duas vozes escritas.
+ */
+export function chooseKind(mode: SingingMode, previous: DuetKind | null, parts: number): DuetKind | null {
+  if (mode !== 'duet') {
+    return mode === 'duel' && previous === 'turns' ? 'turns' : null;
   }
 
-  return previous === null || previous === 'parts' ? 'together' : previous;
+  const duet = previous === 'turns' || (previous === 'parts' && parts < 2) ? null : previous;
+  return duet ?? (parts > 1 ? 'parts' : 'together');
 }
 
-const HOW = { together: 'dueto', alternating: 'dueto revezado', parts: 'dueto a duas vozes' };
+const DUETS = { together: 'dueto', alternating: 'dueto revezado', parts: 'dueto a duas vozes', turns: 'dueto' };
 
 /** "Bia e Rui · dueto" */
 export function lineupText(people: readonly Participant[], mode: SingingMode, duet: DuetKind | null): string {
@@ -44,5 +48,5 @@ export function lineupText(people: readonly Participant[], mode: SingingMode, du
 
 /** Vazio quando a pessoa canta sozinha. */
 export function modeText(mode: SingingMode, duet: DuetKind | null): string {
-  return { solo: '', duet: HOW[duet ?? 'together'], duel: 'duelo', group: 'grupo' }[mode];
+  return { solo: '', duet: DUETS[duet ?? 'together'], duel: duet === 'turns' ? 'duelo, um de cada vez' : 'duelo', group: 'grupo' }[mode];
 }

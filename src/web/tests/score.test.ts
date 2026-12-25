@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { bestLine, strokes, syllables, verseSpan } from '@/analysis';
-import type { AnalyzedNote, AnalyzedVoice, MelodyNote } from '@/protocol';
+import type { AnalyzedNote, AnalyzedVoice, BrokenRecord, Criteria, MelodyNote, Participant, PerformanceResult } from '@/protocol';
 import {
-  centsText, entryText, FACTORY, groupSingers, levelOf, noteName, offText, onsetText, praise, proofText, rank, sharedText, sharesOf, totalsText, usualCents,
-  usualOnset, verdict,
+  absentees, centsText, entryText, FACTORY, groupSingers, levelOf, noteName, offText, onsetText, praise, previousText, proofText, rank, sharedText, sharesOf, strengthText,
+  totalsText, usualCents, usualOnset, verdict,
 } from '@/score';
 import { bands, bandText, TIME, TUNE } from '@/spread';
 import { buildLane, pageAt } from '../tv/notes/pages';
@@ -28,6 +28,37 @@ describe('categorias', () => {
     expect(sharedText('solo', 1)).toBeNull();
     expect(sharedText('duel', 2)).toBe('Nota da dupla, num microfone só');
     expect(sharedText('group', 5)).toBe('Nota do grupo');
+  });
+});
+
+const person = (id: number, name: string): Participant => ({ id, name, color: 0, avatar: null, createdBy: '' });
+const [bia, rui] = [person(1, 'Bia'), person(2, 'Rui')];
+
+describe('marcas que caíram', () => {
+  const broken = (kind: BrokenRecord['kind'], holder: Participant): BrokenRecord => ({ voice: 0, kind, previous: 84.2, holder });
+
+  it('diz qual era a marca, e de quem era quando era de outra pessoa', () => {
+    expect(previousText(broken('song', rui), [bia])).toBe('antes, 84,2 de Rui');
+    expect(previousText(broken('song', rui), [bia, rui])).toBe('antes, 84,2');
+    expect(previousText(broken('personal', bia), [bia])).toBe('antes, 84,2');
+  });
+});
+
+describe('como alguém canta', () => {
+  const criteria = (pitch: number, accuracy: number, rhythm: number | null, continuity: number): Criteria => ({ pitch, accuracy, rhythm, continuity });
+
+  it('aponta o melhor e o pior quando a distância diz alguma coisa', () => {
+    expect(strengthText(criteria(80, 92, 85, 71))).toBe('Ponto forte: precisão. Onde dá para crescer: continuidade.');
+    expect(strengthText(criteria(80, 84.9, 82, 81))).toBe('As partes andam juntas, sem um ponto fraco.');
+    expect(strengthText(criteria(60, 75, null, 90))).toBe('Ponto forte: continuidade. Onde dá para crescer: afinação.');
+  });
+
+  it('só chama de desistente quem não teve a vez dele numa apresentação com nota', () => {
+    const result = (voices: number, ...singers: (readonly [Participant, number | null])[]) =>
+      ({ voices: Array(voices).fill({}), singers: singers.map(([participant, voice]) => ({ participant, voice })) }) as unknown as PerformanceResult;
+    expect(absentees(result(1, [bia, 0], [rui, null]))).toEqual([rui]);
+    expect(absentees(result(2, [bia, 0], [rui, 1]))).toEqual([]);
+    expect(absentees(result(0, [bia, null], [rui, null]))).toEqual([]);
   });
 });
 

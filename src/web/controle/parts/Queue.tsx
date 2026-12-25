@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ChevronsUp, GripVertical, ListMusic, ListPlus, Pencil, Play, Trash2 } from 'lucide-preact';
+import { ChevronsUp, GripVertical, ListMusic, ListPlus, Pencil, Play, Trash2, Trophy } from 'lucide-preact';
 import { api } from '@/api';
 import { count } from '@/format';
 import type { QueueItem } from '@/protocol';
@@ -90,7 +90,8 @@ function QueueRow({ item, index, last, order, dragging, offset, onGrab }: RowPro
               {people.slice(0, 3).map((p) => (
                 <Avatar key={p.id} person={p} size={20} />
               ))}
-              <span class="ellipsis">{lineupText(people, item.mode, item.duet)}</span>
+              {item.competition && <Trophy class="queue-trophy" size={15} aria-label="Vale para a competição" />}
+              <span class="ellipsis">{[item.competition?.name, lineupText(people, item.mode, item.duet)].filter(Boolean).join(' · ')}</span>
             </span>
           </span>
         </button>

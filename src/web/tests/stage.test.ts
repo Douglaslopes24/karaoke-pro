@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, positionAt } from '../shared/stage';
+import type { StageState } from '../shared/protocol';
+import { countdown, onTurn, positionAt } from '../shared/stage';
 
 const playing = { durationMs: 180_000, position: { ms: 10_000, at: 5_000, moving: true } };
 
@@ -21,6 +22,16 @@ describe('ponto da música', () => {
   it('é zero sem música no palco', () => {
     expect(positionAt(undefined, 1)).toBe(0);
     expect(positionAt({ durationMs: 0, position: null }, 1)).toBe(0);
+  });
+});
+
+describe('duelo um de cada vez', () => {
+  const stage = (turn: StageState['turn'], ...names: string[]) => ({ turn, item: { singers: names.map((name, id) => ({ participant: { id, name } })) } }) as unknown as StageState;
+
+  it('diz de quem é a vez, e nada quando os dois cantam juntos', () => {
+    expect([0, 1].map((turn) => onTurn(stage(turn as 0 | 1, 'Bia', 'Rui'))?.name)).toEqual(['Bia', 'Rui']);
+    expect(onTurn(stage(null, 'Bia', 'Rui'))).toBeNull();
+    expect(onTurn({ turn: 0, item: null } as StageState)).toBeNull();
   });
 });
 

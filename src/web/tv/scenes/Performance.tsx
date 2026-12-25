@@ -38,6 +38,7 @@ export function Performance({ item, stage }: Props) {
   const isQuiet = hasPicture && !current?.lyrics && !isOpening && !isPaused;
   // Com a letra na imagem, a faixa de notas ficaria por cima dela.
   const notes = melody.value?.take === stage.take && !(hasPicture && !current?.lyrics) ? melody.value : null;
+  const lanes = notes ? laneVoices(notes, stage.turn) : [];
   const isSplit = !!current?.lyrics && current.split;
 
   return (
@@ -47,9 +48,9 @@ export function Performance({ item, stage }: Props) {
       {hasPicture && <div class={current?.lyrics ? 'scrim low' : isQuiet ? 'scrim gone' : 'scrim'} />}
 
       <div class="safe">
-        <Program item={item} take={stage.take} isQuiet={isQuiet} />
-        {notes && !(isSplit && notes.voices.length > 1) && <NotesLane melody={notes} voices={laneVoices(notes)} />}
-        {current?.lyrics ? <Words item={item} current={current} notes={notes} isLow={!!current.video} /> : current && !hasPicture && <Untold item={item} hasImage={song.lyrics === 'embedded'} problem={current.videoProblem} />}
+        <Program item={item} stage={stage} isQuiet={isQuiet} />
+        {notes && !(isSplit && lanes.length > 1) && <NotesLane melody={notes} voices={lanes} />}
+        {current?.lyrics ? <Words item={item} current={current} notes={notes} lanes={lanes} isLow={!!current.video} /> : current && !hasPicture && <Untold item={item} hasImage={song.lyrics === 'embedded'} problem={current.videoProblem} />}
       </div>
       <Progress durationMs={stage.durationMs} />
 
@@ -69,9 +70,9 @@ export function Performance({ item, stage }: Props) {
   );
 }
 
-function Program({ item, take, isQuiet }: { item: QueueItem; take: number; isQuiet: boolean }) {
+function Program({ item, stage, isQuiet }: { item: QueueItem; stage: StageState; isQuiet: boolean }) {
   const state = realtime.topic('score').value;
-  const score = state?.take === take ? state : undefined;
+  const score = state?.take === stage.take ? state : undefined;
   return (
     <header class={isQuiet ? 'program quiet' : 'program'}>
       <div class="program-song">
@@ -80,7 +81,7 @@ function Program({ item, take, isQuiet }: { item: QueueItem; take: number; isQui
       </div>
       <ul class="program-singers">
         {groupSingers(Math.min(item.singers.length, 6), score?.voices ?? []).map(({ singers, voice }) => (
-          <li key={singers[0]} class={`voice-${inkOf(item, singers[0]!, score)}`}>
+          <li key={singers[0]} class={`voice-${inkOf(item, singers[0]!, score, stage.turn)} ${stage.turn !== null && stage.turn !== singers[0] ? 'resting' : ''}`}>
             {singers.map((i) => (
               <Avatar key={i} person={item.singers[i]!.participant} />
             ))}
@@ -103,7 +104,7 @@ function LiveTotal({ total }: { total: number | null }) {
   return total === null ? null : <b class="live-total">{Math.round(total)}</b>;
 }
 
-function Words({ item, current, notes, isLow }: { item: QueueItem; current: SongSheet; notes: StageMelody | null; isLow: boolean }) {
+function Words({ item, current, notes, lanes, isLow }: { item: QueueItem; current: SongSheet; notes: StageMelody | null; lanes: readonly LaneVoice[]; isLow: boolean }) {
   const size = realtime.topic('screen').value?.lyricsSize ?? 100;
   const { lines, kind } = current.lyrics!;
   const wholeLines = kind === 'line';
@@ -120,7 +121,7 @@ function Words({ item, current, notes, isLow }: { item: QueueItem; current: Song
         {halves.map((half, i) => (
           <div key={i} class={`half voice-${i === 0 ? 'first' : 'second'}`}>
             <span class="half-name">{item.mode === 'duet' ? ((i === 0 ? first : second) ?? `Voz ${i + 1}`) : `Voz ${i + 1}`}</span>
-            {notes && notes.voices.length > 1 && <NotesLane melody={notes} voices={[laneVoices(notes)[i]!]} />}
+            {notes && lanes.length > 1 && <NotesLane melody={notes} voices={[lanes[i]!]} />}
             <Lyrics lines={half} wholeLines={wholeLines} names={{}} compact size={size} />
           </div>
         ))}
@@ -169,13 +170,22 @@ function Progress({ durationMs }: { durationMs: number }) {
   );
 }
 
-/** As vozes de uma melodia e a tinta de cada uma. */
-function laneVoices(notes: StageMelody): LaneVoice[] {
+/** As vozes que estão cantando e a tinta de cada uma. */
+function laneVoices(notes: StageMelody, turn: StageState['turn']): LaneVoice[] {
+  if (turn !== null) {
+    // A faixa é só de quem está na vez, que é sempre a última voz.
+    return [{ voice: notes.voices.length - 1, ink: turn === 0 ? 'first' : 'second' }];
+  }
+
   return notes.voices.length > 1 ? [{ voice: 0, ink: 'first' }, { voice: 1, ink: 'second' }] : [{ voice: 0, ink: 'any' }];
 }
 
 /** Com duas notas, cada pessoa tem a cor da sua; sem isso, a da parte dela na letra. */
-function inkOf(item: QueueItem, singer: number, score: ScoreState | undefined): LyricVoice {
+function inkOf(item: QueueItem, singer: number, score: ScoreState | undefined, turn: StageState['turn']): LyricVoice {
+  if (turn !== null) {
+    return singer === 0 ? 'first' : 'second';
+  }
+
   if (score && score.voices.length > 1) {
     return score.voices[1]!.singers.includes(singer) ? 'second' : 'first';
   }

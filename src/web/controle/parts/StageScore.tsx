@@ -1,9 +1,9 @@
 import { MicOff } from 'lucide-preact';
 import { names, points } from '@/format';
-import type { LiveScore, QueueItem, ScoreState, StageState } from '@/protocol';
+import type { BrokenRecord, LiveScore, QueueItem, ScoreState, StageState } from '@/protocol';
 import { realtime } from '@/realtime';
 import { navigate } from '@/router';
-import { CRITERIA, groupSingers, issuesText, rank, totalsText, UNSCORED } from '@/score';
+import { CRITERIA, groupSingers, issuesText, rank, RECORDS, totalsText, UNSCORED } from '@/score';
 
 const scoreTopic = realtime.topic('score');
 
@@ -55,10 +55,16 @@ export function StageScore({ stage, item, onLeave }: { stage: StageState; item: 
               index={group.voice}
               voice={score.voices[group.voice]!}
               final={result?.voices[group.voice]?.total}
+              feat={result?.records.find((r) => r.voice === group.voice)}
             />
           ),
       )}
       {people.length === 0 && score.voices[0] && <LiveCard name="Até agora" index={0} voice={score.voices[0]} final={result?.voices[0]?.total} />}
+      {!result && score.record && (
+        <p class="hint">
+          Recorde da casa: {points(score.record.total)}, de {score.record.participant.name}
+        </p>
+      )}
       {result && (
         <button
           type="button"
@@ -76,13 +82,13 @@ export function StageScore({ stage, item, onLeave }: { stage: StageState; item: 
 }
 
 /** @param final a nota definitiva, depois que a música acaba; indefinida enquanto ela toca. */
-function LiveCard({ name, index, voice, final }: { name: string; index: number; voice: LiveScore; final: number | null | undefined }) {
+function LiveCard({ name, index, voice, final, feat }: { name: string; index: number; voice: LiveScore; final: number | null | undefined; feat?: BrokenRecord | undefined }) {
   const total = final !== undefined ? final : voice.total;
   return (
     <div class={`live-card voice-${index + 1}`}>
       <p>
         <strong class="ellipsis">{name}</strong>
-        <span class="hint">{total === null ? (final === null ? issuesText(voice) : 'A nota aparece depois das primeiras notas cantadas.') : final !== undefined ? rank(total) : ' '}</span>
+        <span class="hint">{total === null ? (final === null ? issuesText(voice) : 'A nota aparece depois das primeiras notas cantadas.') : final !== undefined ? [rank(total), feat && RECORDS[feat.kind]].filter(Boolean).join(' · ') : ' '}</span>
       </p>
       <b>{total === null ? '–' : points(total)}</b>
       {voice.criteria && total !== null && (

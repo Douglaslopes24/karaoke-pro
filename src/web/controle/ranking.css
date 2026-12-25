@@ -1,0 +1,801 @@
+/* Placar: quem está na frente, as competições e a ficha de cada cantor. */
+
+/* A quem se destina a música, enquanto a pessoa procura no cardápio. */
+.choosing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px 8px 32px;
+  background: var(--accent);
+  color: var(--black);
+}
+
+.choosing p {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.choosing strong {
+  font-weight: 750;
+}
+
+.choosing p span {
+  display: block;
+  font-size: 0.88rem;
+}
+
+.choosing .icon-button {
+  color: var(--black);
+}
+
+.choosing .icon-button:hover {
+  background: rgb(20 16 19 / 0.12);
+}
+
+.scores-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-height: var(--touch);
+  margin-bottom: 18px;
+}
+
+.scores-header h1 {
+  font-size: clamp(2.2rem, 5vw, 3.2rem);
+}
+
+.scores-header .segmented {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* Ranking ------------------------------------------------------------------ */
+.ranking,
+.league {
+  --voice: var(--accent);
+}
+
+.ranking li {
+  border-bottom: 1px solid var(--line);
+}
+
+.ranking button {
+  display: grid;
+  grid-template-columns: 34px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  width: 100%;
+  min-height: 78px;
+  padding: 12px 6px 13px;
+  text-align: left;
+}
+
+.place {
+  color: var(--text-3);
+  font: 850 1.55rem/1 var(--display);
+}
+
+.ranked {
+  display: grid;
+  min-width: 0;
+}
+
+.ranked strong {
+  font-size: 1.12rem;
+  font-weight: 660;
+}
+
+.ranked span {
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+.ranking b {
+  font: 880 2.3rem/0.85 var(--display);
+}
+
+.ranking .criteria-meter {
+  grid-column: 3 / -1;
+  height: 5px;
+}
+
+/* Quem lidera está em cartaz. */
+.ranking .first {
+  margin-bottom: 8px;
+  border-bottom: 0;
+  border-radius: var(--radius);
+  color: var(--black);
+}
+
+.ranking .first button {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  gap: 16px;
+  padding: 16px 20px 18px 18px;
+}
+
+.ranking .first .place {
+  color: inherit;
+  font-size: 2.7rem;
+  font-weight: 900;
+}
+
+.ranking .first .avatar {
+  border: 3px solid var(--black);
+}
+
+.ranking .first strong {
+  font: 890 2.3rem/0.98 var(--display);
+  text-transform: uppercase;
+}
+
+.ranking .first .ranked span {
+  color: inherit;
+  font-weight: 620;
+}
+
+.ranking .first b {
+  font-size: 4.4rem;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+/* Marcas -------------------------------------------------------------------- */
+.feat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+  color: var(--accent);
+  vertical-align: -2px;
+}
+
+.feat-stamp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  font-size: 0.92rem;
+  font-weight: 620;
+}
+
+.feat-stamp strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px 5px 9px;
+  border: 3px solid;
+  font: 890 1.35rem/0.95 var(--display);
+  text-transform: uppercase;
+  transform: rotate(1.2deg);
+}
+
+.song-marks {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.song-marks h3 {
+  font-size: 1.45rem;
+}
+
+.song-marks li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+}
+
+.song-marks li > span:not(.avatar, .hint) {
+  font-weight: 620;
+}
+
+.song-marks b {
+  margin-left: auto;
+  font: 850 1.6rem/1 var(--display);
+}
+
+.song-marks .record b {
+  color: var(--accent);
+}
+
+.competition-choice {
+  display: grid;
+  margin-top: 18px;
+  padding: 4px 16px;
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.song-sheet .notice {
+  margin-top: 18px;
+}
+
+.queue-trophy {
+  flex: none;
+  margin-left: 2px;
+  color: var(--accent);
+}
+
+/* No cartaz do resultado: para o que valeu. */
+.competition-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: start;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 6px 10px 7px 12px;
+  border-radius: 4px;
+  background: var(--black);
+  color: var(--paper);
+  text-align: left;
+}
+
+.competition-link svg {
+  flex: none;
+}
+
+.competition-link strong {
+  font-weight: 660;
+}
+
+.competition-link small {
+  display: block;
+  color: var(--text-2);
+  font-size: 0.86rem;
+}
+
+.versus .competition-link {
+  background: var(--raised);
+}
+
+.absent {
+  font-size: 0.95rem;
+  font-weight: 620;
+}
+
+.corrections {
+  margin: 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.sung-by {
+  display: grid;
+  gap: 16px;
+}
+
+/* Competições --------------------------------------------------------------- */
+.competitions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 24px 18px;
+}
+
+.competitions > li {
+  min-width: 0;
+}
+
+.competition-card {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  text-align: left;
+}
+
+.competition-card .playlist-mark {
+  min-height: 116px;
+}
+
+/* Cartaz de festa que já passou. */
+.competition-card.over .playlist-mark {
+  filter: saturate(0.4) brightness(0.72);
+}
+
+.competition-now {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.competition-now .avatar + .avatar {
+  margin-left: -14px;
+}
+
+.competition-now strong {
+  font-weight: 640;
+}
+
+.competition-form .sheet-body {
+  display: grid;
+  gap: 22px;
+}
+
+.competition-form .segmented {
+  justify-self: start;
+}
+
+.competition-progress {
+  margin-bottom: 18px;
+  font-size: 1.1rem;
+  font-weight: 620;
+}
+
+.competition-progress::first-letter {
+  text-transform: uppercase;
+}
+
+.champions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 22px;
+  margin-bottom: 26px;
+  padding: 20px 24px 24px;
+  border-radius: var(--radius);
+  color: var(--black);
+}
+
+.champions-faces {
+  display: flex;
+}
+
+.champions-faces .avatar {
+  border: 4px solid var(--black);
+}
+
+.champions-faces .avatar + .avatar {
+  margin-left: -22px;
+}
+
+.champions h2 {
+  margin-bottom: 10px;
+  font-size: clamp(2.4rem, 7vw, 4rem);
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+
+.champions .rank strong {
+  display: inline-block;
+  padding: 5px 13px 8px;
+  background: var(--black);
+  color: var(--paper);
+  font: 900 1.7rem/0.95 var(--display);
+  text-transform: uppercase;
+  transform: rotate(-1.4deg);
+}
+
+.league-row {
+  display: grid;
+  grid-template-columns: 34px minmax(130px, 1fr) auto 84px;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 74px;
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.league-person {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  min-height: var(--touch);
+  text-align: left;
+}
+
+.league-person strong {
+  font-size: 1.08rem;
+  font-weight: 650;
+}
+
+.league-row > b {
+  font: 880 2.1rem/0.9 var(--display);
+  text-align: right;
+}
+
+.league-row.fresh > .place,
+.league-row.fresh > b {
+  color: var(--text-3);
+}
+
+.league-songs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.league-score,
+.league-slot {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 44px;
+  border-radius: var(--radius);
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+}
+
+.league-score {
+  background: var(--raised);
+}
+
+/* Falta cantar. */
+.league-slot {
+  border: 2px dashed var(--line-strong);
+  color: var(--text-3);
+}
+
+.league-slot.choose {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* A chave: cada confronto no meio dos dois que o alimentam. */
+.bracket {
+  --gap: 30px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(216px, 290px);
+  gap: 0 var(--gap);
+  margin: 0 -32px;
+  padding: 0 32px 12px;
+  overflow-x: auto;
+  scroll-padding: 32px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hover) transparent;
+}
+
+.bracket section {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  scroll-snap-align: start;
+}
+
+.bracket h2 {
+  margin-bottom: 8px;
+  color: var(--text-2);
+  font-size: 1.35rem;
+}
+
+.bracket ol {
+  display: grid;
+  grid-auto-rows: minmax(min-content, 1fr);
+}
+
+.bracket li {
+  position: relative;
+  display: grid;
+  align-content: center;
+  padding: 7px 0;
+}
+
+.bracket li::after,
+.bracket li::before {
+  content: '';
+  position: absolute;
+  width: calc(var(--gap) / 2);
+  border: 0 solid var(--line-strong);
+}
+
+.bracket section:not(:last-child) li::after {
+  left: 100%;
+  border-right-width: 2px;
+}
+
+.bracket li:nth-child(odd)::after {
+  top: 50%;
+  bottom: 0;
+}
+
+.bracket section:not(:last-child) li:nth-child(odd)::after {
+  border-top-width: 2px;
+  border-top-right-radius: 7px;
+}
+
+.bracket li:nth-child(even)::after {
+  top: 0;
+  bottom: 50%;
+}
+
+.bracket section:not(:last-child) li:nth-child(even)::after {
+  border-bottom-width: 2px;
+  border-bottom-right-radius: 7px;
+}
+
+.bracket section:not(:first-child) li::before {
+  top: 50%;
+  right: 100%;
+  border-top-width: 2px;
+}
+
+.match {
+  display: grid;
+  gap: 8px;
+  padding: 7px 12px 9px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.match.open {
+  background: var(--raised);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.match-sides {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+.match-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 42px;
+  font-weight: 620;
+}
+
+.match-side + .match-side {
+  border-top: 1px solid var(--line);
+}
+
+.match-side b {
+  margin-left: auto;
+  font: 850 1.45rem/1 var(--display);
+}
+
+.match-side svg {
+  flex: none;
+  color: var(--good);
+}
+
+.match-side.beaten {
+  color: var(--text-3);
+}
+
+.match-side.beaten .avatar {
+  opacity: 0.5;
+}
+
+.nobody {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 2px dashed var(--line-strong);
+  border-radius: 50%;
+}
+
+.nobody + .ellipsis {
+  color: var(--text-3);
+  font-weight: 450;
+}
+
+.match-queued {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.match-sheet .sheet-body {
+  display: grid;
+  gap: 16px;
+}
+
+.match-sheet h3 {
+  font-size: 1.35rem;
+}
+
+/* A ficha de um cantor ------------------------------------------------------ */
+.back-header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.back-header .button {
+  flex: none;
+}
+
+.person-card .hint {
+  margin-top: -7px;
+}
+
+.profile {
+  display: grid;
+  gap: 34px;
+}
+
+.profile > section > h2 {
+  margin-bottom: 14px;
+  font-size: 1.75rem;
+}
+
+.profile-poster {
+  display: grid;
+  gap: 18px;
+  padding: 20px 22px 22px;
+  border-radius: var(--radius);
+  color: var(--black);
+}
+
+.profile-poster header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.profile-poster header > div {
+  min-width: 0;
+}
+
+.profile-poster .avatar {
+  border: 4px solid var(--black);
+}
+
+.profile-poster h2 {
+  font-size: clamp(2.6rem, 8vw, 4.6rem);
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+
+.profile-poster p {
+  margin-top: 6px;
+  font-weight: 620;
+}
+
+.profile-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 14px 20px;
+  padding-top: 16px;
+  border-top: 5px solid;
+}
+
+.profile-numbers > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.profile-numbers dt {
+  font-size: 0.92rem;
+  font-weight: 620;
+}
+
+.profile-numbers dd {
+  font: 900 3.5rem/0.82 var(--display);
+  letter-spacing: -0.01em;
+}
+
+.profile .profile-strength {
+  margin: -6px 0 18px;
+  color: var(--text-2);
+}
+
+.score-line svg {
+  display: block;
+  overflow: visible;
+}
+
+.score-trend {
+  fill: none;
+  stroke: var(--voice);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* O anel da cor do fundo separa o ponto da linha que passa por ele. */
+.score-dot {
+  fill: var(--voice);
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.score-line text {
+  fill: var(--text);
+  font: 680 13px var(--body);
+}
+
+@media (max-width: 699px) {
+  .choosing {
+    padding-left: 16px;
+  }
+
+  .scores-header .segmented button {
+    padding: 0 12px;
+  }
+
+  .ranking .first button {
+    gap: 11px;
+    padding: 14px 14px 16px 12px;
+  }
+
+  .ranking .first .avatar {
+    --size: 54px !important;
+  }
+
+  .ranking .first .place {
+    font-size: 1.8rem;
+  }
+
+  /* O nome de quem lidera aparece inteiro, em duas linhas se precisar. */
+  .ranking .first strong {
+    font-size: 1.7rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .ranking .first b {
+    font-size: 2.9rem;
+  }
+
+  /* As notas de cada música descem para baixo do nome. */
+  .league-row {
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    padding: 12px 2px;
+  }
+
+  .league-songs {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+  }
+
+  .bracket {
+    margin: 0 -16px;
+    padding: 0 16px 12px;
+    scroll-padding: 16px;
+  }
+
+  .profile-poster .avatar {
+    --size: 84px !important;
+  }
+
+  .profile-poster header {
+    gap: 15px;
+  }
+
+  .profile-numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .marks .badge {
+    padding: 5px;
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+/* No tablet em pé, uma chave de oito pessoas cabe inteira. */
+@media (min-width: 700px) and (max-width: 999px) {
+  .bracket {
+    --gap: 20px;
+    grid-auto-columns: minmax(200px, 290px);
+  }
+
+  .match {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .match-side {
+    gap: 7px;
+  }
+}
+
+@media (min-width: 760px) {
+  .profile .criteria-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

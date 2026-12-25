@@ -5,20 +5,25 @@ import type { DuetKind, Participant, SingingMode } from '@/protocol';
 import { realtime } from '@/realtime';
 import { run } from '@/ui/controls';
 import { Avatar } from '@/ui/visuals';
-import { arrange, chooseDuet, type Lineup } from '@/lineup';
+import { arrange, chooseKind, type Lineup } from '@/lineup';
 
 const MODES: Record<SingingMode, { label: string; hint: string }> = {
   solo: { label: 'Sozinho', hint: '' },
   duet: { label: 'Dueto', hint: 'Cantam juntos; cada um tem a sua nota e há uma nota da dupla.' },
-  duel: { label: 'Duelo', hint: 'Os dois cantam a mesma melodia e a maior nota vence.' },
+  duel: { label: 'Duelo', hint: 'Cada um por si, na mesma música: a maior nota vence.' },
   group: { label: 'Grupo', hint: 'Todos no mesmo microfone, com uma nota só para o grupo.' },
 };
 
-const DUETS: Record<DuetKind, { label: string; hint: string }> = {
+const DUETS: Record<Exclude<DuetKind, 'turns'>, { label: string; hint: string }> = {
   together: { label: 'Juntos', hint: 'As duas vozes seguem a mesma melodia do começo ao fim.' },
   alternating: { label: 'Revezando', hint: 'Uma voz de cada vez, frase por frase.' },
   parts: { label: 'Cada um a sua parte', hint: 'Seguem as duas vozes escritas na música.' },
 };
+
+const DUELS = [
+  { value: 'same', label: 'Ao mesmo tempo', hint: 'Cada um no seu microfone. Havendo só um, cantam um de cada vez.' },
+  { value: 'turns', label: 'Um de cada vez', hint: 'A música toca duas vezes, e cada um a canta inteira.' },
+] as const;
 
 interface SingerPickerProps {
   lineup: Lineup;
@@ -26,28 +31,21 @@ interface SingerPickerProps {
   onChange: (lineup: Lineup) => void;
 }
 
-export function SingerPicker({ lineup, parts, onChange }: SingerPickerProps) {
+/** Todos os cadastrados, para tocar em quem entra. Quem ainda não está no cadastro entra por aqui mesmo. */
+export function PeopleChips({ chosen, onChange }: { chosen: readonly number[]; onChange: (people: number[]) => void }) {
   const participants = realtime.topic('participants').value ?? [];
   const [adding, setAdding] = useState(false);
-  const toggle = (id: number) => {
-    const people = lineup.people.includes(id) ? lineup.people.filter((p) => p !== id) : [...lineup.people, id];
-    onChange(arrange(people, lineup, parts));
-  };
-
-  const setMode = (mode: SingingMode) => onChange({ ...lineup, mode, duet: mode === 'duet' ? chooseDuet(lineup.duet, parts) : null });
-
   return (
-    <div class="singer-picker">
-      <h3>Quem vai cantar?</h3>
+    <>
       <ul class="people-chips">
         {participants.map((person) => {
-          const order = lineup.people.indexOf(person.id);
+          const isChosen = chosen.includes(person.id);
           return (
             <li key={person.id}>
-              <button type="button" class="person-chip" aria-pressed={order >= 0} onClick={() => toggle(person.id)}>
+              <button type="button" class="person-chip" aria-pressed={isChosen} onClick={() => onChange(isChosen ? chosen.filter((id) => id !== person.id) : [...chosen, person.id])}>
                 <span class="chip-avatar">
                   <Avatar person={person} size={52} />
-                  {order >= 0 && (
+                  {isChosen && (
                     <span class="chip-check">
                       <Check size={14} strokeWidth={3} />
                     </span>
@@ -74,22 +72,34 @@ export function SingerPicker({ lineup, parts, onChange }: SingerPickerProps) {
           onDone={(person) => {
             setAdding(false);
             if (person) {
-              onChange(arrange([...lineup.people, person.id], lineup, parts));
+              onChange([...chosen, person.id]);
             }
           }}
         />
       )}
+    </>
+  );
+}
+
+export function SingerPicker({ lineup, parts, onChange }: SingerPickerProps) {
+  const setMode = (mode: SingingMode) => onChange({ ...lineup, mode, duet: chooseKind(mode, lineup.duet, parts) });
+
+  return (
+    <div class="singer-picker">
+      <h3>Quem vai cantar?</h3>
+      <PeopleChips chosen={lineup.people} onChange={(people) => onChange(arrange(people, lineup, parts))} />
       {lineup.people.length === 2 && (
         <div class="mode-choice">
           <Choice options={(['duet', 'duel', 'group'] as const).map((m) => ({ value: m, ...MODES[m] }))} value={lineup.mode} onChange={setMode} label="Como vão cantar" />
           {lineup.mode === 'duet' && (
             <Choice
               label="Tipo de dueto"
-              options={(['together', 'alternating', ...(parts > 1 ? (['parts'] as const) : [])] as DuetKind[]).map((d) => ({ value: d, ...DUETS[d] }))}
-              value={lineup.duet ?? 'together'}
+              options={(['together', 'alternating', ...(parts > 1 ? (['parts'] as const) : [])] as const).map((d) => ({ value: d, ...DUETS[d] }))}
+              value={lineup.duet && lineup.duet !== 'turns' ? lineup.duet : 'together'}
               onChange={(duet) => onChange({ ...lineup, duet })}
             />
           )}
+          {lineup.mode === 'duel' && <Choice label="Tipo de duelo" options={DUELS} value={lineup.duet === 'turns' ? 'turns' : 'same'} onChange={(duel) => onChange({ ...lineup, duet: duel === 'turns' ? 'turns' : null })} />}
         </div>
       )}
       {lineup.mode === 'group' && lineup.people.length > 2 && <p class="hint">{MODES.group.hint}</p>}
@@ -155,11 +165,12 @@ export function MicrophonePicker({ lineup, chosen, onChange }: MicrophonePickerP
 interface ChoiceProps<T extends string> {
   label: string;
   value: T;
-  options: { value: T; label: string; hint: string }[];
+  options: readonly { value: T; label: string; hint: string }[];
   onChange: (value: T) => void;
 }
 
-function Choice<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
+/** Opções lado a lado, com a explicação da escolhida embaixo. */
+export function Choice<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
   return (
     <div class="choice">
       <div class="segmented" role="group" aria-label={label}>

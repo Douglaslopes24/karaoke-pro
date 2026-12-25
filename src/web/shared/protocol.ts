@@ -72,7 +72,8 @@ export interface ShellState {
 export type MediaKind = 'audio' | 'video' | 'cdg' | 'midi';
 export type LyricsKind = 'none' | 'line' | 'word' | 'embedded';
 export type SingingMode = 'solo' | 'duet' | 'duel' | 'group';
-export type DuetKind = 'alternating' | 'together' | 'parts';
+/** "turns" é só do duelo: a música toca duas vezes, uma para cada um. */
+export type DuetKind = 'alternating' | 'together' | 'parts' | 'turns';
 
 export interface Song {
   id: number;
@@ -102,6 +103,16 @@ export interface SongDetails {
   lyricsOffsetMs: number;
   /** A pontuação está ligada nesta festa. */
   scoring: boolean;
+  /** As maiores notas da casa nesta música, uma por pessoa. */
+  marks: SongMark[];
+}
+
+/** A maior nota de alguém numa música. */
+export interface SongMark {
+  participant: Participant;
+  total: number;
+  performanceId: number;
+  sungAt: string;
 }
 
 export interface Artist {
@@ -140,6 +151,8 @@ export interface QueueItem {
   mode: SingingMode;
   duet: DuetKind | null;
   singers: Singer[];
+  /** Para qual competição esta apresentação vale. */
+  competition: CompetitionName | null;
   addedBy: string;
   addedByName: string;
   addedAt: string;
@@ -173,6 +186,8 @@ export interface StageState {
   /** Muda a cada apresentação e a cada recomeço da mesma música. */
   take: number;
   item: QueueItem | null;
+  /** No duelo um de cada vez, a posição de quem canta agora; nulo quando não há vez. */
+  turn: number | null;
   durationMs: number;
   position: StagePosition | null;
   /** Fim da contagem, no relógio do servidor. Nulo: espera alguém tocar. */
@@ -328,6 +343,108 @@ export interface PerformanceResult {
   /** Voz que venceu o duelo; nulo no empate. */
   winner: number | null;
   engine: number;
+  competition: CompetitionName | null;
+  /** As marcas que caíram naquela hora, no máximo uma por voz. */
+  records: BrokenRecord[];
+}
+
+/** "song": a maior nota da casa na música; "personal": a maior da pessoa; "personalInSong": a maior dela nesta música. */
+export type RecordKind = 'song' | 'personal' | 'personalInSong';
+
+export interface BrokenRecord {
+  voice: number;
+  kind: RecordKind;
+  /** A nota que era a maior, e de quem. */
+  previous: number;
+  holder: Participant;
+}
+
+/** "night" é a festa de agora, que vai até as seis da manhã. */
+export type RankingPeriod = 'night' | 'month' | 'all';
+export type RankingOrder = 'best' | 'average' | 'duels';
+
+export interface RankedSinger {
+  /** Quem empata divide a posição. */
+  position: number;
+  participant: Participant;
+  /** Quantas notas contaram. */
+  scores: number;
+  best: number;
+  average: number;
+  duels: number;
+  wins: number;
+}
+
+export interface Ranking {
+  since: string | null;
+  singers: RankedSinger[];
+}
+
+/** Uma nota de uma pessoa. */
+export interface PersonMark {
+  song: Song;
+  total: number;
+  performanceId: number;
+  sungAt: string;
+  /** Também é a maior da casa nesta música. */
+  isRecord: boolean;
+}
+
+/** Tudo o que uma pessoa já fez no palco. */
+export interface Profile {
+  participant: Participant;
+  performances: number;
+  songs: number;
+  lastSungAt: string | null;
+  /** A linha dela no ranking de sempre, pela maior nota. */
+  ranking: RankedSinger | null;
+  /** Quantas pessoas estão nesse ranking. */
+  ranked: number;
+  criteria: Criteria | null;
+  /** As últimas notas, da mais antiga para a mais nova. */
+  recent: PersonMark[];
+  /** As melhores músicas dela, uma nota de cada. */
+  marks: PersonMark[];
+}
+
+/** Pontos corridos ou mata-mata. */
+export type CompetitionKind = 'league' | 'knockout';
+
+export interface CompetitionName {
+  id: number;
+  name: string;
+}
+
+export interface Standing {
+  position: number;
+  participant: Participant;
+  points: number;
+  scores: { performanceId: number; title: string; total: number }[];
+}
+
+/** Um confronto da chave. Quem ainda depende de outro confronto fica nulo. */
+export interface Match {
+  first: Participant | null;
+  second: Participant | null;
+  winnerId: number | null;
+  /** O duelo que decidiu; nulo quando foi decidido fora do palco. */
+  performanceId: number | null;
+  totals: (number | null)[];
+  /** Os dois já se conhecem e falta cantar. */
+  isOpen: boolean;
+}
+
+export interface Competition extends CompetitionName {
+  kind: CompetitionKind;
+  /** Nos pontos corridos, quantas músicas cada um canta. */
+  songsEach: number;
+  createdAt: string;
+  /** Nulo enquanto está valendo. */
+  endedAt: string | null;
+  standings: Standing[];
+  /** Da primeira fase à final. */
+  rounds: Match[][];
+  champions: Participant[];
 }
 
 /** Uma linha da letra que já terminou. */
@@ -353,6 +470,8 @@ export interface ScoreState {
   /** Por que esta música não vale nota. */
   unscored: UnscoredReason | null;
   voices: LiveScore[];
+  /** A maior nota da casa nesta música, antes desta apresentação. */
+  record: SongMark | null;
   /** Depois que a música acaba e a conta fecha. */
   result: PerformanceResult | null;
   hasFailed: boolean;
@@ -480,4 +599,6 @@ export interface Topics {
   score: ScoreState | null;
   /** O que cada voz acabou de cantar; só anda com a música. */
   voice: { take: number; voices: VoicePoints[] } | null;
+  /** As competições que estão valendo e a última que acabou. A versão muda quando rankings, recordes ou fichas mudam. */
+  scoreboard: { version: number; competitions: Competition[] };
 }

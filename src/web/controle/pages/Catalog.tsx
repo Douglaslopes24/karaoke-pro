@@ -7,19 +7,29 @@ import type { Artist, Page } from '@/protocol';
 import { realtime } from '@/realtime';
 import { navigate } from '@/router';
 import { message } from '@/session';
+import { Segmented } from '@/ui/controls';
 import { inkFor, inkGradient } from '@/ui/visuals';
 import { BackHeader } from '../parts/BackHeader';
 import { LetterBar, Songs } from '../parts/SongViews';
 import { libraryVersion, songList, type SongFilter } from '../songs';
+import { choosing } from '../state';
 import { EmptyLibrary } from './Home';
 
 type Kind = '' | 'scored' | 'video';
+
+const KINDS: readonly { value: Kind; label: string }[] = [
+  { value: '', label: 'Todas' },
+  { value: 'scored', label: 'Valem pontos' },
+  { value: 'video', label: 'Com vídeo' },
+];
 
 /** O que a pessoa digitou e filtrou continua lá quando ela volta para a tela. */
 const search = signal({ text: '', letter: '', kind: '' as Kind });
 
 export function SongsPage() {
-  const { text, letter, kind } = search.value;
+  const { text, letter } = search.value;
+  // Para uma competição, só servem as que valem pontos.
+  const kind = choosing.value ? 'scored' : search.value.kind;
   const [query, setQuery] = useState(text);
   const field = useRef<HTMLInputElement>(null);
   const library = realtime.topic('library').value;
@@ -68,26 +78,16 @@ export function SongsPage() {
             </button>
           )}
         </label>
-        <div class="segmented" role="group" aria-label="Mostrar">
-          {(
-            [
-              ['', 'Todas'],
-              ['scored', 'Valem pontos'],
-              ['video', 'Com vídeo'],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={kind === value}
-              onClick={() => {
-                search.value = { ...search.value, kind: value };
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {!choosing.value && (
+          <Segmented
+            label="Mostrar"
+            value={kind}
+            options={KINDS}
+            onChange={(value) => {
+              search.value = { ...search.value, kind: value };
+            }}
+          />
+        )}
         {!text && (
           <LetterBar
             value={letter}

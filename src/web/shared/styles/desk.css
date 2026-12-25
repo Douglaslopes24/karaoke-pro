@@ -55,11 +55,11 @@
   margin-bottom: 16px;
 }
 
-.modules > .module {
+.modules > * {
   break-inside: avoid;
 }
 
-.modules > .module + .module {
+.modules > * + * {
   margin-top: 16px;
 }
 

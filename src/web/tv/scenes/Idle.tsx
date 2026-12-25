@@ -5,6 +5,7 @@ import type { PairingState, QueueItem, Song, StageState } from '@/protocol';
 import { realtime } from '@/realtime';
 import { Poster, PosterText, QrImage, type PosterBox } from '@/ui/visuals';
 import { Strip } from '../Strip';
+import { Boards } from './Boards';
 
 type WallSong = Pick<Song, 'id' | 'title' | 'artist' | 'cover'>;
 
@@ -28,6 +29,7 @@ export function Idle({ stage }: { stage: StageState }) {
         </svg>
         {pairing?.showOnTv && <Invitation pairing={pairing} />}
       </section>
+      <Boards />
       {stage.problem ? <Strip place="bottom">{stage.problem}</Strip> : next && <Strip place="bottom" label="A seguir">{nextText(next)}</Strip>}
     </main>
   );

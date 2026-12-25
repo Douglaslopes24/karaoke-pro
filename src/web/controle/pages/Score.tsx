@@ -1,41 +1,42 @@
-import { useEffect, useState } from 'preact/hooks';
-import { ChevronLeft, ChevronRight, ShieldCheck, TriangleAlert } from 'lucide-preact';
+import { useState } from 'preact/hooks';
+import { ChevronLeft, ChevronRight, Mic, ShieldCheck, Trash2, TriangleAlert, Trophy, UserPen } from 'lucide-preact';
 import { bestLine, useAnalysis } from '@/analysis';
 import { api } from '@/api';
+import { mustRepeat, outcomeText } from '@/competition';
 import { ago, names, points } from '@/format';
+import { useFresh } from '@/fresh';
 import { modeText } from '@/lineup';
-import type { AnalyzedVoice, Participant, PerformanceAnalysis, PerformanceResult, ScoreProof, VoiceResult } from '@/protocol';
+import type { AnalyzedVoice, BrokenRecord, Competition, Participant, PerformanceAnalysis, PerformanceResult, ScoreProof, VoiceResult } from '@/protocol';
 import { realtime } from '@/realtime';
-import { centsText, CRITERIA, issuesText, MEANINGS, onsetText, proofText, rank, sharedText, singersOf, UNSCORED, usualCents, usualOnset } from '@/score';
-import { isOperator, message } from '@/session';
+import { navigate } from '@/router';
+import { absentees, centsText, issuesText, onsetText, previousText, proofText, rank, RECORDS, sharedText, singersOf, UNSCORED, usualCents, usualOnset } from '@/score';
+import { isOperator } from '@/session';
 import { TIME, TUNE } from '@/spread';
-import { run, Segmented, toast } from '@/ui/controls';
+import { confirm, run, Segmented, Sheet, toast } from '@/ui/controls';
 import { Avatar, inkFor, inkGradient } from '@/ui/visuals';
 import { MelodyChart } from '../charts/MelodyChart';
 import { SpreadChart } from '../charts/SpreadChart';
 import { NotesTable, SpreadTable, VersesTable } from '../charts/tables';
 import { VerseBars } from '../charts/VerseBars';
 import { BackHeader } from '../parts/BackHeader';
+import { CriteriaMeters } from '../parts/Criteria';
+import { openSong } from '../state';
+import { performances } from './Scores';
 
 /** O resultado de uma apresentação: a nota e de onde ela saiu. */
 export function ScorePage({ id }: { id: number }) {
-  const fresh = realtime.topic('score').value?.result;
-  const [result, setResult] = useState<PerformanceResult | null>(fresh?.id === id ? fresh : null);
-  const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => {
-    let isGone = false;
-    api.get<PerformanceResult>(`/api/performances/${id}`).then(
-      (loaded) => !isGone && setResult(loaded),
-      (error: unknown) => !isGone && setProblem(message(error)),
-    );
-    return () => {
-      isGone = true;
-    };
-  }, [id]);
-
+  const latest = realtime.topic('score').value?.result;
+  const { data, problem } = useFresh<PerformanceResult>(`/api/performances/${id}`, realtime.topic('scoreboard').value?.version);
+  const result = data ?? (latest?.id === id ? latest : null);
   return (
     <>
-      <BackHeader title="Resultado" detail={result ? ago(result.sungAt) : ' '} />
+      <BackHeader title="Resultado" detail={result ? ago(result.sungAt) : ' '}>
+        {result?.song.available && (
+          <button type="button" class="button small" onClick={() => openSong(result.song)}>
+            <Mic size={17} /> Cantar esta
+          </button>
+        )}
+      </BackHeader>
       {result ? (
         <Report result={result} />
       ) : (
@@ -82,6 +83,7 @@ function Report({ result }: { result: PerformanceResult }) {
       {analysis && analyzed && <Comparison key={chosen} analysis={analysis} voice={analyzed} index={chosen} />}
       {problem && <p class="hint">{problem}</p>}
       {hasAnalysis && <Proof id={result.id} />}
+      {isOperator.value && <Corrections result={result} />}
     </div>
   );
 }
@@ -92,11 +94,14 @@ function Placard({ result }: { result: PerformanceResult }) {
   const people = result.singers.map((s) => s.participant);
   const isVersus = voices.length === 2;
   const only = voices[0];
+  const sung = only ? singersOf(result, 0) : people;
+  const absent = absentees(result);
   return (
     <section class="placard" style={isVersus ? undefined : { background: inkGradient(inkFor(song.artist || song.title), 118) }}>
       <header>
         <h2>{song.title}</h2>
         <p>{[song.artist, modeText(result.mode, result.duet)].filter(Boolean).join(' · ')}</p>
+        {result.competition && <CompetitionLink id={result.competition.id} name={result.competition.name} result={result} />}
       </header>
       {isVersus ? (
         <div class="placard-sides">
@@ -104,14 +109,17 @@ function Placard({ result }: { result: PerformanceResult }) {
             <div key={i} class={`side voice-${i + 1}`}>
               <Total voice={voice} />
               {result.winner === i && <b class="won">Venceu</b>}
+              <Feat record={result.records.find((r) => r.voice === i)} singers={singersOf(result, i)} />
               <People people={singersOf(result, i)} />
             </div>
           ))}
         </div>
       ) : (
         <div class="side">
-          <Total voice={only} reason={result.unscored ? UNSCORED[result.unscored] : undefined} note={sharedText(result.mode, people.length)} />
-          <People people={people} />
+          <Total voice={only} reason={result.unscored ? UNSCORED[result.unscored] : undefined} note={sharedText(result.mode, sung.length)} />
+          <Feat record={result.records[0]} singers={singersOf(result, 0)} />
+          <People people={sung} />
+          {absent.length > 0 && <p class="absent">{names(absent.map((p) => p.name))} não cantou até o fim</p>}
         </div>
       )}
       {result.combined !== null && (
@@ -149,6 +157,40 @@ function Total({ voice, reason, note }: { voice: VoiceResult | undefined; reason
   );
 }
 
+/** O carimbo de uma marca que caiu. */
+function Feat({ record, singers }: { record: BrokenRecord | undefined; singers: readonly Participant[] }) {
+  return record ? (
+    <p class="feat-stamp">
+      <strong>
+        <Trophy size={20} aria-hidden="true" /> {RECORDS[record.kind]}
+      </strong>
+      {previousText(record, singers)}
+    </p>
+  ) : null;
+}
+
+/** Para o que valeu, e o que mudou para quem cantou. */
+function CompetitionLink({ id, name, result }: { id: number; name: string; result: PerformanceResult }) {
+  const competition = realtime.topic('scoreboard').value?.competitions.find((c) => c.id === id);
+  const outcomes = !competition ? [] : mustRepeat(competition, result.id) ? ['Sem decisão: o duelo se repete'] : result.singers.flatMap(({ participant }) => outcomeOf(competition, result, participant));
+  return (
+    <button type="button" class="competition-link" onClick={() => navigate(`/placar/competicoes/${id}`)}>
+      <Trophy size={16} aria-hidden="true" />
+      <span>
+        <strong>{name}</strong>
+        {outcomes.length > 0 && <small>{outcomes.join(' · ')}</small>}
+      </span>
+      <ChevronRight size={18} aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Sozinho, "2º lugar…"; com alguém, "Bia: 2º lugar…" ou "Bia vai à final". */
+function outcomeOf(competition: Competition, result: PerformanceResult, person: Participant): string[] {
+  const text = outcomeText(competition, result.id, person.id);
+  return !text ? [] : [result.singers.length === 1 ? text : `${person.name}${competition.kind === 'league' ? ':' : ''} ${text[0]!.toLocaleLowerCase('pt-BR')}${text.slice(1)}`];
+}
+
 function People({ people }: { people: readonly Participant[] }) {
   return people.length > 0 ? (
     <p class="placard-people">
@@ -163,29 +205,11 @@ function People({ people }: { people: readonly Participant[] }) {
 function CriteriaList({ voice, analyzed, index }: { voice: VoiceResult; analyzed: AnalyzedVoice | undefined; index: number }) {
   const cents = analyzed ? usualCents(analyzed.notes) : null;
   const onset = analyzed ? usualOnset(analyzed.notes) : null;
-  const usual: Partial<Record<string, string | null>> = {
-    pitch: cents !== null ? centsText(cents) : null,
-    rhythm: onset !== null ? onsetText(onset) : null,
-  };
   return (
-    <dl class={`criteria-list voice-${index + 1}`}>
-      {CRITERIA.map(([key, label]) => {
-        const value = voice.criteria[key];
-        return (
-          <div key={key}>
-            <dt>
-              {label}
-              <small>{usual[key] ?? MEANINGS[key]}</small>
-            </dt>
-            <dd>{value === null ? '–' : Math.round(value)}</dd>
-            <dd class="criteria-meter" aria-hidden="true">
-              <span style={{ width: `${value ?? 0}%` }} />
-            </dd>
-          </div>
-        );
-      })}
+    <>
+      <CriteriaMeters criteria={voice.criteria} index={index} remarks={{ pitch: cents !== null ? centsText(cents) : null, rhythm: onset !== null ? onsetText(onset) : null }} />
       {voice.criteria.rhythm === null && <p class="hint">Houve poucas entradas para medir o ritmo; ele ficou fora da conta.</p>}
-    </dl>
+    </>
   );
 }
 
@@ -282,5 +306,73 @@ function Proof({ id }: { id: number }) {
         </button>
       )}
     </footer>
+  );
+}
+
+/** Quem opera a festa corrige o nome de quem cantou, ou apaga o que foi só um teste. */
+function Corrections({ result }: { result: PerformanceResult }) {
+  const [isNaming, setNaming] = useState(false);
+  const remove = async () => {
+    const effects = ['A nota sai do histórico, dos rankings e dos recordes', result.competition && `deixa de valer para ${result.competition.name}`].filter(Boolean).join(', e ');
+    if (await confirm('Apagar esta apresentação?', `${effects}. Não dá para desfazer.`, 'Apagar')) {
+      if (await run(() => api.delete(`/api/performances/${result.id}`))) {
+        performances.clear();
+        navigate('/placar/apresentacoes', true);
+      }
+    }
+  };
+  return (
+    <footer class="toolbar corrections">
+      <button type="button" class="button small" onClick={() => setNaming(true)}>
+        <UserPen size={17} /> Trocar quem cantou
+      </button>
+      <button type="button" class="button small quiet" onClick={() => void remove()}>
+        <Trash2 size={16} /> Apagar
+      </button>
+      {isNaming && <SungBy result={result} onClose={() => setNaming(false)} />}
+    </footer>
+  );
+}
+
+/** O lugar de cada um não muda, porque a voz é a mesma: só o nome. */
+function SungBy({ result, onClose }: { result: PerformanceResult; onClose: () => void }) {
+  const people = realtime.topic('participants').value ?? [];
+  const before = result.singers.map((s) => s.participant);
+  const [chosen, choose] = useState<(number | null)[]>(before.length > 0 ? before.map((p) => p.id) : [null]);
+  const isReady = chosen.every((id) => id !== null) && new Set(chosen).size === chosen.length;
+  const save = async () => {
+    if (await run(() => api.put(`/api/performances/${result.id}/singers`, { participants: chosen }), 'Nome corrigido')) {
+      performances.clear();
+      onClose();
+    }
+  };
+  return (
+    <Sheet
+      title="Quem cantou?"
+      onClose={onClose}
+      footer={
+        <button type="button" class="button primary" disabled={!isReady} onClick={() => void save()}>
+          Salvar
+        </button>
+      }
+    >
+      <div class="sung-by">
+        {chosen.map((id, i) => (
+          <label key={before[i]?.id ?? i} class="field">
+            <span>{before[i] ? `No lugar de ${before[i].name}` : 'Quem cantou'}</span>
+            <select class="select" value={id ?? ''} onChange={(event) => choose(chosen.map((old, n) => (n === i ? Number(event.currentTarget.value) : old)))}>
+              {id === null && <option value="" disabled />}
+              {before[i] && !people.some((p) => p.id === before[i]!.id) && <option value={before[i].id}>{before[i].name}</option>}
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+        <p class="hint">A nota passa para o nome certo. Rankings, recordes e competições se refazem sozinhos.</p>
+      </div>
+    </Sheet>
   );
 }

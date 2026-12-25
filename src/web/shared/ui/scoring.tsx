@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { RotateCcw } from 'lucide-preact';
 import { api } from '../api';
+import { names } from '../format';
 import type { ScoringSettings, StageSettings } from '../protocol';
+import { realtime } from '../realtime';
 import { FACTORY, LEVELS, levelOf, MEANINGS, sharesOf, WEIGHTS } from '../score';
 import { run, Segmented, Slider, Switch } from './controls';
 import { useLive } from './live';
@@ -40,9 +42,20 @@ export function ScoringModules() {
         />
         <ResultTime />
       </Module>
+      <RunningCompetitions />
       <Strictness settings={settings} save={save} />
       <Weights settings={settings} save={save} />
     </div>
+  ) : null;
+}
+
+/** Mudar a régua no meio de uma competição é injusto com quem já cantou: melhor saber antes. */
+function RunningCompetitions() {
+  const running = realtime.topic('scoreboard').value?.competitions.filter((c) => c.endedAt === null) ?? [];
+  return running.length > 0 ? (
+    <p class="notice">
+      {names(running.map((c) => c.name))} {running.length > 1 ? 'estão valendo' : 'está valendo'}. Mudar a exigência ou os pesos agora vale só para quem ainda vai cantar.
+    </p>
   ) : null;
 }
 

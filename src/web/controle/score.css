@@ -743,6 +743,7 @@
 
   .report > .comparison,
   .report > .proof,
+  .report > .corrections,
   .report > .hint {
     grid-column: 1 / -1;
   }

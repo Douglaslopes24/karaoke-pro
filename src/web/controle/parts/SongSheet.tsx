@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'preact/hooks';
 import { ListPlus, Mic, MicOff } from 'lucide-preact';
 import { api } from '@/api';
-import { clock } from '@/format';
-import type { SongDetails } from '@/protocol';
+import { countsFor } from '@/competition';
+import { clock, points } from '@/format';
+import type { QueueItem, SongDetails, SongMark } from '@/protocol';
 import { realtime } from '@/realtime';
 import { navigate } from '@/router';
 import { isOperator } from '@/session';
-import { askText, run, Sheet, toast } from '@/ui/controls';
-import { Poster } from '@/ui/visuals';
+import { askText, run, Sheet, Switch, toast } from '@/ui/controls';
+import { Avatar, Poster } from '@/ui/visuals';
 import { arrange, type Lineup } from '@/lineup';
-import { opened } from '../state';
+import { choosing, opened } from '../state';
 import { MicrophonePicker, SingerPicker } from './Singers';
 import { FavoriteButton } from './SongViews';
 
@@ -22,8 +23,11 @@ export function SongSheet() {
   const participants = realtime.topic('participants').value;
   const [details, setDetails] = useState<SongDetails | null>(null);
   const [lineup, setLineup] = useState<Lineup>(() =>
-    item ? { people: item.singers.map((s) => s.participant.id), mode: item.mode, duet: item.duet } : arrange(remembered(), { people: [], mode: 'solo', duet: null }, song.parts),
+    item
+      ? { people: item.singers.map((s) => s.participant.id), mode: item.mode, duet: item.duet }
+      : (choosing.value?.lineup ?? arrange(remembered(), { people: [], mode: 'solo', duet: null }, song.parts)),
   );
+  const [competitionId, setCompetitionId] = useState<number | null>(item ? (item.competition?.id ?? null) : (choosing.value?.competition.id ?? null));
   const [microphones, setMicrophones] = useState<Record<number, string | null>>(() => Object.fromEntries(item?.singers.map((s) => [s.participant.id, s.microphoneId]) ?? []));
   const [busy, setBusy] = useState(false);
   const close = () => {
@@ -41,19 +45,28 @@ export function SongSheet() {
   const people = participants ? lineup.people.filter((id) => participants.some((p) => p.id === id)) : lineup.people;
   const chosen = people.length === lineup.people.length ? lineup : arrange(people, lineup, song.parts);
 
+  const isScored = song.parts > 0 && details?.scoring !== false;
+  const open = useOpenCompetitions(chosen, item);
+  const competition = isScored ? open.find((c) => c.id === competitionId) : undefined;
+
   const send = async (next: boolean) => {
     setBusy(true);
-    const body = { songId: song.id, mode: chosen.mode, duet: chosen.duet, singers: chosen.people.map((participantId) => ({ participantId, microphoneId: microphones[participantId] ?? null })), next };
+    const singers = chosen.people.map((participantId) => ({ participantId, microphoneId: microphones[participantId] ?? null }));
+    const body = { songId: song.id, mode: chosen.mode, duet: chosen.duet, singers, next, competitionId: competition?.id ?? null };
     const done = await run(() => (item ? api.put(`/api/queue/${item.id}`, body) : api.post('/api/queue', body)), item ? 'Fila atualizada' : next ? 'É a próxima!' : 'Entrou na fila');
     setBusy(false);
     if (done) {
       localStorage.setItem(REMEMBER, JSON.stringify(chosen.people));
       close();
+      if (!item && choosing.value) {
+        // Quem veio da competição volta para ela e já vê o pedido no lugar.
+        navigate(`/placar/competicoes/${choosing.value.competition.id}`);
+        choosing.value = null;
+      }
     }
   };
 
   const fresh = details?.song ?? song;
-  const isScored = song.parts > 0 && details?.scoring !== false;
   return (
     <Sheet
       title={item ? 'Mudar na fila' : 'Cantar'}
@@ -109,9 +122,45 @@ export function SongSheet() {
           </div>
         </div>
       </div>
+      {choosing.value && !item && !isScored && <p class="notice">Esta música não vale pontos: não conta para {choosing.value.competition.name}. Escolha outra.</p>}
       <SingerPicker lineup={chosen} parts={song.parts} onChange={setLineup} />
+      {isScored && open.length > 0 && (
+        <div class="competition-choice">
+          {open.map((c) => (
+            <Switch key={c.id} label={`Vale para ${c.name}`} checked={competition?.id === c.id} onChange={(isOn) => setCompetitionId(isOn ? c.id : null)} />
+          ))}
+        </div>
+      )}
       <MicrophonePicker lineup={chosen} chosen={microphones} onChange={(change) => setMicrophones({ ...microphones, ...change })} />
+      {details && details.marks.length > 0 && <Marks marks={details.marks} />}
     </Sheet>
+  );
+}
+
+/** As competições em que esta formação pode contar. */
+function useOpenCompetitions(lineup: Lineup, item: QueueItem | undefined) {
+  const competitions = realtime.topic('scoreboard').value?.competitions ?? [];
+  const queue = realtime.topic('queue').value;
+  const others = [queue?.onStage, ...(queue?.items ?? [])].filter((q): q is QueueItem => !!q && q.id !== item?.id);
+  return competitions.filter((c) => countsFor(c, lineup, others));
+}
+
+/** A marca a bater, e quem vem logo atrás. */
+function Marks({ marks }: { marks: readonly SongMark[] }) {
+  return (
+    <section class="song-marks">
+      <h3>Melhores notas nesta música</h3>
+      <ol>
+        {marks.map((mark, i) => (
+          <li key={mark.participant.id} class={i === 0 ? 'record' : ''}>
+            <Avatar person={mark.participant} size={32} />
+            <span class="ellipsis">{mark.participant.name}</span>
+            {i === 0 && <span class="hint">recorde da casa</span>}
+            <b>{points(mark.total)}</b>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

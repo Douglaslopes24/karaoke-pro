@@ -99,8 +99,16 @@
   padding-top: env(safe-area-inset-top);
 }
 
+.page {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
 .content {
   position: relative;
+  grid-row: 2;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 26px 32px 40px;
@@ -480,8 +488,11 @@
     grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr);
   }
 
-  .content {
+  .page {
     grid-row: 1;
+  }
+
+  .content {
     padding: 20px 16px 28px;
   }
 
@@ -1284,7 +1295,7 @@
   padding: 14px 16px;
   border-radius: var(--radius);
   color: var(--black);
-  font: 890 2.3rem/0.88 var(--display);
+  font: 890 2.3rem/0.97 var(--display);
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }

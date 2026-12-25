@@ -7,7 +7,7 @@ import type { QueueItem, StageState } from '@/protocol';
 import { realtime } from '@/realtime';
 import { match, navigate } from '@/router';
 import { isOperator } from '@/session';
-import { countdown, positionAt, useServerClock } from '@/stage';
+import { countdown, onTurn, positionAt, useServerClock } from '@/stage';
 import { confirm, run, Sheet, Slider, toast } from '@/ui/controls';
 import { Avatar, Poster } from '@/ui/visuals';
 import { lineupText } from '@/lineup';
@@ -74,6 +74,7 @@ export function Deck() {
 }
 
 function label(stage: StageState, now: number): string {
+  const singer = onTurn(stage);
   switch (stage.phase) {
     case 'idle':
       return isOperator.value ? 'A seguir' : 'A seguir, assim que alguém começar';
@@ -82,9 +83,13 @@ function label(stage: StageState, now: number): string {
         return 'Chamando ao palco';
       }
 
-      return countdown(stage, now) > 0 ? `Começa em ${countdown(stage, now)}` : stage.preparing !== null ? `Preparando o vídeo · ${stage.preparing}%` : 'Começando…';
+      if (countdown(stage, now) > 0) {
+        return `${singer && stage.turn! > 0 ? `Vez de ${singer.name}` : 'Começa'} em ${countdown(stage, now)}`;
+      }
+
+      return stage.preparing !== null ? `Preparando o vídeo · ${stage.preparing}%` : 'Começando…';
     case 'playing':
-      return 'No palco';
+      return singer ? `Vez de ${singer.name}` : 'No palco';
     case 'paused':
       return 'Em pausa';
     case 'results':

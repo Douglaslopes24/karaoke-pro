@@ -1,8 +1,11 @@
 import { useState } from 'preact/hooks';
 import { Camera, Check, Plus, Trash2 } from 'lucide-preact';
 import { api, ApiError } from '@/api';
-import type { Participant } from '@/protocol';
+import { points } from '@/format';
+import { useFresh } from '@/fresh';
+import type { Participant, Ranking } from '@/protocol';
 import { realtime } from '@/realtime';
+import { navigate } from '@/router';
 import { isOperator, session } from '@/session';
 import { confirm, run, Sheet } from '@/ui/controls';
 import { Avatar, inkGradient } from '@/ui/visuals';
@@ -12,13 +15,14 @@ const COLORS = ['Pôr do sol', 'Limão', 'Rosa', 'Mar', 'Brasa', 'Areia', 'Menta
 
 export function PeoplePage() {
   const people = realtime.topic('participants').value;
-  const [editing, setEditing] = useState<Participant | 'new' | null>(null);
+  const { data: ranking } = useFresh<Ranking>('/api/ranking?period=all&by=best', realtime.topic('scoreboard').value?.version);
+  const [isAdding, setAdding] = useState(false);
 
   return (
     <>
       <header class="page-title">
         <h1>Cantores</h1>
-        <button type="button" class="button primary" onClick={() => setEditing('new')}>
+        <button type="button" class="button primary" onClick={() => setAdding(true)}>
           <Plus size={20} /> Cadastrar
         </button>
       </header>
@@ -29,21 +33,26 @@ export function PeoplePage() {
         </div>
       )}
       <ul class="people-grid">
-        {people?.map((person) => (
-          <li key={person.id}>
-            <button type="button" class="person-card" onClick={() => setEditing(person)}>
-              <Avatar person={person} size={96} />
-              <strong class="ellipsis">{person.name}</strong>
-            </button>
-          </li>
-        ))}
+        {people?.map((person) => {
+          const best = ranking?.singers.find((s) => s.participant.id === person.id)?.best;
+          return (
+            <li key={person.id}>
+              <button type="button" class="person-card" onClick={() => navigate(`/cantores/${person.id}`)}>
+                <Avatar person={person} size={96} />
+                <strong class="ellipsis">{person.name}</strong>
+                <span class="hint">{best !== undefined ? `maior nota ${points(best)}` : 'sem nota ainda'}</span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      {editing && <PersonSheet key={editing === 'new' ? 0 : editing.id} person={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {isAdding && <PersonSheet person={null} onClose={() => setAdding(false)} />}
     </>
   );
 }
 
-function PersonSheet({ person, onClose }: { person: Participant | null; onClose: () => void }) {
+/** Cadastro de alguém, novo ou já conhecido. */
+export function PersonSheet({ person, onClose }: { person: Participant | null; onClose: () => void }) {
   const canEdit = !person || isOperator.value || person.createdBy === session.value?.device?.id;
   const [name, setName] = useState(person?.name ?? '');
   const [color, setColor] = useState<number | null>(person?.color ?? null);
@@ -80,6 +89,7 @@ function PersonSheet({ person, onClose }: { person: Participant | null; onClose:
     if (await confirm(`Tirar ${person!.name}?`, 'O nome sai do cadastro e da fila. O histórico de apresentações continua guardado.', 'Tirar do cadastro')) {
       if (await run(() => api.delete(`/api/participants/${person!.id}`))) {
         onClose();
+        navigate('/cantores', true);
       }
     }
   };

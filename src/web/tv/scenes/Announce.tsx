@@ -1,5 +1,6 @@
 import { Mic, MicOff } from 'lucide-preact';
-import { names } from '@/format';
+import { occasionText } from '@/competition';
+import { names, points } from '@/format';
 import { modeText } from '@/lineup';
 import { stageMicrophone } from '@/microphones';
 import type { Participant, QueueItem, StageState } from '@/protocol';
@@ -21,25 +22,33 @@ interface Props {
 /** O cartaz de quem sobe ao palco, do tamanho da televisão. */
 export function Announce({ item, stage, isLeaving }: Props) {
   const { song } = item;
-  const people = item.singers.map((s) => s.participant);
+  const everyone = item.singers.map((s) => s.participant);
+  // No duelo um de cada vez, o segundo cartaz é só de quem ainda não cantou.
+  const first = stage.turn ?? 0;
+  const people = everyone.slice(first);
+  const occasion = occasionText(item, realtime.topic('scoreboard').value?.competitions ?? []);
   return (
     <section class={isLeaving ? 'announce leaving' : 'announce'} style={{ background: inkGradient(inkFor(song.artist || song.title), 118) }}>
       <header>
-        <span>{people.length ? 'Agora no palco' : 'A próxima é'}</span>
+        <span>{first > 0 ? 'Agora é a vez de' : people.length ? 'Agora no palco' : 'A próxima é'}</span>
         <i />
-        <span>{modeText(item.mode, item.duet)}</span>
+        <span class="ellipsis">{occasion ?? modeText(item.mode, item.duet)}</span>
       </header>
       <svg class="announce-who" viewBox={`0 0 ${WHO.width} ${WHO.height}`} preserveAspectRatio="xMinYMid" role="img" aria-label={people.length ? peopleText(people) : song.title}>
         <PosterText text={people.length ? peopleText(people) : song.title} box={WHO} align="start" />
       </svg>
       <div class="announce-song">
-        {people.length > 0 && <strong>{song.title}</strong>}
-        <span>{song.artist}</span>
-        <Unscored take={stage.take} />
+        <div>
+          {people.length > 0 && <strong>{song.title}</strong>}
+          <span>{song.artist}</span>
+          {stage.turn === 0 && <p class="announce-order">{people[0]!.name} canta primeiro</p>}
+          <Unscored take={stage.take} />
+        </div>
+        <Mark stage={stage} rival={first > 0 ? everyone[0]! : null} />
       </div>
       <aside>
         {people.length ? (
-          <Faces people={people} stage={stage} />
+          <Faces people={people} first={first} stage={stage} />
         ) : (
           <Poster title={song.title} artist={song.artist} cover={song.cover} />
         )}
@@ -61,11 +70,28 @@ function Unscored({ take }: { take: number }) {
   ) : null;
 }
 
+/** O número a bater: a nota de quem já cantou neste duelo ou a marca da casa. */
+function Mark({ stage, rival }: { stage: StageState; rival: Participant | null }) {
+  const score = realtime.topic('score').value;
+  if (score?.take !== stage.take || score.unscored) {
+    return null;
+  }
+
+  const total = rival ? score.voices[0]?.total : score.record?.total;
+  return total == null ? null : (
+    <p class="announce-mark">
+      <span>{rival ? 'Nota a bater' : 'Recorde da casa'}</span>
+      <b>{points(total)}</b>
+      <span class="ellipsis">de {(rival ?? score.record!.participant).name}</span>
+    </p>
+  );
+}
+
 /** Os rostos, cada um com o microfone que deve pegar. Com um só ligado não há o que dizer. */
-function Faces({ people, stage }: { people: readonly Participant[]; stage: StageState }) {
+function Faces({ people, first, stage }: { people: readonly Participant[]; first: number; stage: StageState }) {
   const state = realtime.topic('microphones').value;
   const hasChoice = (state?.microphones.length ?? 0) > 1 && state?.onStage?.take === stage.take;
-  const microphones = people.map((_, i) => (hasChoice ? stageMicrophone(state, i)?.name : undefined));
+  const microphones = people.map((_, i) => (hasChoice ? stageMicrophone(state, first + i)?.name : undefined));
   const isShared = microphones.length > 1 && microphones.every((name) => name === microphones[0]);
   return (
     <div class={`announce-faces of-${Math.min(people.length, NAMED)}`}>

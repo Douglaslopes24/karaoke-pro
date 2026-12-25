@@ -1,5 +1,5 @@
 import { points } from './format';
-import type { AnalyzedNote, Criteria, LiveScore, NoteKind, PerformanceResult, ScoreIssue, ScoreProof, ScoringSettings, SingingMode, UnscoredReason, VoiceResult } from './protocol';
+import type { AnalyzedNote, BrokenRecord, Criteria, LiveScore, NoteKind, Participant, PerformanceResult, RecordKind, ScoreIssue, ScoreProof, ScoringSettings, SingingMode, UnscoredReason, VoiceResult } from './protocol';
 
 const RANKS: readonly (readonly [least: number, name: string])[] = [
   [95, 'Lenda do palco'],
@@ -42,6 +42,16 @@ export const MEANINGS: Record<keyof Criteria, string> = {
   continuity: 'frases inteiras e notas firmes',
 };
 
+/** Diferença entre a melhor e a pior parte que já dá para chamar de ponto forte. */
+const STANDS_OUT = 5;
+
+/** O que as partes da nota dizem de alguém, na média de tudo o que cantou. */
+export function strengthText(criteria: Criteria): string {
+  const parts = CRITERIA.flatMap(([key, label]) => (criteria[key] === null ? [] : [{ label: label.toLocaleLowerCase('pt-BR'), value: criteria[key] }])).sort((a, b) => b.value - a.value);
+  const [best, worst] = [parts[0]!, parts.at(-1)!];
+  return best.value - worst.value < STANDS_OUT ? 'As partes andam juntas, sem um ponto fraco.' : `Ponto forte: ${best.label}. Onde dá para crescer: ${worst.label}.`;
+}
+
 export const ISSUES: Record<ScoreIssue, string> = {
   tooLittleVoice: 'A voz quase não apareceu no microfone.',
   missingSound: 'Faltou som do microfone em parte da música.',
@@ -56,6 +66,23 @@ export const UNSCORED: Record<UnscoredReason, string> = {
   noMicrophone: 'Nenhum microfone pronto para ouvir.',
   interrupted: 'A música parou antes do fim.',
 };
+
+/** Uma marca que caiu, no carimbo. */
+export const RECORDS: Record<RecordKind, string> = {
+  song: 'Recorde da casa',
+  personal: 'Recorde pessoal',
+  personalInSong: 'Superou a própria marca',
+};
+
+/** Qual era a marca. A da casa também diz de quem era, se não era de quem cantou. */
+export function previousText({ kind, previous, holder }: BrokenRecord, singers: readonly Participant[]): string {
+  return kind === 'song' && !singers.some((p) => p.id === holder.id) ? `antes, ${points(previous)} de ${holder.name}` : `antes, ${points(previous)}`;
+}
+
+/** Quem desistiu da sua vez, no duelo um de cada vez: a nota é só do outro. */
+export function absentees({ singers, voices }: PerformanceResult): Participant[] {
+  return voices.length === 0 ? [] : singers.filter((s) => s.voice === null).map((s) => s.participant);
+}
 
 /** De quem é uma nota que vale para mais de uma pessoa. */
 export function sharedText(mode: SingingMode, people: number): string | null {

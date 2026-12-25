@@ -39,6 +39,12 @@ export class Listing<T extends { id: number }> {
     });
   }
 
+  /** Esquece tudo: algo mudou no meio da lista. */
+  clear(): void {
+    this.items.value = [];
+    this.total.value = null;
+  }
+
   private load(offset: number, show: (page: Page<T>) => void): Promise<void> {
     this.running = this.fetch(offset, show).finally(() => {
       this.running = null;

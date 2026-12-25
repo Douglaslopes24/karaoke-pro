@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { StageState } from './protocol';
+import type { Participant, StageState } from './protocol';
 import { realtime } from './realtime';
 
 /** Ponto da música neste instante, em milissegundos. */
@@ -30,4 +30,9 @@ export function useServerClock(running: boolean, every = 200): number {
     return () => clearInterval(timer);
   }, [running, every]);
   return realtime.serverNow();
+}
+
+/** De quem é a vez, no duelo um de cada vez. */
+export function onTurn(stage: StageState): Participant | null {
+  return stage.turn === null ? null : (stage.item?.singers[stage.turn]?.participant ?? null);
 }

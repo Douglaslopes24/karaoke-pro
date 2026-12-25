@@ -1,14 +1,17 @@
-import { TriangleAlert } from 'lucide-preact';
+import { TriangleAlert, Trophy } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { bestLine, strokes, useAnalysis, verseSpan } from '@/analysis';
+import { mustRepeat, occasionText, outcomeText } from '@/competition';
 import { names, points } from '@/format';
+import { useFresh } from '@/fresh';
 import { modeText } from '@/lineup';
-import type { AnalyzedVoice, Participant, PerformanceAnalysis, PerformanceResult, QueueItem, StageState, VoiceResult } from '@/protocol';
+import type { AnalyzedVoice, BrokenRecord, Participant, PerformanceAnalysis, PerformanceResult, QueueItem, Ranking, StageState, VoiceResult } from '@/protocol';
 import { realtime } from '@/realtime';
-import { centsText, CRITERIA, issuesText, onsetText, rank, sharedText, singersOf, usualCents, usualOnset } from '@/score';
+import { absentees, centsText, CRITERIA, issuesText, onsetText, previousText, rank, RECORDS, sharedText, singersOf, usualCents, usualOnset } from '@/score';
 import { countdown, useServerClock } from '@/stage';
 import { Avatar, inkFor, inkGradient } from '@/ui/visuals';
+import { NIGHT } from './Boards';
 import { Confetti } from './Confetti';
 import { nextText } from './Idle';
 
@@ -38,12 +41,15 @@ export function Result({ item, stage, isLeaving }: Props) {
   const { analysis } = useAnalysis(result?.id, '?as=tv');
   const isVersus = result?.voices.length === 2;
   const best = Math.max(0, ...(result?.voices.map((v) => v.total ?? 0) ?? []));
+  const competitions = realtime.topic('scoreboard').value?.competitions ?? [];
+  // Quem acabou de vencer a competição merece a festa, qualquer que seja a nota.
+  const hasChampion = competitions.some((c) => c.id === result?.competition?.id && c.endedAt !== null && c.champions.length > 0);
   return (
     <section class={`result ${isVersus ? 'versus' : ''} ${isLeaving ? 'leaving' : ''}`} style={isVersus ? undefined : { background: inkGradient(inkFor(song.artist || song.title), 118) }}>
       <header>
         <span>Resultado</span>
         <i />
-        <span>{modeText(item.mode, item.duet)}</span>
+        <span class="ellipsis">{occasionText(item, competitions) ?? modeText(item.mode, item.duet)}</span>
       </header>
       {!result ? (
         <Message item={item} title={hasFailed ? 'Sem nota desta vez' : 'Apurando a nota'}>
@@ -62,15 +68,17 @@ export function Result({ item, stage, isLeaving }: Props) {
         {result && analysis && <Verses result={result} analysis={analysis} />}
         <NextUp stage={stage} />
       </footer>
-      {best >= PARTY && <Confetti delay={REVEAL_AT + REVEAL_TIME} />}
+      {(best >= PARTY || hasChampion) && <Confetti delay={REVEAL_AT + REVEAL_TIME} />}
     </section>
   );
 }
 
 /** Uma nota só: de quem cantou sozinho ou de um grupo no mesmo microfone. */
 function Single({ result, total, voice }: { result: PerformanceResult; total: number; voice: AnalyzedVoice | undefined }) {
-  const people = result.singers.map((s) => s.participant);
+  const people = singersOf(result, 0);
   const own = result.voices[0]!;
+  const absent = names(absentees(result).map((p) => p.name));
+  const outcome = useOutcome(result, people);
   return (
     <div class="result-single">
       <div class="result-who">
@@ -80,7 +88,8 @@ function Single({ result, total, voice }: { result: PerformanceResult; total: nu
           <span>{result.song.artist}</span>
         </p>
         <Total value={total} />
-        <Stamp total={total} note={sharedText(result.mode, people.length)} />
+        <Stamp total={total} note={absent ? `${absent} não cantou até o fim` : [sharedText(result.mode, people.length), outcome].filter(Boolean).join(' · ')} />
+        <Feat record={result.records[0]} singers={people} />
         <Reservation voice={own} />
       </div>
       <aside class="bulletin">
@@ -95,26 +104,11 @@ function Single({ result, total, voice }: { result: PerformanceResult; total: nu
 function Versus({ result }: { result: PerformanceResult }) {
   const isDuel = result.mode === 'duel';
   const isTied = isDuel && result.winner === null && result.voices.every((v) => v.total !== null);
+  const competition = realtime.topic('scoreboard').value?.competitions.find((c) => c.id === result.competition?.id);
   return (
     <div class="result-versus">
       {result.voices.map((voice, i) => (
-        <div key={i} class={`corner ink-${i === 0 ? 'first' : 'second'} ${isDuel && result.winner !== null && result.winner !== i ? 'beaten' : ''}`}>
-          <Who people={singersOf(result, i)} />
-          {voice.total === null ? (
-            <p class="corner-silent">
-              <strong>Sem nota</strong>
-              {issuesText(voice)}
-            </p>
-          ) : (
-            <>
-              <Total value={voice.total} />
-              <Stamp total={voice.total} />
-              {result.winner === i && <b class="winner">Venceu</b>}
-              <Criteria voice={voice} />
-              <Reservation voice={voice} />
-            </>
-          )}
-        </div>
+        <Corner key={i} result={result} voice={voice} index={i} />
       ))}
       {(result.combined !== null || isTied) && (
         <p class="result-joint">
@@ -126,6 +120,33 @@ function Versus({ result }: { result: PerformanceResult }) {
             <strong>Empate</strong>
           )}
         </p>
+      )}
+      {competition && mustRepeat(competition, result.id) && <p class="result-repeat">O duelo se repete</p>}
+    </div>
+  );
+}
+
+function Corner({ result, voice, index }: { result: PerformanceResult; voice: VoiceResult; index: number }) {
+  const people = singersOf(result, index);
+  const outcome = useOutcome(result, people);
+  const isBeaten = result.mode === 'duel' && result.winner !== null && result.winner !== index;
+  return (
+    <div class={`corner ink-${index === 0 ? 'first' : 'second'} ${isBeaten ? 'beaten' : ''}`}>
+      <Who people={people} />
+      {voice.total === null ? (
+        <p class="corner-silent">
+          <strong>Sem nota</strong>
+          {issuesText(voice)}
+        </p>
+      ) : (
+        <>
+          <Total value={voice.total} />
+          <Stamp total={voice.total} note={outcome} />
+          <Feat record={result.records.find((r) => r.voice === index)} singers={people} />
+          {result.winner === index && <b class="winner">Venceu</b>}
+          <Criteria voice={voice} />
+          <Reservation voice={voice} />
+        </>
       )}
     </div>
   );
@@ -186,6 +207,36 @@ function Stamp({ total, note = null }: { total: number; note?: string | null }) 
       {note && <span>{note}</span>}
     </p>
   );
+}
+
+/** O carimbo da marca que caiu. */
+function Feat({ record, singers }: { record: BrokenRecord | undefined; singers: readonly Participant[] }) {
+  return record ? (
+    <p class="feat">
+      <strong>
+        <Trophy /> {RECORDS[record.kind]}
+      </strong>
+      <span>{previousText(record, singers)}</span>
+    </p>
+  ) : null;
+}
+
+/** O que a nota mudou para quem cantou: o caminho na competição ou, sem ela, o lugar na noite. */
+function useOutcome(result: PerformanceResult, singers: readonly Participant[]): string | null {
+  const scoreboard = realtime.topic('scoreboard').value;
+  const { data: night } = useFresh<Ranking>(NIGHT, scoreboard?.version);
+  const singer = singers.length === 1 ? singers[0] : undefined;
+  if (!singer) {
+    return null;
+  }
+
+  if (result.competition) {
+    const competition = scoreboard?.competitions.find((c) => c.id === result.competition!.id);
+    return competition ? outcomeText(competition, result.id, singer.id) : null;
+  }
+
+  const place = night?.singers.find((s) => s.participant.id === singer.id);
+  return place && night!.singers.length > 1 ? `${place.position}º lugar na noite` : null;
 }
 
 /** Há nota, mas algo atrapalhou: quem vê precisa saber. */

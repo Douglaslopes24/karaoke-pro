@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Heart, House, ListMusic, MicVocal, MoreHorizontal, Music2, Rows3, Trophy, Users, WifiOff } from 'lucide-preact';
 import { realtime } from '@/realtime';
@@ -6,25 +7,30 @@ import { isOperator, session, sessionError } from '@/session';
 import { Overlays } from '@/ui/controls';
 import { Logo } from '@/ui/visuals';
 import { ArtistPage, ArtistsPage, FavoritesPage, GenrePage, SongsPage } from './pages/Catalog';
+import { CompetitionPage } from './pages/Competition';
+import { CompetitionsPage } from './pages/Competitions';
 import { HomePage } from './pages/Home';
 import { MicrophonesPage } from './pages/Microphones';
 import { MorePage } from './pages/More';
 import { PairPage } from './pages/Pair';
 import { PeoplePage } from './pages/People';
+import { PersonPage } from './pages/Person';
 import { PlaylistPage, PlaylistsPage } from './pages/Playlists';
 import { ScorePage } from './pages/Score';
-import { ScoresPage } from './pages/Scores';
+import { PerformancesPage, RankingPage } from './pages/Scores';
 import { ScoringPage } from './pages/Scoring';
+import { ChoosingBar } from './parts/ChoosingBar';
 import { Deck } from './parts/Deck';
 import { QueueList } from './parts/Queue';
 import { SongSheet } from './parts/SongSheet';
-import { opened, wide } from './state';
+import { narrow, opened, wide } from './state';
 
 // Estes ficam sempre assinados: trocar de tela não pode piscar nem esperar a rede.
 const queue = realtime.topic('queue');
 realtime.topic('participants');
 realtime.topic('microphones');
 realtime.topic('playlists');
+realtime.topic('scoreboard');
 
 const TABS = [
   { to: '/', label: 'Início', icon: House, only: '' },
@@ -33,8 +39,8 @@ const TABS = [
   { to: '/favoritas', label: 'Favoritas', icon: Heart, only: 'rail' },
   { to: '/listas', label: 'Listas', icon: Rows3, only: 'rail' },
   { to: '/fila', label: 'Fila', icon: ListMusic, only: 'narrow' },
-  { to: '/placar', label: 'Placar', icon: Trophy, only: 'rail' },
-  { to: '/cantores', label: 'Cantores', icon: Users, only: '' },
+  { to: '/placar', label: 'Placar', icon: Trophy, only: '' },
+  { to: '/cantores', label: 'Cantores', icon: Users, only: 'rail' },
   { to: '/mais', label: 'Mais', icon: MoreHorizontal, only: '' },
 ];
 
@@ -51,7 +57,10 @@ export function App() {
   return (
     <div class="app">
       <Navigation />
-      <Content />
+      <div class="page">
+        <ChoosingBar />
+        <Content />
+      </div>
       {wide.value && (
         <aside class="queue-panel" aria-label="Fila">
           <h2>Fila</h2>
@@ -74,7 +83,8 @@ export function App() {
 
 function Navigation() {
   const waiting = queue.value?.items.length ?? 0;
-  const active = [...TABS].reverse().find((tab) => (tab.to === '/' ? path.value === '/' : path.value.startsWith(tab.to)))?.to;
+  const place = [...TABS].reverse().find((tab) => (tab.to === '/' ? path.value === '/' : path.value.startsWith(tab.to)));
+  const active = narrow.value && place?.only === 'rail' ? '/mais' : place?.to;
   return (
     <nav class="navigation" aria-label="Principal">
       <span class="navigation-logo">
@@ -110,60 +120,45 @@ function Content() {
   );
 }
 
+/** Os endereços fixos vêm antes dos que têm parâmetro. */
+const PAGES: readonly (readonly [pattern: string, page: (params: Record<string, string>) => ComponentChildren])[] = [
+  ['/', () => <HomePage />],
+  ['/musicas', () => <SongsPage />],
+  ['/artistas', () => <ArtistsPage />],
+  ['/artistas/:id', ({ id }) => <ArtistPage key={id} id={Number(id)} />],
+  ['/generos/:name', ({ name }) => <GenrePage key={name} name={name!} />],
+  ['/favoritas', () => <FavoritesPage />],
+  ['/listas', () => <PlaylistsPage />],
+  ['/listas/:id', ({ id }) => <PlaylistPage key={id} id={Number(id)} />],
+  ['/fila', () => (wide.value ? <HomePage /> : <QueuePage />)],
+  ['/placar', () => <RankingPage />],
+  ['/placar/apresentacoes', () => <PerformancesPage />],
+  ['/placar/competicoes', () => <CompetitionsPage />],
+  ['/placar/competicoes/:id', ({ id }) => <CompetitionPage key={id} id={Number(id)} />],
+  ['/placar/:id', ({ id }) => <ScorePage key={id} id={Number(id)} />],
+  ['/cantores', () => <PeoplePage />],
+  ['/cantores/:id', ({ id }) => <PersonPage key={id} id={Number(id)} />],
+  ['/mais', () => <MorePage />],
+  ['/mais/microfones', () => (isOperator.value ? <MicrophonesPage /> : <MorePage />)],
+  ['/mais/pontuacao', () => (isOperator.value ? <ScoringPage /> : <MorePage />)],
+];
+
 function Page() {
-  const artist = match('/artistas/:id');
-  const genre = match('/generos/:name');
-  const playlist = match('/listas/:id');
-  const performance = match('/placar/:id');
-  if (artist) {
-    return <ArtistPage key={artist.id} id={Number(artist.id)} />;
+  for (const [pattern, page] of PAGES) {
+    const params = match(pattern);
+    if (params) {
+      return <>{page(params)}</>;
+    }
   }
 
-  if (genre) {
-    return <GenrePage key={genre.name} name={genre.name!} />;
-  }
-
-  if (playlist) {
-    return <PlaylistPage key={playlist.id} id={Number(playlist.id)} />;
-  }
-
-  if (performance) {
-    return <ScorePage key={performance.id} id={Number(performance.id)} />;
-  }
-
-  switch (path.value) {
-    case '/':
-      return <HomePage />;
-    case '/musicas':
-      return <SongsPage />;
-    case '/artistas':
-      return <ArtistsPage />;
-    case '/favoritas':
-      return <FavoritesPage />;
-    case '/listas':
-      return <PlaylistsPage />;
-    case '/placar':
-      return <ScoresPage />;
-    case '/cantores':
-      return <PeoplePage />;
-    case '/mais':
-      return <MorePage />;
-    case '/mais/microfones':
-      return isOperator.value ? <MicrophonesPage /> : <MorePage />;
-    case '/mais/pontuacao':
-      return isOperator.value ? <ScoringPage /> : <MorePage />;
-    case '/fila':
-      return wide.value ? <HomePage /> : <QueuePage />;
-    default:
-      return (
-        <div class="empty">
-          <h2>Página não encontrada</h2>
-          <button type="button" class="button" onClick={() => navigate('/')}>
-            Ir para o início
-          </button>
-        </div>
-      );
-  }
+  return (
+    <div class="empty">
+      <h2>Página não encontrada</h2>
+      <button type="button" class="button" onClick={() => navigate('/')}>
+        Ir para o início
+      </button>
+    </div>
+  );
 }
 
 function QueuePage() {
