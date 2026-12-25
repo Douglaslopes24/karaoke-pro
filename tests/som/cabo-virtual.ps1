@@ -4,9 +4,8 @@
 #>
 $ErrorActionPreference = 'Stop'
 
-choco install vb-cable --yes --no-progress --limit-output
-if ($LASTEXITCODE -notin 0, 1641, 3010) {
-    throw "O driver não instalou (código $LASTEXITCODE)."
+function Cabos {
+    @(Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue | Where-Object FriendlyName -like 'CABLE*')
 }
 
 Set-Service AudioEndpointBuilder -StartupType Automatic
@@ -14,17 +13,44 @@ Set-Service Audiosrv -StartupType Automatic
 Start-Service AudioEndpointBuilder
 Start-Service Audiosrv
 
+# O pacote confere a soma do arquivo do fabricante, mas o instalador dele espera um clique.
+choco install vb-cable --yes --no-progress --limit-output
+if ($LASTEXITCODE -notin 0, 1641, 3010) {
+    throw "O pacote não instalou (código $LASTEXITCODE)."
+}
+
+$pasta = Join-Path $env:ChocolateyInstall 'lib/vb-cable/tools'
+if ((Cabos).Count -lt 2) {
+    # Com o fabricante na lista de confiança, o driver entra sem perguntar nada.
+    foreach ($catalogo in Get-ChildItem $pasta -Recurse -Filter '*.cat') {
+        $assinatura = Get-AuthenticodeSignature $catalogo.FullName
+        if ($assinatura.SignerCertificate) {
+            $arquivo = Join-Path $env:RUNNER_TEMP "$($catalogo.BaseName).cer"
+            Export-Certificate -Cert $assinatura.SignerCertificate -FilePath $arquivo | Out-Null
+            Import-Certificate -FilePath $arquivo -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+        }
+    }
+
+    $instalador = Get-ChildItem $pasta -Recurse -Filter 'VBCABLE_Setup_x64.exe' | Select-Object -First 1
+    $processo = Start-Process $instalador.FullName -ArgumentList '-i', '-h' -PassThru
+    if (-not $processo.WaitForExit(60000)) {
+        $processo.Kill()
+        Write-Host 'O instalador do driver não terminou em um minuto.'
+    }
+}
+
 # Os dispositivos aparecem alguns segundos depois do driver.
 for ($i = 0; $i -lt 30; $i++) {
-    $cabos = Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue | Where-Object FriendlyName -like 'CABLE*'
-    if (@($cabos).Count -ge 2) {
-        $cabos | Format-Table FriendlyName, Status
+    if ((Cabos).Count -ge 2) {
+        Cabos | Format-Table FriendlyName, Status
         exit 0
     }
 
     Start-Sleep 1
 }
 
+Get-ChildItem $pasta -Recurse | Format-Table Name, Length
 Get-PnpDevice | Where-Object { $_.Class -in 'MEDIA', 'AudioEndpoint' } | Format-Table Class, FriendlyName, Status, Problem
 Get-Service Audiosrv, AudioEndpointBuilder | Format-Table
+Get-Content "$env:windir\INF\setupapi.dev.log" -Tail 60
 throw 'Os dispositivos do cabo virtual não apareceram.'
