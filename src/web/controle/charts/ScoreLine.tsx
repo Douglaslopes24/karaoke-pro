@@ -27,8 +27,10 @@ export function ScoreLine({ marks }: { marks: readonly PersonMark[] }) {
   const y = (total: number) => TOP + ((100 - total) / (100 - low)) * (HEIGHT - TOP - BOTTOM);
   const best = marks.reduce((top, m, i) => (m.total > marks[top]!.total ? i : top), 0);
   const last = marks.length - 1;
+  // O número fica em cima do ponto, sem sair do gráfico.
+  const labelAt = (index: number) => Math.min(width - LABEL / 2, Math.max(LABEL / 2, x(index)));
   // A maior e a última levam o número; se ficarem uma em cima da outra, só a maior.
-  const named = Math.abs(x(best) - x(last)) > LABEL ? [best, last] : [best];
+  const named = Math.abs(labelAt(best) - labelAt(last)) > LABEL ? [best, last] : [best];
   const mark = looked !== null ? marks[looked] : undefined;
   return (
     <div class="plot score-line voice-1">
@@ -58,7 +60,7 @@ export function ScoreLine({ marks }: { marks: readonly PersonMark[] }) {
               {marks.map((m, i) => (between >= ROOM_FOR_DOTS || named.includes(i) || i === looked) && <circle key={m.performanceId} class="score-dot" cx={x(i)} cy={y(m.total)} r={i === looked ? DOT + 1.5 : DOT} />)}
               {looked === null &&
                 named.map((i) => (
-                  <text key={i} x={Math.min(width - LABEL / 2, Math.max(LABEL / 2, x(i)))} y={y(marks[i]!.total) - 11} text-anchor="middle">
+                  <text key={i} x={labelAt(i)} y={y(marks[i]!.total) - 11} text-anchor="middle">
                     {points(marks[i]!.total)}
                   </text>
                 ))}
