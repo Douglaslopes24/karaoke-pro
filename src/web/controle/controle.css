@@ -92,7 +92,7 @@
 /* Estrutura: trilho, cardápio e fila --------------------------------------- */
 .app {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) auto / 96px minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
@@ -109,6 +109,7 @@
 }
 
 .navigation {
+  grid-row: 1 / -1;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -189,6 +190,255 @@
   scrollbar-color: var(--hover) transparent;
 }
 
+/* Palco: uma tira de papel do cartaz, com a música e os comandos ------------ */
+.deck {
+  position: relative;
+  display: grid;
+  grid-column: 2 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px 9px 9px;
+  background: var(--paper);
+  color: var(--black);
+}
+
+.deck :focus-visible {
+  outline-color: var(--black);
+}
+
+.deck-song {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  text-align: left;
+}
+
+.deck-cover {
+  flex: none;
+  width: 54px;
+}
+
+.deck-cover .poster {
+  border-radius: 3px;
+}
+
+.deck-text {
+  display: grid;
+  min-width: 0;
+  font-size: 0.88rem;
+}
+
+.deck-text strong {
+  font: 850 1.5rem/1.02 var(--display);
+  text-transform: uppercase;
+}
+
+.deck-text > span {
+  color: #5d5349;
+}
+
+.deck-text .deck-label {
+  color: #b3164a;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.deck-problem {
+  grid-column: 1 / -1;
+  margin: -9px -14px 0 -9px;
+  padding: 7px 14px;
+  background: var(--warn);
+  font-size: 0.88rem;
+  font-weight: 620;
+}
+
+/* O tempo da música em tinta de cartaz, na borda de cima. */
+.deck-line {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: var(--fountain);
+  transform-origin: left;
+  pointer-events: none;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.play {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--black);
+  color: var(--yellow);
+  transition: transform 0.12s var(--ease);
+}
+
+.play:active {
+  transform: scale(0.92);
+}
+
+.deck-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--touch);
+  height: var(--touch);
+  border-radius: 50%;
+  transition:
+    background 0.15s,
+    opacity 0.15s;
+}
+
+.deck-button:disabled {
+  opacity: 0.28;
+}
+
+.progress,
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.progress .numbers {
+  min-width: 2.6em;
+  font-size: 0.92rem;
+  font-weight: 620;
+}
+
+.progress .numbers:last-child {
+  text-align: right;
+}
+
+.volume svg {
+  flex: none;
+}
+
+.deck .slider::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, var(--black) var(--value), #d6ccbb var(--value));
+}
+
+.deck .slider::-moz-range-track {
+  background: linear-gradient(to right, var(--black) var(--value), #d6ccbb var(--value));
+}
+
+.deck .slider::-webkit-slider-thumb {
+  background: var(--black);
+  box-shadow: none;
+}
+
+.deck .slider::-moz-range-thumb {
+  background: var(--black);
+}
+
+.deck .slider:disabled {
+  opacity: 1;
+}
+
+.deck .slider:disabled::-webkit-slider-thumb {
+  visibility: hidden;
+}
+
+.deck .slider:disabled::-moz-range-thumb {
+  visibility: hidden;
+}
+
+.deck-summary {
+  color: #5d5349;
+  font-size: 0.95rem;
+}
+
+.deck.wide {
+  grid-template-columns: minmax(200px, 1.1fr) auto minmax(0, 1.7fr) minmax(130px, 200px);
+  gap: 22px;
+  padding: 11px 24px 11px 11px;
+}
+
+.deck.wide .deck-problem {
+  margin: -11px -24px 0 -11px;
+  padding-left: 24px;
+}
+
+@media (hover: hover) {
+  .deck-button:hover:not(:disabled) {
+    background: rgb(20 16 19 / 0.1);
+  }
+}
+
+/* A folha do palco volta às cores da noite. */
+.deck .overlay {
+  color: var(--text);
+}
+
+.deck .overlay :focus-visible {
+  outline-color: var(--accent);
+}
+
+.stage-sheet .sheet-body {
+  display: grid;
+  gap: 20px;
+}
+
+.stage-sheet .transport {
+  justify-content: center;
+  gap: 22px;
+}
+
+.stage-sheet .play {
+  width: 76px;
+  height: 76px;
+  background: var(--accent);
+  color: var(--black);
+}
+
+.stage-sheet .deck-button {
+  width: 60px;
+  height: 60px;
+  background: var(--raised);
+}
+
+.stage-sheet .slider::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, var(--accent) var(--value), var(--hover) var(--value));
+}
+
+.stage-sheet .slider::-moz-range-track {
+  background: linear-gradient(to right, var(--accent) var(--value), var(--hover) var(--value));
+}
+
+.stage-sheet .slider::-webkit-slider-thumb {
+  background: var(--paper);
+}
+
+.stage-sheet .slider::-moz-range-thumb {
+  background: var(--paper);
+}
+
+.stage-sheet .button {
+  justify-self: center;
+}
+
+.stage-people {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-2);
+}
+
+.stage-volumes {
+  display: grid;
+  gap: 8px;
+}
+
 .offline {
   position: fixed;
   top: calc(12px + env(safe-area-inset-top));
@@ -222,7 +472,7 @@
 
 @media (max-width: 699px) {
   .app {
-    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr);
   }
 
   .content {
@@ -230,8 +480,13 @@
     padding: 20px 16px 28px;
   }
 
-  .navigation {
+  .deck {
     grid-row: 2;
+    grid-column: 1;
+  }
+
+  .navigation {
+    grid-row: 3;
     flex-direction: row;
     gap: 0;
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));

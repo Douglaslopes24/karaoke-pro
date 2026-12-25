@@ -40,7 +40,14 @@ internal static partial class LibraryApi
             }
 
             var reference = songs.Reference(id);
-            return Results.Json(new { song, reference = reference is null ? null : new { reference.Source, reference.Parts, reference.NoteCount, reference.Problem } }, KaraokePro.Core.Settings.SettingsStore.Json);
+            return Results.Json(
+                new
+                {
+                    song,
+                    reference = reference is null ? null : new { reference.Source, reference.Parts, reference.NoteCount, reference.Problem },
+                    lyricsOffsetMs = songs.Media(id)?.LyricsOffsetMs ?? 0,
+                },
+                KaraokePro.Core.Settings.SettingsStore.Json);
         }).RequireRole(DeviceRole.Guest);
 
         app.MapPut("/api/songs/{id:long}/favorite", (long id, long? participant, SongRepository songs) =>

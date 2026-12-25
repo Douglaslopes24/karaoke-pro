@@ -2,9 +2,10 @@ import { useState } from 'preact/hooks';
 import { ChevronRight, Heart, ListMusic, LogOut, MicVocal } from 'lucide-preact';
 import { realtime } from '@/realtime';
 import { navigate } from '@/router';
-import { leave, renameDevice, session } from '@/session';
+import { isOperator, leave, renameDevice, session } from '@/session';
 import { confirm, run } from '@/ui/controls';
 import { FullscreenButton, InstallGuide } from '../parts/Install';
+import { PartySettings } from '../parts/PartySettings';
 
 const ROLES = { display: 'Televisão', guest: 'Convidado: escolhe músicas e cuida dos próprios pedidos', operator: 'Operador: controla a fila e a música', admin: 'Administrador' };
 
@@ -41,6 +42,7 @@ export function MorePage() {
           </li>
         ))}
       </ul>
+      {isOperator.value && <PartySettings />}
       <section class="block">
         <h2>Este aparelho</h2>
         <form

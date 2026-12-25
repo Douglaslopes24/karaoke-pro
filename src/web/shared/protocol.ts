@@ -98,6 +98,8 @@ export interface Song {
 export interface SongDetails {
   song: Song;
   reference: { source: string; parts: number; noteCount: number; problem: string | null } | null;
+  /** Correção da letra em relação ao som; positiva, a letra aparece mais tarde. */
+  lyricsOffsetMs: number;
 }
 
 export interface Artist {
@@ -155,6 +157,65 @@ export interface Playlist {
   covers: string[];
 }
 
+export type StagePhase = 'idle' | 'announcing' | 'playing' | 'paused' | 'results';
+
+/** Ponto da música num instante do relógio do servidor; cada aparelho calcula o resto. */
+export interface StagePosition {
+  ms: number;
+  at: number;
+  moving: boolean;
+}
+
+export interface StageState {
+  phase: StagePhase;
+  /** Muda a cada apresentação e a cada recomeço da mesma música. */
+  take: number;
+  item: QueueItem | null;
+  durationMs: number;
+  position: StagePosition | null;
+  /** Fim da contagem, no relógio do servidor. Nulo: espera alguém tocar. */
+  continuesAt: number | null;
+  loading: boolean;
+  problem: string | null;
+}
+
+export type AudioConnection = 'unknown' | 'jack' | 'usb' | 'bluetooth' | 'hdmi' | 'asio' | 'virtual';
+
+export interface SoundState {
+  musicVolume: number;
+  guideVolume: number;
+  device: string | null;
+  connection: AudioConnection | null;
+  exclusive: boolean;
+  latencyMs: number;
+  problem: string | null;
+}
+
+export interface AudioDevice {
+  id: string;
+  name: string;
+  connection: AudioConnection;
+  channels: number;
+  sampleRate: number;
+  isDefault: boolean;
+}
+
+export type NameOrder = 'auto' | 'artistFirst' | 'titleFirst';
+
+export interface ImportState {
+  folders: { path: string; order: NameOrder; present: boolean }[];
+  demoSongs: boolean;
+  scan: {
+    running: boolean;
+    progress: { total: number; done: number; added: number; updated: number; failed: number } | null;
+    last: { songs: number; added: number; updated: number; restored: number; missing: number; failed: number; absentFolders: string[] } | null;
+    finishedAt: string | null;
+    error: string | null;
+  };
+  hasMediaTools: boolean;
+  hasSoundFont: boolean;
+}
+
 export interface Topics {
   server: ServerState;
   pairing: PairingState;
@@ -164,4 +225,8 @@ export interface Topics {
   participants: Participant[];
   playlists: Playlist[];
   library: { songs: number; version: number };
+  stage: StageState;
+  sound: SoundState;
+  import: ImportState;
+  'audio-devices': { outputs: AudioDevice[] };
 }

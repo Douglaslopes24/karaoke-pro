@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { signal } from '@preact/signals';
 import { Heart, House, ListMusic, MicVocal, MoreHorizontal, Music2, Rows3, Users, WifiOff } from 'lucide-preact';
 import { realtime } from '@/realtime';
 import { match, navigate, path } from '@/router';
@@ -12,20 +11,15 @@ import { MorePage } from './pages/More';
 import { PairPage } from './pages/Pair';
 import { PeoplePage } from './pages/People';
 import { PlaylistPage, PlaylistsPage } from './pages/Playlists';
+import { Deck } from './parts/Deck';
 import { QueueList } from './parts/Queue';
 import { SongSheet } from './parts/SongSheet';
-import { opened } from './state';
+import { opened, wide } from './state';
 
 // Estas três ficam sempre assinadas: trocar de tela não pode piscar nem esperar a rede.
 const queue = realtime.topic('queue');
 realtime.topic('participants');
 realtime.topic('playlists');
-
-const wideQuery = matchMedia('(min-width: 1000px)');
-const wide = signal(wideQuery.matches);
-wideQuery.addEventListener('change', () => {
-  wide.value = wideQuery.matches;
-});
 
 const TABS = [
   { to: '/', label: 'Início', icon: House, only: '' },
@@ -60,6 +54,7 @@ export function App() {
           </div>
         </aside>
       )}
+      <Deck />
       {realtime.status.value === 'offline' && (
         <div class="offline" role="status">
           <WifiOff size={18} /> Sem conexão com o karaokê. Tentando voltar…

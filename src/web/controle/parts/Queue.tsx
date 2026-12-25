@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ChevronsUp, GripVertical, ListMusic, ListPlus, Pencil, Trash2 } from 'lucide-preact';
+import { ChevronsUp, GripVertical, ListMusic, ListPlus, Pencil, Play, Trash2 } from 'lucide-preact';
 import { api } from '@/api';
 import { count } from '@/format';
 import type { QueueItem } from '@/protocol';
@@ -68,6 +68,13 @@ function QueueRow({ item, index, last, order, dragging, offset, onGrab }: RowPro
   const canEdit = isOperator.value || mine;
   const people = item.singers.map((s) => s.participant);
   const move = (beforeId: number | null) => run(() => api.post(`/api/queue/${item.id}/move`, { beforeId }));
+  const singNow = async () => {
+    const current = realtime.topic('stage').value;
+    const busy = current?.phase === 'playing' || current?.phase === 'paused';
+    if (!busy || (await confirm('Trocar a música agora?', `${current.item?.song.title} termina aqui e ${item.song.title} vai para o palco.`, 'Trocar'))) {
+      await run(() => api.post('/api/stage/start', { itemId: item.id }));
+    }
+  };
 
   return (
     <li class={`queue-row ${dragging ? 'dragging' : ''} ${menu ? 'open' : ''}`} style={dragging ? { transform: `translateY(${offset}px)` } : undefined}>
@@ -105,6 +112,11 @@ function QueueRow({ item, index, last, order, dragging, offset, onGrab }: RowPro
           >
             <Pencil size={16} /> Mudar quem canta
           </button>
+          {isOperator.value && (
+            <button type="button" class="button small" onClick={() => void singNow()}>
+              <Play size={16} /> Cantar agora
+            </button>
+          )}
           {isOperator.value && index > 0 && (
             <button type="button" class="button small" onClick={() => void move(order[0]!.id).then(() => setMenu(false))}>
               <ChevronsUp size={16} /> Passar na frente
