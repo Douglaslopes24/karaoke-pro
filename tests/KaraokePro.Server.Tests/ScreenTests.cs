@@ -12,8 +12,34 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace KaraokePro.Server.Tests;
 
+/// <summary>Dois vídeos feitos uma vez só para todos os testes: um que a tela conhece e um antigo.</summary>
+public sealed class SampleVideos : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("karaokepro-videos-").FullName;
+
+    public SampleVideos()
+    {
+        Make("Ana - Pronto.webm", "libvpx", "libopus");
+        Make("Bia - Antigo.avi", "mpeg4", "libmp3lame");
+    }
+
+    public void CopyTo(string folder)
+    {
+        foreach (var file in Directory.EnumerateFiles(_folder))
+        {
+            File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+        }
+    }
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private void Make(string name, string video, string audio) => SampleFiles.Ffmpeg(
+        "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=4", "-f", "lavfi", "-i", "sine=f=400:d=4",
+        "-c:v", video, "-b:v", "300k", "-c:a", audio, Path.Combine(_folder, name));
+}
+
 /// <summary>O que a televisão recebe: letra, vídeo no formato dela e ajustes da tela.</summary>
-public sealed class ScreenTests : IAsyncLifetime
+public sealed class ScreenTests(SampleVideos videos) : IClassFixture<SampleVideos>, IAsyncLifetime
 {
     // O VP8 é o único formato que o FFmpeg de qualquer computador de teste sabe gravar.
     private static readonly string[] Plays = ["vp8", "vp9", "formato-do-futuro"];
@@ -28,8 +54,7 @@ public sealed class ScreenTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         var music = Directory.CreateDirectory(Path.Combine(_folder, "musicas")).FullName;
-        Video(Path.Combine(music, "Ana - Pronto.webm"), "libvpx", "libopus", 4);
-        Video(Path.Combine(music, "Bia - Antigo.avi"), "mpeg4", "libmp3lame", 4);
+        videos.CopyTo(music);
         SampleFiles.Wav(Path.Combine(music, "Caio - Letra.wav"), 20);
         await File.WriteAllTextAsync(Path.Combine(music, "Caio - Letra.lrc"), SampleFiles.Lrc(6));
         SampleFiles.Wav(Path.Combine(music, "Duda - Imagens.wav"), 20);
@@ -78,13 +103,12 @@ public sealed class ScreenTests : IAsyncLifetime
     public async Task Video_antigo_e_convertido_na_fila_e_a_musica_espera_por_ele()
     {
         await using var socket = await TurnOnAsync(Plays);
-        var videos = _server.Get<VideoStore>();
         await AddAsync("Antigo");
         await _tablet.PostAsync("/api/stage/play");
         await UntilStageAsync(s => s is { Phase: StagePhase.Playing, Position.Moving: true });
 
         // A música só começou depois que o vídeo estava pronto.
-        Assert.Equal(1, videos.Usage().Files);
+        Assert.Equal(1, _server.Get<VideoStore>().Usage().Files);
         var url = (await SheetAsync()).GetProperty("video").GetProperty("url").GetString()!;
         using var response = await _tv.Http.GetAsync(url);
         Assert.Equal("video/webm", response.Content.Headers.ContentType!.MediaType);
@@ -150,6 +174,19 @@ public sealed class ScreenTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Arquivo_cujo_tempo_nao_comeca_em_zero_leva_a_diferenca()
+    {
+        var path = Path.Combine(_server.Music, "Eva - Recorte.webm");
+        SampleFiles.Ffmpeg("-itsoffset", "0.5", "-i", Path.Combine(_server.Music, "Ana - Pronto.webm"), "-map", "0", "-c", "copy", path);
+        _server.Get<LibraryService>().RequestScan();
+        await _server.UntilAsync(() => _server.Get<SongRepository>().Count() == 5, "a música nova");
+        await using var socket = await TurnOnAsync(Plays);
+        await PlayAsync("Recorte");
+        var video = (await SheetAsync(s => s.GetProperty("video").ValueKind == JsonValueKind.Object)).GetProperty("video");
+        Assert.InRange(video.GetProperty("gapMs").GetInt32(), 480, 510);
+    }
+
+    [Fact]
     public async Task Imagens_cdg_chegam_inteiras()
     {
         await PlayAsync("Imagens");
@@ -170,10 +207,6 @@ public sealed class ScreenTests : IAsyncLifetime
         var screen = await socket.StateAsync("screen", s => s.GetProperty("margin").GetInt32() == 3);
         Assert.Equal((130, 80), (screen.GetProperty("lyricsSize").GetInt32(), screen.GetProperty("pictureLagMs").GetInt32()));
     }
-
-    private static void Video(string path, string video, string audio, int seconds) => SampleFiles.Ffmpeg(
-        "-f", "lavfi", "-i", $"testsrc2=s=160x120:r=25:d={seconds}", "-f", "lavfi", "-i", $"sine=f=400:d={seconds}",
-        "-c:v", video, "-b:v", "300k", "-c:a", audio, path);
 
     private SongSummary Song(string title) => _server.Get<SongRepository>().Search(new SongQuery()).Items.Single(s => s.Title == title);
 

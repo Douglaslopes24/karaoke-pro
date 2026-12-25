@@ -61,7 +61,7 @@ public sealed class VideoTests : IDisposable
     public async Task Video_de_dvd_sai_com_a_proporcao_certa_e_sem_linhas_alternadas()
     {
         var source = Path.Combine(_folder, "dvd.mpg");
-        SampleFiles.Ffmpeg("-f", "lavfi", "-i", "testsrc2=s=720x480:r=50:d=2", "-vf", "tinterlace=interleave_top,setsar=8/9", "-flags", "+ilme+ildct", "-c:v", "mpeg2video", "-b:v", "4M", source);
+        SampleFiles.Ffmpeg("-f", "lavfi", "-i", "testsrc2=s=720x480:r=50:d=2", "-vf", "tinterlace=mode=interleave_top,setsar=8/9", "-flags", "+ilme+ildct", "-c:v", "mpeg2video", "-b:v", "4M", source);
         var info = (await Signal.Tools.ProbeAsync(source))!;
         Assert.True(info.IsInterlaced);
 
@@ -125,7 +125,7 @@ public sealed class VideoTests : IDisposable
     /// <summary>Quando a imagem clareia, na linha de tempo que o navegador usa.</summary>
     private static double FlashAt(string path)
     {
-        using var process = Process.Start(MediaTools.StartInfo(Signal.Tools.Ffmpeg!, ["-hide_banner", "-nostdin", "-loglevel", "error", "-i", path, "-vf", "fps=200:start_time=0,scale=1:1,format=gray", "-f", "rawvideo", "pipe:1"]))!;
+        using var process = Process.Start(MediaTools.StartInfo(Signal.Tools.Ffmpeg!, ["-hide_banner", "-nostdin", "-loglevel", "error", "-copyts", "-i", path, "-vf", "fps=200:start_time=0,scale=1:1,format=gray", "-f", "rawvideo", "pipe:1"]))!;
         using var frames = new MemoryStream();
         process.StandardOutput.BaseStream.CopyTo(frames);
         process.WaitForExit();

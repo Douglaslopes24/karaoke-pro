@@ -75,7 +75,8 @@ public sealed class VideoConverter(MediaTools tools)
         var rate = info.FrameRate is >= 5 and <= 60 ? info.FrameRateText! : info.FrameRate > 60 ? "60" : "30";
         return string.Join(',',
             "yadif=deint=interlaced",
-            $"fps={rate}",
+            // A imagem pode começar depois do som: o primeiro quadro preenche esse tempo.
+            $"fps={rate}:start_time=0",
             // DVDs guardam pontos que não são quadrados; a televisão precisa deles já corrigidos.
             "scale=trunc(iw*sar/2)*2:trunc(ih/2)*2",
             "setsar=1",
@@ -121,9 +122,12 @@ public sealed class VideoConverter(MediaTools tools)
                 }
             }
         }
-        catch (TimeoutException)
+        catch (Exception error) when (error is TimeoutException or OperationCanceledException)
         {
+            // Só segue quando o FFmpeg soltar os arquivos: eles vão ser apagados.
             MediaTools.KillQuietly(process);
+            process.WaitForExit(5000);
+            cancellation.ThrowIfCancellationRequested();
             return "O FFmpeg parou de responder.";
         }
 

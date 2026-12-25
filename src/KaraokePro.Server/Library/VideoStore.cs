@@ -24,8 +24,9 @@ public enum VideoStatus
 
 /// <param name="Path">O arquivo que a televisão deve receber.</param>
 /// <param name="Version">Muda quando o arquivo muda; vai no endereço para o navegador não usar um antigo.</param>
+/// <param name="StartMs">Tempo escrito no começo do arquivo. O som é contado do zero; o navegador, daqui.</param>
 /// <param name="Percent">Andamento enquanto é preparado.</param>
-public sealed record VideoState(VideoStatus Status, string Path = "", string ContentType = "", string Version = "", int Percent = 0, string? Problem = null);
+public sealed record VideoState(VideoStatus Status, string Path = "", string ContentType = "", string Version = "", double StartMs = 0, int Percent = 0, string? Problem = null);
 
 /// <summary>
 /// Os vídeos na forma em que a televisão consegue mostrar. O que ela já entende sai do arquivo
@@ -89,7 +90,7 @@ public sealed class VideoStore
         var plan = PlanFor(key, info);
         if (plan.Step == VideoStep.Direct)
         {
-            return new VideoState(VideoStatus.Ready, file.Path, plan.ContentType, key);
+            return new VideoState(VideoStatus.Ready, file.Path, plan.ContentType, key, info.StartMs);
         }
 
         return FindPrepared(key, plan) is { } ready

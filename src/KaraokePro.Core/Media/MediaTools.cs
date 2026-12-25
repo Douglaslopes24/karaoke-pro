@@ -10,6 +10,9 @@ public sealed record MediaInfo
 {
     public required double DurationMs { get; init; }
 
+    /// <summary>Tempo escrito no começo do arquivo, que nem sempre é zero: o som é contado a partir dele.</summary>
+    public double StartMs { get; init; }
+
     public required string Container { get; init; }
 
     public string? AudioCodec { get; init; }
@@ -77,7 +80,7 @@ public sealed class MediaTools(string? ffmpeg, string? ffprobe)
 
         var output = await RunAsync(
             Ffprobe,
-            ["-v", "error", "-show_entries", "format=duration,format_name:stream=index,codec_type,codec_name,pix_fmt,width,height,duration,avg_frame_rate,field_order:stream_disposition=attached_pic", "-of", "json", path],
+            ["-v", "error", "-show_entries", "format=duration,format_name,start_time:stream=index,codec_type,codec_name,pix_fmt,width,height,duration,avg_frame_rate,field_order:stream_disposition=attached_pic", "-of", "json", path],
             null,
             cancellation);
         if (output.ExitCode != 0)
@@ -100,6 +103,7 @@ public sealed class MediaTools(string? ffmpeg, string? ffprobe)
         return new MediaInfo
         {
             DurationMs = seconds * 1000,
+            StartMs = Math.Max(0, Number(format, "start_time") ?? 0) * 1000,
             Container = Text(format, "format_name") ?? "",
             AudioCodec = Text(audio, "codec_name"),
             VideoCodec = Text(video, "codec_name"),

@@ -11,7 +11,7 @@ namespace KaraokePro.Server.Stage;
 /// <param name="Video">Nulo se a música não tem vídeo ou se ele ainda não está pronto.</param>
 public sealed record SongSheet(long Take, long SongId, JsonElement? Lyrics, bool Split, SheetVideo? Video, string? VideoProblem, string? Cdg);
 
-/// <param name="GapMs">Quanto o vídeo está adiantado em relação ao áudio, quando são arquivos separados.</param>
+/// <param name="GapMs">O que somar ao ponto da música para achar o ponto do vídeo.</param>
 public sealed record SheetVideo(string Url, int GapMs);
 
 public sealed class SongSheets(SongRepository songs, VideoStore videos, StageService stage)
@@ -35,7 +35,7 @@ public sealed class SongSheets(SongRepository songs, VideoStore videos, StageSer
             media.Id,
             lyrics is null ? null : JsonDocument.Parse(lyrics.ToJson()).RootElement,
             lyrics is not null && VoicePlan.HasSimultaneousVoices(lyrics),
-            video.Status == VideoStatus.Ready ? new SheetVideo($"/media/songs/{media.Id}/video?v={video.Version}", media.VideoGapMs) : null,
+            video.Status == VideoStatus.Ready ? new SheetVideo($"/media/songs/{media.Id}/video?v={video.Version}", media.VideoGapMs + (int)Math.Round(video.StartMs)) : null,
             video.Problem,
             media.Find(SongFileRole.Cdg) is { } cdg ? $"/media/songs/{media.Id}/cdg?v={cdg.ModifiedAt.ToUnixTimeSeconds()}" : null);
     }
