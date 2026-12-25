@@ -12,6 +12,9 @@
     <ProjectReference Include="../../src/KaraokePro.Core/KaraokePro.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../ferramentas/Demonstracao/MidiWriter.cs" Link="MidiWriter.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

@@ -129,6 +129,78 @@ public sealed class SongRepository(Database database)
         r => new SongReference(r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.GetString(3), r.Text(4), r.GetString(5)),
         ("$id", songId)));
 
+    /// <summary>Letra com tempos no JSON de <see cref="Music.Lyrics"/>; nula quando não há.</summary>
+    public string? LyricsData(long songId) => database.Read(c => c.Scalar<string>("SELECT data FROM song_lyrics WHERE song_id = $id", ("$id", songId)));
+
+    public SongMedia? Media(long songId) => database.Read(c =>
+    {
+        var files = c.Query(
+            "SELECT role, path, size, modified_at FROM song_files WHERE song_id = $id",
+            r => new SongFile(DbEnum.Parse<SongFileRole>(r.GetString(0)), r.GetString(1), r.GetInt64(2), r.Instant(3)),
+            ("$id", songId));
+        return c.QueryFirst(
+            "SELECT id, media, lyrics, duration_ms, available, gain_db, measured, video_gap_ms, lyrics_offset_ms FROM songs WHERE id = $id",
+            r => new SongMedia
+            {
+                Id = r.GetInt64(0),
+                Media = DbEnum.Parse<MediaKind>(r.GetString(1)),
+                Lyrics = DbEnum.Parse<LyricsKind>(r.GetString(2)),
+                DurationMs = r.GetInt32(3),
+                Available = r.Flag(4),
+                GainDb = r.Real(5),
+                Measured = r.Flag(6),
+                VideoGapMs = r.GetInt32(7),
+                LyricsOffsetMs = r.GetInt32(8),
+                Files = files,
+            },
+            ("$id", songId));
+    });
+
+    /// <summary>Guarda o que só a decodificação completa revela: a duração exata e o volume.</summary>
+    public void SetMeasured(long songId, int durationMs, double? gainDb)
+    {
+        var isDifferent = database.Write(c =>
+        {
+            var old = c.Scalar<int>("SELECT duration_ms FROM songs WHERE id = $id", ("$id", songId));
+            c.Execute(
+                "UPDATE songs SET duration_ms = $d, gain_db = $g, measured = 1 WHERE id = $id",
+                ("$id", songId), ("$d", durationMs), ("$g", gainDb));
+            return Math.Abs(old - durationMs) >= 1000;
+        });
+        if (isDifferent)
+        {
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Correção feita à mão. A partir daqui a varredura não troca mais os textos desta música.</summary>
+    public bool Edit(long songId, SongEdit edit)
+    {
+        var found = database.Write(c =>
+        {
+            var artistId = ArtistId(c, edit.Artist);
+            var changed = c.Execute(
+                """
+                UPDATE songs SET title = $title, sort_key = $sort, artist_id = $artist, album_id = $album, genre = $genre, year = $year,
+                    lyrics_offset_ms = $offset, edited = 1, updated_at = $now WHERE id = $id
+                """,
+                ("$id", songId), ("$title", edit.Title.Trim()), ("$sort", TextKey.Of(edit.Title)), ("$artist", artistId), ("$album", AlbumId(c, artistId, edit.Album)),
+                ("$genre", string.IsNullOrWhiteSpace(edit.Genre) ? null : edit.Genre.Trim()), ("$year", edit.Year), ("$offset", edit.LyricsOffsetMs), ("$now", DateTimeOffset.UtcNow)) > 0;
+            if (changed)
+            {
+                Index(c, songId, null);
+            }
+
+            return changed;
+        });
+        if (found)
+        {
+            Changed?.Invoke();
+        }
+
+        return found;
+    }
+
     public Page<Artist> Artists(string? text = null, string? letter = null, int offset = 0, int limit = 100)
     {
         var where = new List<string> { "s.available = 1" };
@@ -209,20 +281,27 @@ public sealed class SongRepository(Database database)
 
         var artistId = ArtistId(c, draft.Artist);
         var albumId = AlbumId(c, artistId, draft.Album);
+        // Se o som é o mesmo, a duração e o volume já medidos continuam valendo.
+        var sound = draft.Files.FirstOrDefault(f => f.Role is SongFileRole.Audio) ?? draft.Files.FirstOrDefault(f => f.Role is SongFileRole.Midi or SongFileRole.Video);
+        var isSameSound = sound is not null && c.Scalar<int>(
+            "SELECT COUNT(*) FROM song_files f JOIN songs s ON s.id = f.song_id WHERE s.source_key = $k AND s.measured = 1 AND f.size = $size AND f.modified_at = $mod AND f.role = $role",
+            ("$k", draft.SourceKey), ("$size", sound.Size), ("$mod", sound.ModifiedAt), ("$role", DbEnum.Text(sound.Role))) > 0;
         var id = c.Insert(
             """
-            INSERT INTO songs (source_key, title, sort_key, artist_id, album_id, genre, year, language, duration_ms, media, lyrics, cover, gain_db, available, added_at, updated_at)
-            VALUES ($k, $title, $sort, $artist, $album, $genre, $year, $lang, $dur, $media, $lyrics, $cover, $gain, 1, $now, $now)
+            INSERT INTO songs (source_key, signature, title, sort_key, artist_id, album_id, genre, year, language, duration_ms, media, lyrics, cover, video_gap_ms, available, added_at, updated_at)
+            VALUES ($k, $signature, $title, $sort, $artist, $album, $genre, $year, $lang, $dur, $media, $lyrics, $cover, $gap, 1, $now, $now)
             ON CONFLICT (source_key) DO UPDATE SET
-                title = excluded.title, sort_key = excluded.sort_key, artist_id = excluded.artist_id, album_id = excluded.album_id,
-                genre = excluded.genre, year = excluded.year, language = excluded.language, duration_ms = excluded.duration_ms,
-                media = excluded.media, lyrics = excluded.lyrics, cover = excluded.cover, gain_db = excluded.gain_db,
+                signature = excluded.signature, title = excluded.title, sort_key = excluded.sort_key, artist_id = excluded.artist_id, album_id = excluded.album_id,
+                genre = excluded.genre, year = excluded.year, language = excluded.language,
+                duration_ms = CASE WHEN $same THEN duration_ms ELSE excluded.duration_ms END,
+                gain_db = CASE WHEN $same THEN gain_db END, measured = CASE WHEN $same THEN measured ELSE 0 END,
+                media = excluded.media, lyrics = excluded.lyrics, cover = excluded.cover, video_gap_ms = excluded.video_gap_ms,
                 available = 1, updated_at = excluded.updated_at;
             SELECT id FROM songs WHERE source_key = $k
             """,
-            ("$k", draft.SourceKey), ("$title", draft.Title), ("$sort", TextKey.Of(draft.Title)), ("$artist", artistId), ("$album", albumId),
+            ("$k", draft.SourceKey), ("$signature", draft.Signature), ("$same", isSameSound), ("$title", draft.Title), ("$sort", TextKey.Of(draft.Title)), ("$artist", artistId), ("$album", albumId),
             ("$genre", draft.Genre), ("$year", draft.Year), ("$lang", draft.Language), ("$dur", draft.DurationMs),
-            ("$media", DbEnum.Text(draft.Media)), ("$lyrics", DbEnum.Text(draft.Lyrics)), ("$cover", draft.Cover), ("$gain", draft.GainDb), ("$now", now));
+            ("$media", DbEnum.Text(draft.Media)), ("$lyrics", DbEnum.Text(draft.Lyrics)), ("$cover", draft.Cover), ("$gap", draft.VideoGapMs), ("$now", now));
 
         c.Execute("DELETE FROM song_files WHERE song_id = $id", ("$id", id));
         foreach (var file in draft.Files)
@@ -239,6 +318,12 @@ public sealed class SongRepository(Database database)
                 "INSERT INTO song_references (song_id, source, parts, note_count, hash, problem, data, created_at) VALUES ($id, $source, $parts, $notes, $hash, $problem, $data, $now)",
                 ("$id", id), ("$source", reference.Source), ("$parts", reference.Parts), ("$notes", reference.NoteCount),
                 ("$hash", reference.Hash), ("$problem", reference.Problem), ("$data", reference.Data), ("$now", now));
+        }
+
+        c.Execute("DELETE FROM song_lyrics WHERE song_id = $id", ("$id", id));
+        if (draft.LyricsData is { } lyrics)
+        {
+            c.Execute("INSERT INTO song_lyrics (song_id, data) VALUES ($id, $data)", ("$id", id), ("$data", lyrics));
         }
 
         Index(c, id, draft.LyricsText);

@@ -83,7 +83,11 @@ public sealed record SongSummary
 /// <summary>Uma música pronta para gravar, montada pela importação.</summary>
 public sealed record SongDraft
 {
+    /// <summary>Pasta e nome sem extensão: trocar o MP3 por um FLAC não cria outra música.</summary>
     public required string SourceKey { get; init; }
+
+    /// <summary>Resumo dos arquivos lidos; igual na próxima varredura, nada precisa ser relido.</summary>
+    public string Signature { get; init; } = "";
 
     public required string Title { get; init; }
 
@@ -106,14 +110,52 @@ public sealed record SongDraft
     /// <summary>Texto da letra sem tempos, para a busca por trecho.</summary>
     public string LyricsText { get; init; } = "";
 
+    /// <summary>Letra com tempos, no JSON de <see cref="Music.Lyrics"/>.</summary>
+    public string? LyricsData { get; init; }
+
     public string? Cover { get; init; }
 
-    public double? GainDb { get; init; }
+    /// <summary>Quanto o vídeo está adiantado em relação ao áudio separado.</summary>
+    public int VideoGapMs { get; init; }
 
     public IReadOnlyList<SongFile> Files { get; init; } = [];
 
     public SongReference? Reference { get; init; }
 }
+
+/// <summary>O que é preciso para tocar uma música.</summary>
+public sealed record SongMedia
+{
+    public required long Id { get; init; }
+
+    public required MediaKind Media { get; init; }
+
+    public required LyricsKind Lyrics { get; init; }
+
+    public required int DurationMs { get; init; }
+
+    public required bool Available { get; init; }
+
+    /// <summary>Correção de volume; nula enquanto a música não foi medida.</summary>
+    public double? GainDb { get; init; }
+
+    public bool Measured { get; init; }
+
+    public int VideoGapMs { get; init; }
+
+    /// <summary>Ajuste feito à mão: positivo atrasa a letra e a melodia.</summary>
+    public int LyricsOffsetMs { get; init; }
+
+    public IReadOnlyList<SongFile> Files { get; init; } = [];
+
+    /// <summary>De onde sai o som.</summary>
+    public SongFile? Sound => Find(SongFileRole.Audio) ?? Find(SongFileRole.Midi) ?? Find(SongFileRole.Video);
+
+    public SongFile? Find(SongFileRole role) => Files.FirstOrDefault(f => f.Role == role);
+}
+
+/// <summary>Correção feita à mão no painel.</summary>
+public sealed record SongEdit(string Title, string Artist, string? Album, string? Genre, int? Year, int LyricsOffsetMs);
 
 /// <summary>Melodia de referência como está no banco. <paramref name="Problem"/> diz por que ela não serve.</summary>
 public sealed record SongReference(string Source, int Parts, int NoteCount, string Hash, string? Problem, string Data);
