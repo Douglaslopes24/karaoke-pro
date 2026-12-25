@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Instala o VB-CABLE no computador do CI: o que toca em "CABLE Input" é ouvido em "CABLE Output".
+  Instala o VB-CABLE no computador do CI: o que toca na saída dele é ouvido na entrada.
 #>
 $ErrorActionPreference = 'Stop'
 
 function Cabos {
-    @(Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue | Where-Object FriendlyName -like 'CABLE*')
+    @(Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue | Where-Object FriendlyName -like '*VB-Audio Virtual Cable*')
 }
 
 Set-Service AudioEndpointBuilder -StartupType Automatic

@@ -83,6 +83,6 @@ jobs:
 
       - name: Tocar e ouvir pelo Windows
         env:
-          KARAOKE_SAIDA: CABLE Input
-          KARAOKE_ENTRADA: CABLE Output
+          KARAOKE_SAIDA: VB-Audio Virtual Cable
+          KARAOKE_ENTRADA: VB-Audio Virtual Cable
         run: dotnet test tests/KaraokePro.Audio.Tests --configuration Release --filter "Category=SomDeVerdade" --logger "console;verbosity=detailed"

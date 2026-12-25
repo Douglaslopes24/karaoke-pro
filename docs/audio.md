@@ -50,8 +50,8 @@ Os testes comuns usam dispositivos simulados com relógio controlado. Os da cate
 `SomDeVerdade` tocam e ouvem pelo Windows e precisam de uma saída ligada a uma entrada:
 
 ```powershell
-$env:KARAOKE_SAIDA = 'CABLE Input'      # parte do nome do dispositivo
-$env:KARAOKE_ENTRADA = 'CABLE Output'
+$env:KARAOKE_SAIDA = 'VB-Audio Virtual Cable'      # parte do nome do dispositivo
+$env:KARAOKE_ENTRADA = 'VB-Audio Virtual Cable'
 dotnet test tests/KaraokePro.Audio.Tests --filter "Category=SomDeVerdade"
 ```
 
