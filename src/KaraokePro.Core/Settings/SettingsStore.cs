@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using KaraokePro.Core.Data;
 
@@ -59,6 +60,23 @@ public sealed class SettingsStore(Database database)
         Changed?.Invoke(T.SectionName);
         return updated;
     }
+
+    /// <summary>Muda só os campos presentes em <paramref name="change"/>; os desconhecidos são ignorados.</summary>
+    /// <param name="complete">Preenche o que depende dos campos novos.</param>
+    /// <exception cref="JsonException">Um campo veio com o tipo errado.</exception>
+    public T Merge<T>(JsonObject change, Func<T, T>? complete = null)
+        where T : class, ISettingsSection<T>, new()
+        => Update<T>(current =>
+        {
+            var merged = JsonSerializer.SerializeToNode(current, Json)!.AsObject();
+            foreach (var (name, value) in change.Where(field => merged.ContainsKey(field.Key)))
+            {
+                merged[name] = value?.DeepClone();
+            }
+
+            var updated = merged.Deserialize<T>(Json)!;
+            return complete is null ? updated : complete(updated);
+        });
 
     private static T Load<T>(Database database, string section)
         where T : class, ISettingsSection<T>, new()

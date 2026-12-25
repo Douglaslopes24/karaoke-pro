@@ -40,20 +40,6 @@ internal static class StageApi
             _ = TestChime.PlayAsync(output);
             return Results.NoContent();
         }).RequireRole(DeviceRole.Admin);
-
-        app.MapGet("/api/settings/sound", (SettingsStore settings) => settings.Get<SoundSettings>()).RequireRole(DeviceRole.Admin);
-        app.MapPut("/api/settings/sound", (SoundSettings body, SettingsStore settings, IAudioBackend backend) => settings.Update<SoundSettings>(old => body with
-        {
-            // Os volumes têm rota própria: salvar o resto não pode desfazer o que um tablet acabou de mudar.
-            MusicVolume = old.MusicVolume,
-            GuideVolume = old.GuideVolume,
-            // O nome fica guardado para dizer qual saída falta quando ela não estiver ligada.
-            OutputName = body.OutputDevice is null ? null
-                : backend.Devices(AudioDirection.Output).FirstOrDefault(d => d.Id == body.OutputDevice)?.Name ?? (body.OutputDevice == old.OutputDevice ? old.OutputName : body.OutputName),
-        })).RequireRole(DeviceRole.Admin);
-
-        app.MapGet("/api/settings/stage", (SettingsStore settings) => settings.Get<StageSettings>()).RequireRole(DeviceRole.Operator);
-        app.MapPut("/api/settings/stage", (StageSettings body, SettingsStore settings) => settings.Update<StageSettings>(_ => body)).RequireRole(DeviceRole.Operator);
     }
 
     private static async Task<IResult> Run(Task command)

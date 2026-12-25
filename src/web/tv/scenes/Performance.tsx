@@ -35,7 +35,7 @@ export function Performance({ item, stage }: Props) {
   const isQuiet = hasPicture && !current?.lyrics && !isOpening && !isPaused;
 
   return (
-    <main class={`performance ${hasPicture ? 'pictured' : ''} ${isPaused ? 'paused' : ''}`}>
+    <main class={`performance ${hasPicture ? 'pictured' : ''} ${isPaused ? 'paused' : ''} ${item.mode === 'duet' && item.duet !== 'together' ? 'duo' : ''}`}>
       {current?.cdg ? <CdgLayer url={current.cdg} /> : <Backdrop ink={inkFor(song.artist || song.title)} />}
       {current?.video && <VideoLayer url={current.video.url} gapMs={current.video.gapMs} onProblem={(message) => reportVideoProblem(stage.take, message)} />}
       {hasPicture && <div class={current?.lyrics ? 'scrim low' : isQuiet ? 'scrim gone' : 'scrim'} />}
@@ -128,13 +128,14 @@ function Untold({ item, hasImage, problem }: { item: QueueItem; hasImage: boolea
 function Progress({ durationMs }: { durationMs: number }) {
   const bar = useRef<HTMLSpanElement>(null);
   useEffect(() => {
+    const element = bar.current!;
     let shown = -1;
     return onFrame((ms) => {
       const done = durationMs > 0 ? Math.min(1, ms / durationMs) : 0;
       // Menos de um ponto da tela não se vê.
       if (Math.abs(done - shown) * innerWidth >= 1) {
         shown = done;
-        bar.current!.style.transform = `translate3d(${(done - 1) * 100}%, 0, 0)`;
+        element.style.transform = `scaleX(${done})`;
       }
     });
   }, [durationMs]);

@@ -197,9 +197,9 @@ public sealed class StageTests : IAsyncLifetime
         await guest.PutAsync("/api/sound/volume", new { music = 10 }, HttpStatusCode.Forbidden);
         await _tablet.PostAsync("/api/stage/skip", new { }, HttpStatusCode.Conflict);
 
-        await _tablet.PutAsync("/api/settings/sound", new { bufferMs = 30, evenVolume = false }, HttpStatusCode.Forbidden);
+        await _tablet.PatchAsync("/api/settings/sound", new { bufferMs = 30, evenVolume = false }, HttpStatusCode.Forbidden);
         using var panel = await _server.PairAsync(DeviceRole.Admin, "Painel", DeviceKind.Computer);
-        await panel.PutAsync("/api/settings/sound", new { bufferMs = 30, evenVolume = false });
+        await panel.PatchAsync("/api/settings/sound", new { bufferMs = 30, evenVolume = false });
         await panel.PutAsync("/api/sound/volume", new { music = 100 });
         await _tablet.PostAsync("/api/stage/play");
         await PlayingAsync("Primeira");

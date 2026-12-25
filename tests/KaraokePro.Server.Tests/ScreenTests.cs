@@ -201,9 +201,9 @@ public sealed class ScreenTests(SampleVideos videos) : IClassFixture<SampleVideo
     {
         await using var socket = await _tv.ConnectAsync("screen");
         await socket.StateAsync("screen", s => s.GetProperty("lyricsSize").GetInt32() == 100);
-        await _tablet.PutAsync("/api/settings/screen", new { lyricsSize = 120 }, HttpStatusCode.Forbidden);
+        await _tablet.PatchAsync("/api/settings/screen", new { lyricsSize = 120 }, HttpStatusCode.Forbidden);
         using var panel = await _server.PairAsync(DeviceRole.Admin, "Painel", DeviceKind.Computer);
-        await panel.PutAsync("/api/settings/screen", new { lyricsSize = 500, margin = 3, pictureLagMs = 80 });
+        await panel.PatchAsync("/api/settings/screen", new { lyricsSize = 500, margin = 3, pictureLagMs = 80 });
         var screen = await socket.StateAsync("screen", s => s.GetProperty("margin").GetInt32() == 3);
         Assert.Equal((130, 80), (screen.GetProperty("lyricsSize").GetInt32(), screen.GetProperty("pictureLagMs").GetInt32()));
     }

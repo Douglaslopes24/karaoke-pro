@@ -256,6 +256,7 @@ public sealed class KaraokeServer : IAsyncDisposable
         QueueApi.Map(app);
         StageApi.Map(app);
         ScreenApi.Map(app);
+        SettingsApi.Map(app);
         ImportApi.Map(app);
         app.Map("/ws", async (HttpContext context, RealtimeHub hub, IHostApplicationLifetime lifetime) =>
         {

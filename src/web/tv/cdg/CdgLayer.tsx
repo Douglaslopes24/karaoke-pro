@@ -14,6 +14,7 @@ export function CdgLayer({ url }: { url: string }) {
 
   useEffect(() => {
     const abort = new AbortController();
+    const screen = canvas.current!.getContext('2d', { alpha: false })!;
     let stop = () => {};
     void (async () => {
       try {
@@ -23,13 +24,16 @@ export function CdgLayer({ url }: { url: string }) {
         }
 
         const player = new CdgPlayer(new Uint8Array(await response.arrayBuffer()));
+        if (abort.signal.aborted) {
+          return;
+        }
+
         const small = document.createElement('canvas');
         small.width = WIDTH * SOFT;
         small.height = HEIGHT * SOFT;
         const drawing = small.getContext('2d', { alpha: false })!;
         const image = drawing.createImageData(small.width, small.height);
         const pixels = new Uint32Array(image.data.buffer);
-        const screen = canvas.current!.getContext('2d', { alpha: false })!;
         stop = onFrame((ms) => {
           if (!player.seek(ms)) {
             return;

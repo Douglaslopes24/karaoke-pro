@@ -67,9 +67,6 @@ internal static class ScreenApi
                 ? File(context, cdg.Path, "application/octet-stream")
                 : ApiErrors.NotFound("Esta música não tem imagens CD+G.")).RequireRole(DeviceRole.Operator, allowDisplay: true);
 
-        app.MapGet("/api/settings/screen", (SettingsStore settings) => settings.Get<ScreenSettings>()).RequireRole(DeviceRole.Admin);
-        app.MapPut("/api/settings/screen", (ScreenSettings body, SettingsStore settings) => settings.Update<ScreenSettings>(_ => body)).RequireRole(DeviceRole.Admin);
-
         app.MapGet("/api/library/prepared", (VideoStore videos) => View(videos)).RequireRole(DeviceRole.Admin);
         app.MapDelete("/api/library/prepared", (VideoStore videos, QueueRepository queue, SongRepository songs) =>
         {

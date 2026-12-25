@@ -19,6 +19,18 @@ export function points(value: number): string {
   return value.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 
+/** 1288490189 → "1,2 GB". */
+export function bytes(value: number): string {
+  const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+  let unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+
+  return `${value.toLocaleString('pt-BR', { maximumFractionDigits: value < 10 && unit > 0 ? 1 : 0 })} ${units[unit]}`;
+}
+
 /** "agora", "há 5 min", "ontem às 21:40", "12 de mar." */
 export function ago(iso: string, now = new Date()): string {
   const date = new Date(iso);

@@ -43,6 +43,13 @@ body {
   height: 14rem;
 }
 
+.idle,
+.pairing,
+.performance {
+  position: absolute;
+  inset: 0;
+}
+
 /* Espera: o muro de cartazes -------------------------------------------- */
 .wall {
   position: absolute;
@@ -177,11 +184,6 @@ body {
 }
 
 /* Outra televisão entrando pelo PIN ------------------------------------- */
-.pairing {
-  position: absolute;
-  inset: 0;
-}
-
 .pairing .bill {
   left: 50%;
   width: 96rem;
@@ -399,17 +401,12 @@ body {
 }
 
 /* Apresentação ---------------------------------------------------------- */
-.performance {
-  position: absolute;
-  inset: 0;
-}
-
 .backdrop canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0.16;
+  opacity: 0.14;
   animation: breathe 7s ease-in-out infinite alternate;
   will-change: opacity;
 }
@@ -420,8 +417,13 @@ body {
 
 @keyframes breathe {
   to {
-    opacity: 0.52;
+    opacity: 0.6;
   }
+}
+
+/* No dueto a letra vai até os lados: a luz abaixa para não brigar com ela. */
+.duo .backdrop {
+  opacity: 0.45;
 }
 
 .video {
@@ -577,7 +579,8 @@ body {
   position: absolute;
   inset: 0;
   background: var(--fountain);
-  transform: translate3d(-100%, 0, 0);
+  transform: scaleX(0);
+  transform-origin: left;
 }
 
 /* Letra ----------------------------------------------------------------- */
@@ -612,7 +615,7 @@ body {
   left: 0;
   color: var(--unsung);
   font-family: var(--body);
-  font-size: calc(9rem * var(--size));
+  font-size: calc(10.2rem * var(--size));
   font-stretch: 82%;
   font-weight: 760;
   letter-spacing: -0.012em;
@@ -622,7 +625,7 @@ body {
 }
 
 .lyrics.compact .lyrics-column {
-  font-size: calc(7.6rem * var(--size));
+  font-size: calc(8.4rem * var(--size));
 }
 
 .lyric {
@@ -710,6 +713,11 @@ body {
   font: 850 3.6rem/1 var(--display);
   letter-spacing: 0;
   text-transform: uppercase;
+  transition: opacity 0.3s;
+}
+
+.lyric:not(.near) .who {
+  opacity: 0;
 }
 
 .voice-first .who {

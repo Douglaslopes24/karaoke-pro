@@ -382,6 +382,41 @@ main {
   box-shadow: 0 0 0 1px var(--accent);
 }
 
+/* Miniatura da televisão */
+.tv-preview {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  container-type: inline-size;
+  overflow: hidden;
+  border: 6px solid #07090a;
+  border-radius: 8px;
+  background: radial-gradient(90% 60% at 100% 110%, rgb(255 122 31 / 0.4), transparent), radial-gradient(90% 60% at 0% 110%, rgb(242 41 107 / 0.32), transparent), #0e0c0f;
+}
+
+.tv-preview > div {
+  position: absolute;
+  inset: var(--margin);
+  display: grid;
+  place-content: center;
+  gap: 0.5em;
+  outline: 1px dashed var(--line-strong);
+  font-size: calc(5.4cqw * var(--lyrics));
+  font-stretch: 82%;
+  font-weight: 760;
+  line-height: 1.12;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tv-preview strong {
+  color: var(--accent);
+  font-weight: inherit;
+}
+
+.tv-preview span {
+  opacity: 0.56;
+}
+
 .module-actions {
   display: flex;
   flex-wrap: wrap;

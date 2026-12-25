@@ -12,10 +12,6 @@ internal static class ShellApi
 {
     public static void Map(IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/settings/desktop", (SettingsStore settings) => settings.Get<DesktopSettings>()).RequireRole(DeviceRole.Admin);
-
-        app.MapPut("/api/settings/desktop", (DesktopSettings body, SettingsStore settings) => settings.Update<DesktopSettings>(_ => body)).RequireRole(DeviceRole.Admin);
-
         app.MapPost("/api/shell/tv", (ShellSwitch body, IDesktopShell shell) => Run(shell, () => shell.SetTvOpen(body.Enabled))).RequireRole(DeviceRole.Admin);
 
         app.MapPost("/api/shell/startup", (ShellSwitch body, IDesktopShell shell) => Run(shell, () => shell.SetStartWithWindows(body.Enabled))).RequireRole(DeviceRole.Admin);

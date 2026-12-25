@@ -14,13 +14,13 @@ export function Backdrop({ ink }: { ink: number }) {
   const right = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    const draw = () => {
-      paint(left.current!, ink, 0.12);
-      paint(right.current!, ink, 0.88);
-    };
-    draw();
-    const resized = new ResizeObserver(draw);
-    resized.observe(left.current!);
+    const [first, second] = [left.current!, right.current!];
+    // Observar já desenha a primeira vez.
+    const resized = new ResizeObserver(() => {
+      paint(first, ink, 0.02);
+      paint(second, ink, 0.98);
+    });
+    resized.observe(first);
     return () => resized.disconnect();
   }, [ink]);
 
@@ -58,9 +58,11 @@ function paint(canvas: HTMLCanvasElement, ink: number, center: number): void {
         continue;
       }
 
-      const across = (x / width - center) / 0.62;
-      const up = (1 - y / height) / 0.52;
-      const light = 1 - Math.hypot(across, up);
+      const across = (x / width - center) / 0.56;
+      const up = (1 - y / height) / 0.5;
+      // Atrás da letra, no meio, a luz quase some.
+      const aside = 1 - 0.86 * Math.exp(-(((x / width - 0.5) / 0.27) ** 2));
+      const light = (1 - Math.hypot(across, up)) * aside;
       if (light > 0.02) {
         const radius = cell * 0.66 * Math.sqrt(light) * Math.min(1, light * 2.2);
         context.moveTo(x + radius, y);

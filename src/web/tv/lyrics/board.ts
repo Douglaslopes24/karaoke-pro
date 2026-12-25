@@ -26,14 +26,16 @@ interface Row {
 interface Line {
   element: HTMLElement;
   rows: Row[];
+  /** Topo do texto e fim da linha, medidos na coluna. */
   top: number;
+  bottom: number;
   entrance: { element: HTMLElement; seconds: HTMLElement } | null;
   isPainting: boolean;
 }
 
 /** Quanto cada linha aparece, conforme a distância da linha da vez. */
-const FADES: Record<number, string> = { [-1]: '0.16', 0: '1', 1: '0.5', 2: '0.26', 3: '0.12' };
-const COMPACT_FADES: Record<number, string> = { 0: '1', 1: '0.5' };
+const FADES: Record<number, string> = { [-1]: '0.18', 0: '1', 1: '0.56', 2: '0.34', 3: '0.2' };
+const COMPACT_FADES: Record<number, string> = { 0: '1', 1: '0.6' };
 
 /** Folga em volta do texto, em frações do corpo, para o corte da tinta não comer acentos e pontas. */
 const PAD = 0.12;
@@ -98,7 +100,7 @@ export class LyricsBoard {
 
       voice = turn.line.voice;
       column.append(line);
-      return { element: line, rows: [], top: 0, entrance, isPainting: false };
+      return { element: line, rows: [], top: 0, bottom: 0, entrance, isPainting: false };
     });
 
     // Primeiro mede todas, depois monta todas: alternar faria o navegador refazer a página a cada linha.
@@ -143,9 +145,13 @@ export class LyricsBoard {
     });
 
     // O texto da vez fica sempre na mesma altura; o nome e a contagem aparecem acima dele.
-    const tops = this.lines.map((line) => line.rows[0]!.element.offsetTop);
-    tops.forEach((top, i) => (this.lines[i]!.top = top));
-    this.anchor = Math.round(options.compact ? size * 0.95 : host.clientHeight * 0.3);
+    for (const line of this.lines) {
+      const last = line.rows.at(-1)!.element;
+      line.top = line.rows[0]!.element.offsetTop;
+      line.bottom = last.offsetTop + last.offsetHeight;
+    }
+
+    this.anchor = Math.round(options.compact ? size * 0.95 : host.clientHeight * 0.28);
     this.current = -1;
     this.lastMs = Number.NaN;
   }
@@ -201,7 +207,9 @@ export class LyricsBoard {
   private fade(index: number): void {
     const line = this.lines[index]!;
     const fades = this.options.compact ? COMPACT_FADES : FADES;
-    const opacity = line.isPainting ? '1' : (fades[index - this.current] ?? '0');
+    // Linha que não cabe inteira só aparece quando subir.
+    const fits = line.bottom - this.lines[this.current]!.top + this.anchor <= this.height;
+    const opacity = line.isPainting ? '1' : ((fits || index === this.current ? fades[index - this.current] : null) ?? '0');
     if (line.element.style.opacity !== opacity) {
       line.element.style.opacity = opacity;
     }

@@ -34,9 +34,8 @@ export function SoundPage() {
 
   const save = (change: Partial<SoundSettings>) => {
     if (settings) {
-      const next = { ...settings, ...change };
-      setSettings(next);
-      return run(async () => setSettings(await api.put('/api/settings/sound', next)));
+      setSettings({ ...settings, ...change });
+      return run(async () => setSettings(await api.patch('/api/settings/sound', change)));
     }
 
     return Promise.resolve(false);

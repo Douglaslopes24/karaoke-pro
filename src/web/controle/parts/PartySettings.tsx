@@ -26,7 +26,7 @@ export function PartySettings() {
 
   const save = (change: Partial<StageSettings>) => {
     if (settings) {
-      void run(async () => setSettings(await api.put('/api/settings/stage', { ...settings, ...change })));
+      void run(async () => setSettings(await api.patch('/api/settings/stage', change)));
     }
   };
 

@@ -7,26 +7,11 @@ using KaraokePro.Server.Security;
 
 namespace KaraokePro.Server.Api;
 
-public sealed record ServerSettingsBody(string Name, int HttpPort, int HttpsPort, bool HttpsEnabled, DeviceRole DefaultRole, bool PinEnabled, bool ShowPairingOnTv);
-
 internal static class SystemApi
 {
     public static void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/healthz", () => Results.Text("ok")).AllowUnpaired();
-
-        app.MapGet("/api/settings/server", (SettingsStore settings) => ToBody(settings.Get<ServerSettings>())).RequireRole(DeviceRole.Admin);
-
-        app.MapPut("/api/settings/server", (ServerSettingsBody body, SettingsStore settings) => ToBody(settings.Update<ServerSettings>(s => s with
-        {
-            Name = body.Name,
-            HttpPort = body.HttpPort,
-            HttpsPort = body.HttpsPort,
-            HttpsEnabled = body.HttpsEnabled,
-            DefaultRole = body.DefaultRole,
-            PinEnabled = body.PinEnabled,
-            ShowPairingOnTv = body.ShowPairingOnTv,
-        }))).RequireRole(DeviceRole.Admin);
 
         app.MapGet("/api/system", (ServerIdentity identity, Database database) =>
         {
@@ -52,6 +37,4 @@ internal static class SystemApi
         app.MapGet("/api/certificate", (LocalCertificates certificates) =>
             Results.File(certificates.RootCertificateDer(), "application/x-x509-ca-cert", "karaoke-pro.crt")).AllowUnpaired();
     }
-
-    private static ServerSettingsBody ToBody(ServerSettings s) => new(s.Name, s.HttpPort, s.HttpsPort, s.HttpsEnabled, s.DefaultRole, s.PinEnabled, s.ShowPairingOnTv);
 }

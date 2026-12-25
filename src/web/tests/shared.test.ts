@@ -1,8 +1,12 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { ago, clock, count, names, points } from '@/format';
+import { ago, bytes, clock, count, names, points } from '@/format';
 import { composePoster } from '@/ui/visuals';
 
 describe('textos', () => {
+  it('mostra tamanhos de arquivo como as pessoas leem', () => {
+    expect([0, 900, 1_500_000, 48_234_496, 1_288_490_189].map(bytes)).toEqual(['0 bytes', '900 bytes', '1,4 MB', '46 MB', '1,2 GB']);
+  });
+
   it('mostra duração como relógio', () => {
     expect(clock(0)).toBe('0:00');
     expect(clock(754_900)).toBe('12:34');

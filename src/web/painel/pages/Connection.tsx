@@ -28,7 +28,7 @@ export function ConnectionPage() {
 
   const save = (change: Partial<ServerSettings>) => {
     if (settings) {
-      void run(async () => setSettings(await api.put('/api/settings/server', { ...settings, ...change })));
+      void run(async () => setSettings(await api.patch('/api/settings/server', change)));
     }
   };
 

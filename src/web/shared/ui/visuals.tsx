@@ -46,8 +46,10 @@ export interface PosterBox {
 const COVER: PosterBox = { width: 268, height: 226, largest: 150, lines: 5 };
 /** Largura média de uma letra da Big Shoulders pesada, em relação ao corpo. */
 const LETTER = 0.475;
-/** Altura de uma linha: a de um "Á" precisa de mais espaço em cima que a de um "A". */
-const lineHeight = (text: string, size: number) => size * (/[À-ÖØ-Þ]/.test(text) ? 0.99 : 0.86);
+/** Espaço de uma linha acima da base (um "Á" pede mais que um "A") e abaixo dela (vírgula, cedilha). */
+const ascent = (text: string, size: number) => size * (/[À-ÆÈ-ÖØ-Þ]/.test(text) ? 1.02 : 0.86);
+const descent = (text: string, size: number) => size * (/[,;ÇQ]/.test(text) ? 0.1 : 0);
+const lineHeight = (text: string, size: number) => ascent(text, size) + descent(text, size);
 
 /**
  * Compõe o título como nos cartazes de tipo de madeira: cada linha ocupa a largura toda, então
@@ -98,8 +100,9 @@ export function composePoster(title: string, box: PosterBox = COVER): PosterLine
   let y = (box.height - height) / 2;
   return best!.lines.map((text, i) => {
     const size = best!.sizes[i]!;
+    const baseline = y + ascent(text, size);
     y += lineHeight(text, size);
-    return { text, size, y: y - size * 0.07 };
+    return { text, size, y: baseline - size * 0.07 };
   });
 }
 

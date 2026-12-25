@@ -154,6 +154,8 @@ public sealed class TestClient : IDisposable
 
     public Task<JsonElement> PutAsync(string path, object body, HttpStatusCode? expect = null) => SendAsync(HttpMethod.Put, path, body, expect);
 
+    public Task<JsonElement> PatchAsync(string path, object body, HttpStatusCode? expect = null) => SendAsync(HttpMethod.Patch, path, body, expect);
+
     public Task<JsonElement> DeleteAsync(string path, HttpStatusCode? expect = null) => SendAsync(HttpMethod.Delete, path, null, expect);
 
     public void Dispose() => Http.Dispose();

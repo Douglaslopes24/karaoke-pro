@@ -21,7 +21,11 @@ export function refreshInterval(): number {
   return refresh;
 }
 
-/** Chama <c>draw</c> a cada quadro da tela. Um laço só serve letra, vídeo e barra de progresso. */
+/**
+ * Chama <c>draw</c> a cada quadro da tela. Um laço só serve letra, vídeo e barra de progresso.
+ * O Preact cancela os efeitos depois da pintura: <c>draw</c> ainda pode rodar uma vez com a cena já
+ * desmontada, então deve guardar os elementos que usa em vez de ler a "ref" na hora.
+ */
 export function onFrame(draw: Draw): () => void {
   drawers.add(draw);
   request ||= requestAnimationFrame(step);
