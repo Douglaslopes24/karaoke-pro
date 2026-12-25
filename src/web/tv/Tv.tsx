@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Maximize } from 'lucide-preact';
 import { silentMicrophone } from '@/microphones';
+import type { StageState } from '@/protocol';
 import { realtime } from '@/realtime';
 import { session, sessionError } from '@/session';
 import { Logo } from '@/ui/visuals';
@@ -9,6 +10,7 @@ import { Announce } from './scenes/Announce';
 import { Idle } from './scenes/Idle';
 import { Pair } from './scenes/Pair';
 import { Performance } from './scenes/Performance';
+import { Result } from './scenes/Result';
 import { Strip } from './Strip';
 
 /** Uma queda curta nem aparece: a letra continua, porque a tela calcula o tempo sozinha. */
@@ -16,7 +18,7 @@ const PATIENCE = 3000;
 const POINTER_IDLE = 2500;
 /** Um cabo mexido volta antes disto, e ninguém precisa saber. */
 const CABLE_PATIENCE = 1500;
-/** Tempo de o cartaz da chamada sair da frente. */
+/** Tempo de um cartaz sair da frente. */
 const LEAVING = 650;
 
 export function Tv() {
@@ -30,6 +32,7 @@ export function Tv() {
   const item = stage?.item;
   const isAnnouncing = stage?.phase === 'announcing';
   const hasPoster = usePresence(isAnnouncing, LEAVING);
+  const result = useLast(stage, stage?.phase === 'results' && !!stage.item);
 
   let scene;
   if (!session.value) {
@@ -38,7 +41,7 @@ export function Tv() {
     scene = <Pair />;
   } else if (!stage) {
     scene = <Waiting text="Conectando ao karaokê…" />;
-  } else if (item) {
+  } else if (item && stage.phase !== 'results') {
     scene = (
       <>
         <Performance key={item.id} item={item} stage={stage} />
@@ -46,13 +49,15 @@ export function Tv() {
         {hasPoster && <Announce key={item.id} item={item} stage={stage} isLeaving={!isAnnouncing} />}
       </>
     );
-  } else {
+  } else if (!item) {
     scene = <Idle stage={stage} />;
   }
 
   return (
     <div class={isAwake ? 'tv awake' : 'tv'} style={{ '--margin-x': `${margin}vw`, '--margin-y': `${margin}vh` }}>
       {scene}
+      {/* A próxima chamada é colada por cima do resultado; sem próxima, ele é arrancado. */}
+      {result && <Result key={result.take} item={result.item!} stage={result} isLeaving={stage !== result && !item} />}
       {session.value?.paired &&
         (isLost ? (
           <Strip place="top">Sem contato com o computador. Tentando de novo…</Strip>
@@ -106,6 +111,16 @@ function usePresence(isShown: boolean, leaving: number): boolean {
     return () => clearTimeout(timer);
   }, [isShown, leaving]);
   return isShown || isPresent;
+}
+
+/** O último resultado, que fica na parede o tempo de o próximo cartaz ser colado por cima. */
+function useLast(stage: StageState | undefined, isResult: boolean): StageState | null {
+  const last = useRef<StageState | null>(null);
+  if (isResult) {
+    last.current = stage!;
+  }
+
+  return usePresence(isResult, LEAVING) ? last.current : null;
 }
 
 /** O cursor some da televisão até alguém mexer no mouse. */

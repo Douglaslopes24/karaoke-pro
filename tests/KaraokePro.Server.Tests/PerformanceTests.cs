@@ -67,7 +67,7 @@ public sealed class PerformanceTests : SimulatedRoom
         var analysis = (await Tablet.GetJsonAsync($"/api/performances/{result.Id}/analysis")).GetProperty("voices")[0];
         Assert.Equal(24, analysis.GetProperty("notes").GetArrayLength());
         Assert.All(analysis.GetProperty("notes").EnumerateArray(), n => Assert.InRange(n.GetProperty("cents").GetDouble(), -25, 25));
-        Assert.Equal(["lalalalalalalala", "lelelelelelelele", "lililililililili"], analysis.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("text").GetString()));
+        Assert.Equal(["lala lala lala lala", "lele lele lele lele", "lili lili lili lili"], analysis.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("text").GetString()));
         Assert.InRange(analysis.GetProperty("trace").GetArrayLength() / 3, 150, 260);
 
         // Refazer a conta a partir das medidas dá exatamente a mesma nota.
@@ -314,7 +314,8 @@ public sealed class PerformanceTests : SimulatedRoom
         for (var i = 0; i < notes.Length; i++)
         {
             text.Append(i > 0 && i % 8 == 0 ? string.Create(CultureInfo.InvariantCulture, $"- {UnitOf(i) - 8}\n") : "");
-            text.Append(CultureInfo.InvariantCulture, $": {UnitOf(i)} 7 {notes[i] - 60} l{"aei"[i / 8]}\n");
+            // Palavras de duas sílabas: "lala lala…".
+            text.Append(CultureInfo.InvariantCulture, $": {UnitOf(i)} 7 {notes[i] - 60} {(i % 8 > 0 && i % 2 == 0 ? " " : "")}l{"aei"[i / 8]}\n");
         }
 
         return text.ToString();

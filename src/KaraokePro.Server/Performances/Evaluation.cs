@@ -26,6 +26,7 @@ internal sealed class Evaluation(long take, QueueItem item, Melody? melody, Lyri
     /// <summary>Um microfone que parou de ouvir não segura o resultado dos outros.</summary>
     private const double PatienceMs = 1500;
 
+    private readonly IReadOnlyList<string> _verses = [.. lyrics.Lines.Select(l => l.Text)];
     private IReadOnlyList<string?>? _plan;
     private double _closedAtMs;
 
@@ -125,5 +126,6 @@ internal sealed class Evaluation(long take, QueueItem item, Melody? melody, Lyri
         }
     }
 
-    public Analysis Analyze(ScoringSettings rules) => new([.. Voices.Select(v => new AnalyzedVoice(v.Lane, v.Recorder.Heard, v.IsDelayMeasured))], TuningCents, rules);
+    public Analysis Analyze(ScoringSettings rules)
+        => new([.. Voices.Select(v => new AnalyzedVoice(v.Lane, v.Recorder.Heard, v.IsDelayMeasured))], TuningCents, rules) { Verses = _verses };
 }

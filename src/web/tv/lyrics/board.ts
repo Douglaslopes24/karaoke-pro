@@ -47,7 +47,7 @@ const STILL_SINGING = 60;
  * sílabas. A pintura só move camadas prontas, sem redesenhar o texto a cada quadro.
  */
 export class LyricsBoard {
-  private readonly turns: Turn[];
+  private readonly turns: Turn<LyricLine>[];
   private readonly column = element('div', 'lyrics-column');
   private lines: Line[] = [];
   private current = -1;

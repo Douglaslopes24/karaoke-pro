@@ -279,6 +279,143 @@ export interface Meter {
   load: number;
 }
 
+export type NoteKind = 'normal' | 'golden' | 'freestyle' | 'rap';
+
+/** "flagged": há nota, mas algo atrapalhou; "unreliable": não há como dar uma nota honesta. */
+export type Confidence = 'reliable' | 'flagged' | 'unreliable';
+export type ScoreIssue = 'tooLittleVoice' | 'missingSound' | 'distorted' | 'songSkipped' | 'songRepeated';
+export type UnscoredReason = 'disabled' | 'noReference' | 'noMicrophone' | 'interrupted';
+
+/** As quatro partes da nota, de 0 a 100. O ritmo é nulo quando houve poucas entradas para julgar. */
+export interface Criteria {
+  pitch: number;
+  accuracy: number;
+  rhythm: number | null;
+  continuity: number;
+}
+
+export interface VoiceResult {
+  total: number | null;
+  criteria: Criteria;
+  /** Quanto da melodia apareceu na voz, de 0 a 1. */
+  coverage: number;
+  confidence: Confidence;
+  issues: ScoreIssue[];
+}
+
+/** Uma música cantada, como ficou guardada. */
+export interface PerformanceResult {
+  id: number;
+  song: Song;
+  mode: SingingMode;
+  duet: DuetKind | null;
+  sungAt: string;
+  /** "voice" diz em qual resultado a pessoa está; quem divide o microfone divide a nota. */
+  singers: { participant: Participant; voice: number | null }[];
+  voices: VoiceResult[];
+  /** A nota da dupla, num dueto com dois microfones. */
+  combined: number | null;
+  unscored: UnscoredReason | null;
+  /** Voz que venceu o duelo; nulo no empate. */
+  winner: number | null;
+  engine: number;
+}
+
+/** Uma linha da letra que já terminou. */
+export interface LineScore {
+  line: number;
+  startMs: number;
+  endMs: number;
+  score: number;
+}
+
+/** O que um microfone já cantou. */
+export interface LiveScore {
+  /** Posições, na lista de cantores, de quem canta nele. */
+  singers: number[];
+  total: number | null;
+  criteria: Criteria | null;
+  line: LineScore | null;
+  issues: ScoreIssue[];
+}
+
+export interface ScoreState {
+  take: number;
+  /** Por que esta música não vale nota. */
+  unscored: UnscoredReason | null;
+  voices: LiveScore[];
+  /** Depois que a música acaba e a conta fecha. */
+  result: PerformanceResult | null;
+  hasFailed: boolean;
+  showNotes: boolean;
+  showScore: boolean;
+}
+
+export interface MelodyNote {
+  start: number;
+  end: number;
+  midi: number;
+  kind: NoteKind;
+  /** Linha da letra em que a nota está. */
+  line: number;
+  /** Uma segunda voz que também vale para quem canta sozinho. */
+  alternative: boolean;
+}
+
+/** O que cada microfone deve cantar na música do palco. */
+export interface StageMelody {
+  take: number;
+  voices: MelodyNote[][];
+}
+
+/** A altura da voz em fila: tempo, nota e 1 se está certa, de três em três. */
+export type VoicePoints = readonly number[];
+
+export interface AnalyzedNote {
+  start: number;
+  end: number;
+  midi: number;
+  kind: NoteKind;
+  line: number;
+  /** A sílaba cantada nela; “~” continua a anterior. */
+  text: string;
+  /** Falso quando faltou som do microfone, ou a música não passou por aqui. */
+  heard: boolean;
+  /** Quanto da nota teve voz e quanto foi na altura certa, de 0 a 1. */
+  sung: number;
+  hit: number;
+  /** Quanto a voz ficou acima ou abaixo do tom, em centésimos de semitom. */
+  cents: number | null;
+  /** Quanto a voz entrou atrasada ou adiantada. */
+  onsetMs: number | null;
+}
+
+export interface AnalyzedLine {
+  line: number;
+  start: number;
+  end: number;
+  score: number;
+  text: string;
+}
+
+export interface AnalyzedVoice {
+  /** Atraso constante descontado antes da comparação. */
+  alignmentMs: number;
+  isDelayMeasured: boolean;
+  notes: AnalyzedNote[];
+  lines: AnalyzedLine[];
+  trace: VoicePoints;
+}
+
+/** A comparação completa de uma apresentação com a melodia. */
+export interface PerformanceAnalysis {
+  engine: { stored: number; current: number };
+  pitchTolerance: number;
+  rhythmTolerance: number;
+  tuningCents: number;
+  voices: AnalyzedVoice[];
+}
+
 export type NameOrder = 'auto' | 'artistFirst' | 'titleFirst';
 
 export interface ImportState {
@@ -311,4 +448,7 @@ export interface Topics {
   'audio-devices': { outputs: AudioDevice[]; inputs: AudioDevice[] };
   microphones: MicrophonesState;
   meters: Meter[] | null;
+  score: ScoreState | null;
+  /** O que cada voz acabou de cantar; só anda com a música. */
+  voice: { take: number; voices: VoicePoints[] } | null;
 }

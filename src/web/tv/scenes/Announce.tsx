@@ -1,13 +1,14 @@
-import { Mic } from 'lucide-preact';
+import { Mic, MicOff } from 'lucide-preact';
 import { names } from '@/format';
 import { modeText } from '@/lineup';
 import { stageMicrophone } from '@/microphones';
 import type { Participant, QueueItem, StageState } from '@/protocol';
 import { realtime } from '@/realtime';
+import { UNSCORED } from '@/score';
 import { countdown, useServerClock } from '@/stage';
 import { Avatar, inkFor, inkGradient, Poster, PosterText, type PosterBox } from '@/ui/visuals';
 
-const WHO: PosterBox = { width: 1160, height: 500, largest: 420, lines: 3 };
+const WHO = { width: 1160, height: 500, largest: 420, lines: 3, words: 14 } satisfies PosterBox;
 /** Mais gente que isto não cabe no cartaz com letra grande. */
 const NAMED = 4;
 
@@ -34,6 +35,7 @@ export function Announce({ item, stage, isLeaving }: Props) {
       <div class="announce-song">
         {people.length > 0 && <strong>{song.title}</strong>}
         <span>{song.artist}</span>
+        <Unscored take={stage.take} />
       </div>
       <aside>
         {people.length ? (
@@ -45,6 +47,18 @@ export function Announce({ item, stage, isLeaving }: Props) {
       </aside>
     </section>
   );
+}
+
+/** Quem vai cantar sabe antes que esta não dá nota, e por quê. */
+function Unscored({ take }: { take: number }) {
+  const score = realtime.topic('score').value;
+  const reason = score?.take === take ? score.unscored : null;
+  // Desligada de propósito, não há o que explicar.
+  return reason && reason !== 'disabled' ? (
+    <p class="announce-unscored">
+      <MicOff /> Sem nota. {UNSCORED[reason]}
+    </p>
+  ) : null;
 }
 
 /** Os rostos, cada um com o microfone que deve pegar. Com um só ligado não há o que dizer. */
@@ -104,7 +118,14 @@ function Countdown({ stage }: { stage: StageState }) {
   );
 }
 
-function peopleText(people: readonly Participant[]): string {
+/** Os nomes que cabem no cartaz; os outros viram um número. */
+export function peopleText(people: readonly Pick<Participant, 'name'>[]): string {
   const all = people.map((p) => p.name);
-  return all.length <= NAMED ? names(all) : `${all.slice(0, NAMED - 1).join(', ')} e mais ${all.length - NAMED + 1}`;
+  let named = all.length <= NAMED ? all.length : NAMED - 1;
+  const text = () => (named === all.length ? names(all) : `${all.slice(0, named).join(', ')} e mais ${all.length - named}`);
+  while (named > 1 && text().split(/\s+/).length > WHO.words) {
+    named--;
+  }
+
+  return text();
 }

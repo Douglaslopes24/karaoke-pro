@@ -273,12 +273,13 @@ public sealed class ScorerTests
         var alternative = Songs.Part(seed: 9, lines: 16);
         var first = new AnalyzedVoice(new Lane([new Passage([.. _song.Notes.Take(56)]), new Passage([.. _song.Notes.Skip(56)], [.. alternative.Notes.Skip(56)])]), new Singer { Unsure = 45, LooseMs = 60, LateMs = 41 }.Sing(_song.Notes), true);
         var second = new AnalyzedVoice(Songs.LaneOf(alternative), new Singer { Unsure = 90, LateMs = 230 }.Sing(alternative.Notes), false);
-        var analysis = new Analysis([first, second], 12.34, new ScoringSettings { PitchTolerance = 33 });
+        var analysis = new Analysis([first, second], 12.34, new ScoringSettings { PitchTolerance = 33 }) { Verses = ["Minha terra tem palmeiras,", "Onde canta o sabiá;"] };
 
         var file = AnalysisFile.Write(analysis);
         var restored = AnalysisFile.Read(file);
 
         Assert.Equal(analysis.Rules, restored.Rules);
+        Assert.Equal(analysis.Verses, restored.Verses);
         Assert.Equal(first.Track.Samples.ToArray(), restored.Voices[0].Track.Samples.ToArray());
         Assert.Equal(JsonSerializer.Serialize(Scorer.Score(analysis)), JsonSerializer.Serialize(Scorer.Score(restored)));
         Assert.InRange(file.Length, 1000, 60_000);

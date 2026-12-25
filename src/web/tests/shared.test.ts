@@ -43,15 +43,22 @@ describe('cartaz das músicas sem capa', () => {
   const fits = (title: string) => composePoster(title.toLocaleUpperCase('pt-BR'));
 
   it('mantém a ordem das palavras e cabe na área', () => {
-    for (const title of ['Oi', 'Evidências', 'Ai Se Eu Te Pego', 'O Que É O Que É', 'Como Nossos Pais Nunca Esqueceram De Cantar Juntos Na Sala']) {
+    for (const title of ['Oi', 'Evidências', 'Ai Se Eu Te Pego', 'O Que É O Que É', 'Como Nossos Pais Nunca Esqueceram De Cantar Juntos']) {
       const lines = fits(title);
-      expect(lines.map((l) => l.text).join(' ')).toBe(title.toLocaleUpperCase('pt-BR').split(' ').slice(0, 9).join(' '));
+      expect(lines.map((l) => l.text).join(' ')).toBe(title.toLocaleUpperCase('pt-BR'));
       expect(lines.length).toBeLessThanOrEqual(5);
       for (const line of lines) {
         expect(line.y).toBeLessThanOrEqual(234);
         expect(line.size).toBeGreaterThan(10);
       }
     }
+  });
+
+  it('avisa com reticências quando o título não cabe inteiro', () => {
+    const text = (title: string, words?: number) => composePoster(title, { width: 1160, height: 500, largest: 420, lines: 3, ...(words && { words }) }).map((l) => l.text).join(' ');
+    expect(text('A B C D E F G H, I J')).toBe('A B C D E F G H, I…');
+    expect(text('A B C D E F G H I, J')).toBe('A B C D E F G H I…');
+    expect(text('A B C D E F G H I J', 14)).toBe('A B C D E F G H I J');
   });
 
   it('preenche também uma área larga, como a da televisão', () => {

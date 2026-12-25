@@ -15,7 +15,7 @@ export const BIT_SIZE = 12;
 /** Gonçalves Dias, "Canção do exílio", 1843. */
 const VERSES = ['Minha terra tem palmeiras,', 'Onde canta o sabiá;', 'As aves, que aqui gorjeiam,', 'Não gorjeiam como lá.', 'Nosso céu tem mais estrelas,', 'Nossas várzeas têm mais flores,'];
 
-/** Cria uma vez as músicas dos testes: um clipe com letra ao lado e um disco de karaokê (CD+G). */
+/** Cria uma vez as músicas dos testes: um clipe com letra ao lado, um disco de karaokê (CD+G) e uma melodia curta. */
 export default async function makeSamples(): Promise<void> {
   if (existsSync(SAMPLES)) {
     return;
@@ -31,14 +31,35 @@ export default async function makeSamples(): Promise<void> {
     writeFile(join(folder, 'Gonçalves Dias - Canção do Exílio.lrc'), lyrics()),
     ffmpeg(...tone(262), '-c:a', 'libmp3lame', join(folder, 'Banda Teste - Disco.mp3')),
     writeFile(join(folder, 'Banda Teste - Disco.cdg'), disc()),
+    ffmpeg(...tone(131, 17), '-c:a', 'libmp3lame', join(folder, 'Banda Teste - Escala.mp3')),
+    writeFile(join(folder, 'Banda Teste - Escala.txt'), scale()),
   ]);
   await rename(folder, SAMPLES);
 }
 
-const tone = (pitch: number) => ['-f', 'lavfi', '-i', `sine=f=${pitch}:d=30`];
+const tone = (pitch: number, seconds = 30) => ['-f', 'lavfi', '-i', `sine=f=${pitch}:d=${seconds}`];
 
 async function ffmpeg(...args: string[]): Promise<void> {
   await run('ffmpeg', ['-v', 'error', '-y', ...args]);
+}
+
+/** Uma melodia UltraStar de um quarto de minuto: dá para cantar inteira num teste. */
+function scale(): string {
+  const rows = ['#TITLE:Escala', '#ARTIST:Banda Teste', '#MP3:Banda Teste - Escala.mp3', '#BPM:150', '#GAP:1500'];
+  let beat = 0;
+  for (const [i, line] of ['024575', '424579', '754575', '420240'].entries()) {
+    const words = VERSES[i]!.split(' ');
+    for (const [j, height] of [...line].entries()) {
+      // Cem milissegundos por batida; a última palavra passeia pelas notas que sobram.
+      rows.push(`: ${beat} 4 ${height} ${j < words.length ? (j > 0 ? ' ' : '') + words[j] : '~'}`);
+      beat += 5;
+    }
+
+    rows.push(`- ${beat}`);
+    beat += 5;
+  }
+
+  return [...rows.slice(0, -1), 'E'].join('\n');
 }
 
 /** LRC com o tempo de cada palavra. */

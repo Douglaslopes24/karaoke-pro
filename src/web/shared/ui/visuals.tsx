@@ -41,6 +41,8 @@ export interface PosterBox {
   /** Corpo da maior letra; sem limite, um título curto viraria uma letra só na tela. */
   largest: number;
   lines: number;
+  /** Mais palavras que isto viram letra miúda: o resto sai, com reticências. */
+  words?: number;
 }
 
 const COVER: PosterBox = { width: 268, height: 226, largest: 150, lines: 5 };
@@ -57,34 +59,18 @@ const lineHeight = (text: string, size: number) => ascent(text, size) + descent(
  * posições são contadas do topo da área.
  */
 export function composePoster(title: string, box: PosterBox = COVER): PosterLine[] {
-  const words = title
+  const { words: most = 9 } = box;
+  const all = title
     .replace(/\s*[([].*?[)\]]\s*/g, ' ')
     .trim()
-    .split(/\s+/)
-    .slice(0, 9);
-  if (words.length === 0 || !words[0]) {
+    .split(/\s+/);
+  if (!all[0]) {
     return [];
   }
 
+  const words = all.length > most ? [...all.slice(0, most - 1), `${all[most - 1]!.replace(/[.,;:]+$/, '')}…`] : all;
   let best: { lines: string[]; sizes: number[]; score: number } | null = null;
-  const breaks = 1 << (words.length - 1);
-  for (let mask = 0; mask < breaks; mask++) {
-    const lines: string[] = [];
-    let line = words[0];
-    for (let i = 1; i < words.length; i++) {
-      if (mask & (1 << (i - 1))) {
-        lines.push(line);
-        line = words[i]!;
-      } else {
-        line += ` ${words[i]}`;
-      }
-    }
-
-    lines.push(line);
-    if (lines.length > box.lines) {
-      continue;
-    }
-
+  for (const lines of breaks(words, box.lines)) {
     let sizes = lines.map((l) => Math.min(box.largest, box.width / (LETTER * Math.max(l.length, 2))));
     const total = sizes.reduce((sum, s, i) => sum + lineHeight(lines[i]!, s), 0);
     const scale = Math.min(1, box.height / total);
@@ -104,6 +90,17 @@ export function composePoster(title: string, box: PosterBox = COVER): PosterLine
     y += lineHeight(text, size);
     return { text, size, y: baseline - size * 0.07 };
   });
+}
+
+/** Todas as maneiras de repartir as palavras em até tantas linhas, sem mudar a ordem. */
+function* breaks(words: readonly string[], most: number): Generator<string[]> {
+  yield [words.join(' ')];
+  for (let i = 1; most > 1 && i < words.length; i++) {
+    const first = words.slice(0, i).join(' ');
+    for (const rest of breaks(words.slice(i), most - 1)) {
+      yield [first, ...rest];
+    }
+  }
 }
 
 interface PosterProps {

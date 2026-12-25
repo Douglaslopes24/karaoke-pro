@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, type Karaoke, test } from './karaoke.ts';
+import { expect, plug, test } from './karaoke.ts';
 
 // Os microfones simulados cantam a melodia da música que está no palco, cada um a sua parte.
 test.use({ isRehearsal: true });
@@ -8,19 +8,6 @@ test.use({ isRehearsal: true });
 const ROOM_DELAY = 38;
 
 const channel = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
-
-/** Deixa ligados só estes microfones, na ordem dada. */
-async function plug(karaoke: Karaoke, ...devices: string[]): Promise<void> {
-  const owner = await karaoke.owner();
-  const { microphones } = await owner.call<{ microphones: { id: string }[] }>('GET', '/api/microphones');
-  for (const { id } of microphones) {
-    await owner.call('DELETE', `/api/microphones/${id}`);
-  }
-
-  for (const deviceId of devices) {
-    await owner.call('POST', '/api/microphones', { deviceId });
-  }
-}
 
 test('do cabo à nota: o painel liga os microfones, mede o atraso e cada voz aparece no seu medidor', async ({ devices, remote, karaoke }) => {
   await plug(karaoke);

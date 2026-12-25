@@ -1,4 +1,8 @@
-import type { LyricLine } from '@/protocol';
+/** O que tem hora de entrar e de sair: uma linha da letra, uma página de notas. */
+export interface Span {
+  start: number;
+  end: number;
+}
 
 /** A linha sobe um pouco antes de ser cantada, para dar tempo de ler. */
 const LEAD = 250;
@@ -14,15 +18,15 @@ const TIMED_REST = 10_000;
 const BEATS = 3;
 const BEAT = 1000;
 
-export interface Turn {
-  line: LyricLine;
+export interface Turn<T extends Span = Span> {
+  line: T;
   /** Quando a linha passa a ser a da vez. */
   focusAt: number;
   /** Silêncio antes da linha. */
   rest: number;
 }
 
-export function schedule(lines: readonly LyricLine[]): Turn[] {
+export function schedule<T extends Span>(lines: readonly T[]): Turn<T>[] {
   let sungUntil = 0;
   let focus = -Infinity;
   return lines.map((line, i) => {

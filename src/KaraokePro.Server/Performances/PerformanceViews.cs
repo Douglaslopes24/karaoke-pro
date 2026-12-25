@@ -37,13 +37,14 @@ internal static class PerformanceViews
                 midi = n.Note.Midi,
                 kind = n.Note.Kind,
                 line = n.Note.Line,
+                text = n.Note.Text,
                 heard = n.IsHeard,
                 sung = n.Sung,
                 hit = n.Hit,
                 cents = n.Cents,
                 onsetMs = n.OnsetMs,
             }),
-            lines = card.Lines.Select(l => new { line = l.Line, start = l.StartMs, end = l.EndMs, score = l.Score, text = Text(card.Notes, l.Line) }),
+            lines = card.Lines.Select(l => new { line = l.Line, start = l.StartMs, end = l.EndMs, score = l.Score, text = analysis.Verses.ElementAtOrDefault(l.Line) ?? "" }),
             trace = Points(VoiceTrace.Draw(voice, analysis.Voices.Count == 2 ? analysis.Voices.First(v => v != voice).Track : null, card.AlignmentMs, analysis.TuningCents, analysis.Rules, 0, double.PositiveInfinity, TraceEvery)),
         }),
     };
@@ -51,6 +52,4 @@ internal static class PerformanceViews
     /// <summary>Uma lista só de números, de três em três: tempo, altura e se está na nota certa.</summary>
     public static double[] Points(IReadOnlyList<TracePoint> points)
         => [.. points.SelectMany(p => new[] { Math.Round(p.SongMs), Math.Round(p.Note, 2), p.IsHit ? 1 : 0 })];
-
-    private static string Text(IReadOnlyList<NoteScore> notes, int line) => string.Concat(notes.Where(n => n.Note.Line == line).Select(n => n.Note.Text)).Trim();
 }

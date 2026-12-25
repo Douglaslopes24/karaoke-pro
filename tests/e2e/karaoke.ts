@@ -195,6 +195,12 @@ export class Remote {
     return this.call('GET', '/api/stage');
   }
 
+  /** A apresentação mais recente que foi guardada. */
+  async lastPerformance(): Promise<Performed> {
+    const { items } = await this.call<{ items: Performed[] }>('GET', '/api/performances?limit=1');
+    return items[0] ?? fail('Nenhuma apresentação guardada');
+  }
+
   /** Chama quem está na frente da fila e pula a contagem. */
   async perform(): Promise<void> {
     await this.call('POST', '/api/stage/play');
@@ -209,11 +215,32 @@ export class Remote {
   }
 }
 
+/** Deixa ligados só estes microfones, na ordem dada. */
+export async function plug(karaoke: Karaoke, ...devices: string[]): Promise<void> {
+  const owner = await karaoke.owner();
+  const { microphones } = await owner.call<{ microphones: { id: string }[] }>('GET', '/api/microphones');
+  for (const { id } of microphones) {
+    await owner.call('DELETE', `/api/microphones/${id}`);
+  }
+
+  for (const deviceId of devices) {
+    await owner.call('POST', '/api/microphones', { deviceId });
+  }
+}
+
 export interface Stage {
   phase: string;
   take: number;
   item: { song: { title: string } } | null;
   position: { ms: number; at: number; moving: boolean } | null;
+}
+
+export interface Performed {
+  id: number;
+  song: { title: string };
+  voices: { total: number | null; criteria: Record<string, number | null>; confidence: string }[];
+  combined: number | null;
+  winner: number | null;
 }
 
 /** Aparelhos ligados ao karaokê do teste. */
@@ -285,7 +312,7 @@ export const test = base.extend<{ devices: Devices; remote: Remote }, { isRehear
   ],
   remote: async ({ karaoke }, use) => {
     const remote = await Remote.pair(karaoke);
-    await expect.poll(async () => (await remote.call<{ total: number }>('GET', '/api/songs')).total, { message: 'músicas na biblioteca' }).toBeGreaterThanOrEqual(6);
+    await expect.poll(async () => (await remote.call<{ total: number }>('GET', '/api/songs')).total, { message: 'músicas na biblioteca' }).toBeGreaterThanOrEqual(7);
     await remote.clear();
     await use(remote);
   },

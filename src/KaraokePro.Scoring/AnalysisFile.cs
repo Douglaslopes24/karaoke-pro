@@ -7,11 +7,14 @@ namespace KaraokePro.Scoring;
 
 /// <summary>
 /// Guarda uma análise e a devolve igual, número por número, para a nota poder ser conferida depois. São só
-/// medidas e a melodia: não há som gravado, nem como refazê-lo.
+/// medidas, a melodia e a letra: não há som gravado, nem como refazê-lo.
 /// </summary>
 public static class AnalysisFile
 {
-    private const byte Format = 1;
+    private const byte Format = 2;
+
+    /// <summary>Os primeiros arquivos não tinham a letra.</summary>
+    private const byte WithoutVerses = 1;
 
     public static byte[] Write(Analysis analysis)
     {
@@ -29,6 +32,12 @@ public static class AnalysisFile
                 Write(writer, voice.Lane);
                 Write(writer, voice.Track);
             }
+
+            writer.Write7BitEncodedInt(analysis.Verses.Count);
+            foreach (var verse in analysis.Verses)
+            {
+                writer.Write(verse);
+            }
         }
 
         return file.ToArray();
@@ -37,7 +46,7 @@ public static class AnalysisFile
     /// <exception cref="InvalidDataException">Não é uma análise, ou veio de uma versão mais nova do programa.</exception>
     public static Analysis Read(byte[] data)
     {
-        if (data.Length == 0 || data[0] != Format)
+        if (data.Length == 0 || data[0] is not (WithoutVerses or Format))
         {
             throw new InvalidDataException("Formato de análise desconhecido.");
         }
@@ -56,7 +65,13 @@ public static class AnalysisFile
                 voices[i] = new AnalyzedVoice(lane, ReadTrack(reader), isMeasured);
             }
 
-            return new Analysis(voices, tuning, rules);
+            var verses = new string[data[0] == WithoutVerses ? 0 : reader.Read7BitEncodedInt()];
+            for (var i = 0; i < verses.Length; i++)
+            {
+                verses[i] = reader.ReadString();
+            }
+
+            return new Analysis(voices, tuning, rules) { Verses = verses };
         }
         catch (Exception e) when (e is EndOfStreamException or JsonException or FormatException or OverflowException or InvalidOperationException)
         {

@@ -7,8 +7,9 @@ decide o que está no palco é o servidor.
 | Momento | O que aparece |
 | --- | --- |
 | Espera | cartazes de músicas da casa, próximos da fila, QR Code e PIN |
-| Chamada | quem canta, a música e a contagem para começar |
-| Apresentação | vídeo, disco CD+G ou fundo próprio; letra pintada no tempo; quem canta e quem vem depois |
+| Chamada | quem canta, com qual microfone, a música, a contagem para começar e, se for o caso, por que esta não vale nota |
+| Apresentação | vídeo, disco CD+G ou fundo próprio; letra pintada no tempo; faixa de notas; a nota até aqui; quem canta e quem vem depois |
+| Resultado | a nota, a categoria, o boletim com os quatro critérios, o melhor verso e quem vem depois |
 
 ## Imagem junto do som
 
@@ -78,6 +79,54 @@ usados há mais tempo, nunca os da fila.
 | Dueto alternado | troca a cada duas linhas ou ao fim da estrofe | as partes escritas |
 | Dueto junto | as duas pessoas em todas | idem; se as vozes se sobrepõem, as partes escritas |
 | Dueto em partes | igual ao solo: não há partes para dividir | as partes escritas |
+
+## Faixa de notas
+
+Entre o cabeçalho e a letra fica a melodia que cada microfone deve cantar (`GET /api/stage/melody`),
+em páginas de até 9 segundos que viram junto com a letra. Um semitom tem a mesma altura em todas as
+páginas.
+
+| Na tela | Quer dizer |
+| --- | --- |
+| barra apagada | nota que ainda vem |
+| barra cheia de tinta | trecho cantado na altura certa |
+| traço fino | altura em que a voz está, fora da nota |
+| bolinha | a voz agora |
+| barra com estrela | nota dourada, vale mais |
+| barra listrada | trecho falado: só o ritmo conta |
+| só o contorno | trecho livre, sem nota |
+
+A voz chega pelo tópico `voice`, a cada 50 ms, já no ponto da música em que foi cantada e na oitava
+da melodia. Com um microfone sem atraso medido, a linha se acerta depois das primeiras notas.
+
+- **Duas vozes**: amarelo e azul, as mesmas cores da letra. Na nota que as duas cantam, cada uma pinta
+  a sua metade.
+- **Letras diferentes ao mesmo tempo**: cada voz tem a sua faixa, junto da sua letra.
+- **Letra na imagem** (CD+G e vídeos prontos de karaokê): não há faixa, porque ela taparia a letra.
+
+No fim de cada linha aparece um carimbo, de "Quase" a "Perfeito". Abaixo de 40 pontos não aparece nada.
+Em **Painel › Pontuação** dá para esconder a faixa e a nota ao vivo.
+
+## Resultado
+
+Fica 18 segundos na tela, ou o tempo escolhido no painel. Quando a próxima música é chamada, o cartaz
+dela é colado por cima.
+
+| Nota | Categoria |
+| --- | --- |
+| 95 ou mais | Lenda do palco |
+| 85 | Voz de ouro |
+| 75 | Estrela da noite |
+| 60 | Mandou bem |
+| 40 | No caminho |
+| menos | Valeu a coragem |
+
+- **Uma voz**: nota, boletim, a tendência da afinação e das entradas, e o verso mais bem cantado com a
+  voz desenhada sobre a melodia.
+- **Duas vozes**: metade do cartaz para cada uma; no duelo, quem venceu; no dueto, a nota conjunta.
+- **Verso a verso**: uma barra para cada linha da letra.
+- **Captura ruim**: com ressalva, a nota vem com o motivo; sem confiança, só o motivo, sem número.
+- **Sem melodia, sem microfone ou música interrompida**: não há cartaz; a festa segue.
 
 ## Disco de karaokê (CD+G)
 

@@ -6,7 +6,8 @@ as mesmas medidas dão sempre a mesma nota, e qualquer nota guardada pode ser re
 ## De onde vem a melodia
 
 De um arquivo UltraStar ou da trilha de melodia de um MIDI. Ela nunca é estimada a partir da gravação.
-Música sem melodia toca normalmente, aparece no catálogo como "sem pontuação" e não recebe número.
+Música sem melodia toca normalmente e não recebe número: o tablet e a chamada na televisão avisam
+antes, e a biblioteca do painel a marca como "sem nota".
 
 Duas correções são feitas antes de comparar:
 
