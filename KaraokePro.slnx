@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/KaraokePro.Core/KaraokePro.Core.csproj" />
     <Project Path="src/KaraokePro.Audio/KaraokePro.Audio.csproj" />
+    <Project Path="src/KaraokePro.Scoring/KaraokePro.Scoring.csproj" />
     <Project Path="src/KaraokePro.Server/KaraokePro.Server.csproj" />
     <Project Path="src/KaraokePro.Console/KaraokePro.Console.csproj" />
     <Project Path="src/KaraokePro.Desktop/KaraokePro.Desktop.csproj" />
@@ -13,6 +14,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/KaraokePro.Core.Tests/KaraokePro.Core.Tests.csproj" />
     <Project Path="tests/KaraokePro.Audio.Tests/KaraokePro.Audio.Tests.csproj" />
+    <Project Path="tests/KaraokePro.Scoring.Tests/KaraokePro.Scoring.Tests.csproj" />
     <Project Path="tests/KaraokePro.Server.Tests/KaraokePro.Server.Tests.csproj" />
   </Folder>
 </Solution>

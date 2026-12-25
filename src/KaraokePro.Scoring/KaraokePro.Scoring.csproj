@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Pontuação do Karaokê Pro: compara o que a voz fez com a melodia de referência. Só contas, sem áudio nem rede.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../KaraokePro.Core/KaraokePro.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="KaraokePro.Scoring.Tests" />
+  </ItemGroup>
+</Project>
