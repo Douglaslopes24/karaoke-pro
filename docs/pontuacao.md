@@ -87,7 +87,8 @@ Um microfone também ouve de longe a voz do outro. Se as duas medidas têm a mes
 uma está 14 dB mais fraca, aquela voz não é de quem segura este microfone, e não vale pontos para ele.
 
 Com **um microfone só**, a dupla recebe uma nota só. Não há como saber, com honestidade, quem cantou o
-quê, e o programa não finge saber.
+quê, e o programa não finge saber. No duelo a saída é outra: canta [um de cada vez](placar.md#duelo-com-um-microfone-só),
+e cada um tem a sua nota.
 
 ## Durante a música
 
@@ -95,7 +96,8 @@ quê, e o programa não finge saber.
 décimo de um núcleo. Ele corre fora das linhas do som e da análise: se atrasar, atrasa o número na tela,
 nunca a música. O número só aparece depois de umas oito notas cantadas.
 
-No fim, espera a voz que ainda está a caminho, faz a conta definitiva e guarda.
+No fim, espera a voz que ainda está a caminho, faz a conta definitiva e guarda. A espera é curta, a não
+ser que o computador esteja ocupado e ainda haja som captado para analisar: aí ela vai até 8 segundos.
 
 ## Ver de onde a nota saiu
 
@@ -107,6 +109,8 @@ abre o cartaz com a nota, as quatro partes e a comparação com a melodia:
 - **Na música inteira**: como as notas se espalharam em volta do tom e da hora certa. É o que mostra se
   a pessoa canta sempre um pouco baixo ou se erra para os dois lados.
 - **Tabelas**: os mesmos números, sem gráfico.
+
+Recordes, rankings e competições estão em [placar](placar.md).
 
 Durante a música, tocar no nome dela na barra de baixo mostra a nota e as partes até ali. Com
 `showLiveScore` desligada o número não aparece em tela nenhuma antes do fim.

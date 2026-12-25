@@ -2,11 +2,11 @@
 
 | Conjunto | O que verifica | Como rodar |
 | --- | --- | --- |
-| `tests/KaraokePro.Core.Tests` | formatos musicais, banco, busca, fila, planos de vídeo | `dotnet test` |
+| `tests/KaraokePro.Core.Tests` | formatos musicais, banco, busca, fila, planos de vídeo, recordes, rankings, chave e classificação | `dotnet test` |
 | `tests/KaraokePro.Audio.Tests` | reprodução, relógio, volume, troca de saída, captura, análise da voz, medida do atraso | `dotnet test` |
 | `tests/KaraokePro.Scoring.Tests` | a conta da nota: cada critério, duetos, confiança, arquivo de análise | `dotnet test` |
 | `tests/KaraokePro.Server.Tests` | servidor de verdade por HTTP e WebSocket: permissões, palco, vídeos, microfones, pessoas simuladas cantando até o resultado | `dotnet test` |
-| `src/web/tests` | cálculo da letra, do vídeo e do CD+G; medidores; textos e gráficos da nota; listas | `npm test`, em `src/web` |
+| `src/web/tests` | cálculo da letra, do vídeo e do CD+G; medidores; textos e gráficos da nota; listas; textos das competições | `npm test`, em `src/web` |
 | `tests/e2e` | tablet, celular, televisão e painel no navegador, contra o programa real | ver abaixo |
 | `tests/janela` | janelas do Windows: painel, segundo monitor, segunda execução | só no CI |
 | categoria `SomDeVerdade` | tocar e ouvir pelo Windows | ver [áudio](audio.md) |
@@ -25,7 +25,8 @@ npm test
 
 Usa o Chromium do Playwright, ou o navegador de `KARAOKE_NAVEGADOR` (`msedge`, `chrome`). Cada teste
 abre aparelhos com cookies próprios e falha se algum deles registrar um erro no console. A queda de
-rede é um intermediário TCP que se corta; a do servidor, o processo encerrado à força.
+rede é um intermediário TCP que se corta; a do servidor, o processo encerrado à força. Um teste que
+falha leva junto o que o servidor escreveu no terminal.
 
 ## Sala de ensaio
 

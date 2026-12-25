@@ -15,6 +15,8 @@ const TV = { viewport: { width: 1280, height: 720 } };
 /** O servidor do karaokê rodando de verdade, com dados só dele. */
 export class Karaoke {
   pin = '';
+  /** Tudo o que o servidor escreveu até agora; quando um teste falha, vai junto no relatório. */
+  output = '';
   private panelUrl = '';
   private process: ChildProcess | null = null;
   private entered: Promise<Remote> | null = null;
@@ -43,19 +45,20 @@ export class Karaoke {
     const args = [program, '--dados', join(this.folder, 'dados'), '--musicas', join(this.folder, 'musicas'), '--web', join(root, 'src/KaraokePro.Server/wwwroot')];
     const child = spawn('dotnet', [...args, '--porta', String(this.port), '--sem-https', '--sem-descoberta', '--sem-som'], { stdio: ['pipe', 'pipe', 'pipe'] });
     this.process = child;
-    let output = '';
+    const started = this.output.length;
     const ready = new Promise<void>((done, fail) => {
       const read = (chunk: Buffer) => {
-        output += chunk.toString();
-        if (output.includes('Ctrl+C')) {
+        this.output += chunk.toString();
+        if (this.output.includes('Ctrl+C', started)) {
           done();
         }
       };
       child.stdout.on('data', read);
       child.stderr.on('data', read);
-      child.once('exit', () => fail(new Error(`O servidor não abriu:\n${output}`)));
+      child.once('exit', () => fail(new Error(`O servidor não abriu:\n${this.output.slice(started)}`)));
     });
     await ready;
+    const output = this.output.slice(started);
     this.pin = /^PIN:\s+(\d+)/m.exec(output)![1]!;
     this.panelUrl = /^Painel:\s+(\S+)/m.exec(output)![1]!;
   }
@@ -231,7 +234,7 @@ export async function plug(karaoke: Karaoke, ...devices: string[]): Promise<void
 export interface Stage {
   phase: string;
   take: number;
-  item: { song: { title: string } } | null;
+  item: { song: { title: string }; singers: { participant: { name: string } }[] } | null;
   position: { ms: number; at: number; moving: boolean } | null;
 }
 
@@ -316,9 +319,13 @@ export const test = base.extend<{ devices: Devices; remote: Remote }, { isRehear
     await remote.clear();
     await use(remote);
   },
-  devices: async ({ browser, karaoke }, use) => {
+  devices: async ({ browser, karaoke }, use, info) => {
     const devices = new Devices(browser, karaoke);
     await use(devices);
+    if (info.status !== info.expectedStatus) {
+      await info.attach('servidor', { body: karaoke.output, contentType: 'text/plain' });
+    }
+
     await Promise.all(browser.contexts().map((context) => context.close()));
     expect(devices.problems, 'erros no console dos aparelhos').toEqual([]);
   },

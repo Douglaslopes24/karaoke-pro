@@ -6,8 +6,8 @@ decide o que está no palco é o servidor.
 
 | Momento | O que aparece |
 | --- | --- |
-| Espera | cartazes de músicas da casa, próximos da fila, QR Code e PIN |
-| Chamada | quem canta, com qual microfone, a música, a contagem para começar e, se for o caso, por que esta não vale nota |
+| Espera | cartazes de músicas da casa, revezados com o ranking da noite e as competições; próximos da fila, QR Code e PIN |
+| Chamada | quem canta, com qual microfone, a música, a contagem para começar, o que está em jogo e a nota a bater; se for o caso, por que esta não vale nota |
 | Apresentação | vídeo, disco CD+G ou fundo próprio; letra pintada no tempo; faixa de notas; a nota até aqui; quem canta e quem vem depois |
 | Resultado | a nota, a categoria, o boletim com os quatro critérios, o melhor verso e quem vem depois |
 
@@ -124,6 +124,8 @@ chamada, o cartaz dela é colado por cima. A comparação completa fica no **Pla
 - **Uma voz**: nota, boletim, a tendência da afinação e das entradas, e o verso mais bem cantado com a
   voz desenhada sobre a melodia.
 - **Duas vozes**: metade do cartaz para cada uma; no duelo, quem venceu; no dueto, a nota conjunta.
+- **Recorde**: um carimbo diz qual foi e quanto era a marca anterior.
+- **Competição**: quem segue na chave, quem venceu, ou que o duelo se repete e por quê.
 - **Verso a verso**: uma barra para cada linha da letra.
 - **Captura ruim**: com ressalva, a nota vem com o motivo; sem confiança, só o motivo, sem número.
 - **Sem melodia, sem microfone ou música interrompida**: não há cartaz; a festa segue.

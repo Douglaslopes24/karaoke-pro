@@ -78,11 +78,15 @@ perder o seu no meio espera ele voltar, em vez de cantar no do outro.
 a ele o que mostrar quando a música acaba: a nota, uma explicação curta ou nada, e aí a próxima entra na
 hora. Como a nota é feita está em [pontuação](pontuacao.md).
 
+No duelo com um microfone só, a mesma música sobe duas vezes ao palco, uma para cada pessoa (`turn`), e
+as duas passadas viram uma apresentação.
+
 A música sai da fila quando sobe ao palco e volta para o começo dela se for interrompida, se o
 programa fechar ou se o computador desligar. Depois de reiniciar, nada toca até alguém pedir.
 
 O que a televisão mostra em cada momento, e como a imagem acompanha o som, está em
-[televisão](televisao.md).
+[televisão](televisao.md). Rankings, recordes e competições saem das apresentações guardadas, sem
+nenhum total gravado à parte: [placar](placar.md).
 
 ## Janelas do Windows
 

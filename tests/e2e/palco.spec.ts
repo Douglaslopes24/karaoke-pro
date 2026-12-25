@@ -10,6 +10,10 @@ test('do PIN ao palco: o tablet escolhe, a televisão chama e a letra anda com a
   await expect(tv.getByRole('img', { name: 'Hoje tem karaokê' })).toBeVisible();
 
   await tablet.getByRole('button', { name: 'Músicas', exact: true }).click();
+  const kinds = tablet.getByRole('group', { name: 'Mostrar' });
+  await kinds.getByRole('button', { name: 'Com vídeo' }).click();
+  await expect(tablet.locator('.song-main')).toHaveText([/Canção do Exílio/]);
+  await kinds.getByRole('button', { name: 'Todas' }).click();
   await tablet.getByLabel('Buscar música').fill('marcha sol');
   await tablet.locator('.song-main', { hasText: 'Marcha Soldado' }).click();
   const sheet = tablet.getByRole('dialog', { name: 'Cantar' });
