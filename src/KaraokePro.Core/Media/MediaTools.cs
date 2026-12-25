@@ -21,6 +21,23 @@ public sealed record MediaInfo
     public int Width { get; init; }
 
     public int Height { get; init; }
+
+    /// <summary>Número do fluxo de vídeo dentro do arquivo.</summary>
+    public int VideoStream { get; init; }
+
+    /// <summary>Duração só do vídeo, quando o arquivo informa: ele pode terminar antes do som.</summary>
+    public double? VideoDurationMs { get; init; }
+
+    /// <summary>Quadros por segundo como fração, do jeito que o FFmpeg escreve: "30000/1001".</summary>
+    public string? FrameRateText { get; init; }
+
+    public double? FrameRate => FrameRateText?.Split('/') is [var top, var bottom]
+        && double.TryParse(top, NumberStyles.Float, CultureInfo.InvariantCulture, out var frames)
+        && double.TryParse(bottom, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+        && frames > 0 && seconds > 0 ? frames / seconds : null;
+
+    /// <summary>Imagem em linhas alternadas, como nos DVDs: precisa ser refeita para uma tela moderna.</summary>
+    public bool IsInterlaced { get; init; }
 }
 
 /// <summary>
@@ -60,7 +77,7 @@ public sealed class MediaTools(string? ffmpeg, string? ffprobe)
 
         var output = await RunAsync(
             Ffprobe,
-            ["-v", "error", "-show_entries", "format=duration,format_name:stream=codec_type,codec_name,pix_fmt,width,height,duration:stream_disposition=attached_pic", "-of", "json", path],
+            ["-v", "error", "-show_entries", "format=duration,format_name:stream=index,codec_type,codec_name,pix_fmt,width,height,duration,avg_frame_rate,field_order:stream_disposition=attached_pic", "-of", "json", path],
             null,
             cancellation);
         if (output.ExitCode != 0)
@@ -89,6 +106,10 @@ public sealed class MediaTools(string? ffmpeg, string? ffprobe)
             PixelFormat = Text(video, "pix_fmt"),
             Width = (int)(Number(video, "width") ?? 0),
             Height = (int)(Number(video, "height") ?? 0),
+            VideoStream = (int)(Number(video, "index") ?? 0),
+            VideoDurationMs = Number(video, "duration") * 1000,
+            FrameRateText = Text(video, "avg_frame_rate"),
+            IsInterlaced = Text(video, "field_order") is "tt" or "bb" or "tb" or "bt",
         };
     }
 
@@ -111,6 +132,10 @@ public sealed class MediaTools(string? ffmpeg, string? ffprobe)
             cancellation);
         return output.ExitCode == 0 && output.Data.Length > 0 ? output.Data : null;
     }
+
+    /// <summary>Roda o FFmpeg só para saber se funciona.</summary>
+    internal async Task<bool> TryAsync(IEnumerable<string> arguments, CancellationToken cancellation)
+        => Ffmpeg is not null && (await RunAsync(Ffmpeg, ["-hide_banner", "-loglevel", "error", .. arguments], null, cancellation)).ExitCode == 0;
 
     public static ProcessStartInfo StartInfo(string program, IEnumerable<string> arguments)
     {

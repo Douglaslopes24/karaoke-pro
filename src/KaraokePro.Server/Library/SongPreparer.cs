@@ -2,17 +2,24 @@ using System.Diagnostics;
 using KaraokePro.Audio.Playback;
 using KaraokePro.Core.Library;
 using KaraokePro.Core.Queue;
+using KaraokePro.Server.Stage;
 
 namespace KaraokePro.Server.Library;
 
 /// <summary>
-/// Adianta o que dá para adiantar das músicas que estão na fila: mede o volume e a duração exata.
-/// Uma por vez e com prioridade baixa, para não disputar com a que está tocando.
+/// Adianta o que dá para adiantar das músicas que estão na fila: mede o volume e a duração exata e
+/// deixa o vídeo num formato que a televisão mostra. Uma tarefa por vez e com prioridade baixa,
+/// para não disputar com a que está tocando.
 /// </summary>
-public sealed class SongPreparer(QueueRepository queue, SongRepository songs, SongSounds sounds, ILogger<SongPreparer> log) : BackgroundService
+public sealed class SongPreparer(QueueRepository queue, SongRepository songs, SongSounds sounds, VideoStore videos, Screens screens, ILogger<SongPreparer> log) : BackgroundService
 {
+    /// <summary>Converter esquenta o computador: só as próximas da fila, e não a noite inteira.</summary>
+    private const int VideosAhead = 5;
+
     private readonly SemaphoreSlim _wake = new(1);
     private readonly HashSet<long> _failed = [];
+    private readonly Lock _lock = new();
+    private (long SongId, CancellationTokenSource Stop)? _video;
     private volatile bool _retryFailed;
 
     /// <summary>A duração e o volume desta música acabaram de ser gravados.</summary>
@@ -20,8 +27,9 @@ public sealed class SongPreparer(QueueRepository queue, SongRepository songs, So
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        queue.Changed += Wake;
+        queue.Changed += OnQueueChanged;
         songs.Changed += OnLibraryChanged;
+        screens.Changed += Wake;
         try
         {
             while (!stoppingToken.IsCancellationRequested)
@@ -31,31 +39,61 @@ public sealed class SongPreparer(QueueRepository queue, SongRepository songs, So
                 {
                     _retryFailed = false;
                     _failed.Clear();
+                    videos.ForgetFailures();
                 }
 
-                while (Next() is { } media)
+                while (Next() is var (media, needsMeasure))
                 {
-                    await PrepareAsync(media, stoppingToken);
+                    await (needsMeasure ? MeasureAsync(media, stoppingToken) : PrepareVideoAsync(media, stoppingToken));
                 }
             }
         }
         catch (OperationCanceledException)
         {
-            // Encerramento normal; o que faltou é medido na próxima vez.
+            // Encerramento normal; o que faltou é feito na próxima vez.
         }
         finally
         {
-            queue.Changed -= Wake;
+            queue.Changed -= OnQueueChanged;
             songs.Changed -= OnLibraryChanged;
+            screens.Changed -= Wake;
         }
     }
 
-    private SongMedia? Next() => new[] { queue.OnStage() }.Concat(queue.Waiting())
-        .Where(i => i is not null && i.Song.Available && !_failed.Contains(i.Song.Id))
-        .Select(i => songs.Media(i!.Song.Id))
-        .FirstOrDefault(m => m is { Measured: false });
+    /// <summary>Volta a olhar a fila: um vídeo que parecia pronto precisa ser refeito.</summary>
+    public void Wake()
+    {
+        if (_wake.CurrentCount == 0)
+        {
+            _wake.Release();
+        }
+    }
 
-    private async Task PrepareAsync(SongMedia media, CancellationToken cancellation)
+    private (SongMedia Media, bool NeedsMeasure)? Next()
+    {
+        var ahead = 0;
+        foreach (var media in Upcoming())
+        {
+            if (!media.Measured && !_failed.Contains(media.Id))
+            {
+                return (media, true);
+            }
+
+            if (ahead++ < VideosAhead && videos.State(media).Status == VideoStatus.Waiting)
+            {
+                return (media, false);
+            }
+        }
+
+        return null;
+    }
+
+    private IEnumerable<SongMedia> Upcoming() => new[] { queue.OnStage() }.Concat(queue.Waiting())
+        .Where(i => i is { Song.Available: true })
+        .Select(i => songs.Media(i!.Song.Id))
+        .OfType<SongMedia>();
+
+    private async Task MeasureAsync(SongMedia media, CancellationToken cancellation)
     {
         var watch = Stopwatch.StartNew();
         try
@@ -78,6 +116,31 @@ public sealed class SongPreparer(QueueRepository queue, SongRepository songs, So
         }
     }
 
+    private async Task PrepareVideoAsync(SongMedia media, CancellationToken stopping)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        lock (_lock)
+        {
+            _video = (media.Id, stop);
+        }
+
+        try
+        {
+            await videos.PrepareAsync(media, [.. Upcoming()], stop.Token);
+        }
+        catch (OperationCanceledException) when (!stopping.IsCancellationRequested)
+        {
+            // Deu lugar à música que foi chamada ao palco; este vídeo recomeça depois.
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                _video = null;
+            }
+        }
+    }
+
     private static Task<T> LowPriority<T>(Func<T> work)
     {
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -96,18 +159,26 @@ public sealed class SongPreparer(QueueRepository queue, SongRepository songs, So
         return done.Task;
     }
 
+    private void OnQueueChanged()
+    {
+        if (queue.OnStage()?.Song is { } song)
+        {
+            lock (_lock)
+            {
+                if (_video is var (busyWith, stop) && busyWith != song.Id && songs.Media(song.Id) is { } media && videos.State(media).Status == VideoStatus.Waiting)
+                {
+                    stop.Cancel();
+                }
+            }
+        }
+
+        Wake();
+    }
+
     private void OnLibraryChanged()
     {
         // O arquivo pode ter sido trocado ou terminado de copiar.
         _retryFailed = true;
         Wake();
-    }
-
-    private void Wake()
-    {
-        if (_wake.CurrentCount == 0)
-        {
-            _wake.Release();
-        }
     }
 }

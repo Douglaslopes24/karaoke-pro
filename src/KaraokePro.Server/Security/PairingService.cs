@@ -126,7 +126,7 @@ public sealed class PairingService
         }
 
         _throttle.RecordSuccess(request.Address);
-        return Register(null, request, settings.DefaultRole, "pin");
+        return Register(null, request, RoleFor(request), "pin");
     }
 
     public PairingOutcome PairWithTicket(string ticketValue, PairingRequest request)
@@ -158,9 +158,12 @@ public sealed class PairingService
                 return Register(ticket.DeviceId, request with { DeviceName = ticket.Name!, Kind = ticket.DeviceKind }, ticket.Role, "local");
 
             default:
-                return Register(null, request, _settings.Get<ServerSettings>().DefaultRole, "qr");
+                return Register(null, request, RoleFor(request), "qr");
         }
     }
+
+    /// <summary>Uma televisão só mostra; não ganha o controle que os outros aparelhos recebem.</summary>
+    private DeviceRole RoleFor(PairingRequest request) => request.Kind == DeviceKind.Tv ? DeviceRole.Display : _settings.Get<ServerSettings>().DefaultRole;
 
     private PairingOutcome Register(string? fixedId, PairingRequest request, DeviceRole role, string pairedBy)
     {

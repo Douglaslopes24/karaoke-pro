@@ -39,6 +39,18 @@ public sealed class PairingTests
     }
 
     [Fact]
+    public async Task Televisao_que_entra_pelo_pin_so_mostra()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var tv = server.Client();
+        var session = await tv.PostAsync("/api/session?as=tv", new { pin = server.Get<PairingService>().Pin, name = "TV do quintal", kind = "computer" });
+        Assert.Equal(("display", "tv"), (session.GetProperty("device").GetProperty("role").GetString(), session.GetProperty("device").GetProperty("kind").GetString()));
+
+        await tv.SendAsync(HttpMethod.Get, "/api/stage/sheet?as=tv", expect: HttpStatusCode.NoContent);
+        await tv.PostAsync("/api/stage/play?as=tv", expect: HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
     public async Task Pin_errado_e_recusado_e_tentativas_demais_sao_bloqueadas()
     {
         await using var server = await TestServer.StartAsync();

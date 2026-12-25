@@ -29,6 +29,17 @@ public sealed record Lyrics(LyricsKind Kind, IReadOnlyList<LyricLine> Lines)
 {
     public static Lyrics Empty { get; } = new(LyricsKind.None, []);
 
+    /// <summary>A mesma letra mais tarde, ou mais cedo com um valor negativo.</summary>
+    public Lyrics Shift(double ms) => ms == 0 ? this : this with
+    {
+        Lines = [.. Lines.Select(l => l with
+        {
+            StartMs = l.StartMs + ms,
+            EndMs = l.EndMs + ms,
+            Syllables = [.. l.Syllables.Select(s => s with { StartMs = s.StartMs + ms, EndMs = s.EndMs + ms })],
+        })],
+    };
+
     /// <summary>Só o texto, para a busca por trecho.</summary>
     public string PlainText => string.Join('\n', Lines.Select(l => l.Text).Distinct());
 

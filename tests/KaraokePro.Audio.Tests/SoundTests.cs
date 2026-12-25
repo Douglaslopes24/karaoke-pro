@@ -35,7 +35,7 @@ public sealed class SoundTests : IDisposable
     public async Task Formatos_comprimidos_tocam_com_a_duracao_certa(string extension, string codec)
     {
         var path = Path.Combine(_folder, "musica." + extension);
-        Ffmpeg("-f", "lavfi", "-i", "sine=frequency=500:duration=4", "-c:a", codec, path);
+        SampleFiles.Ffmpeg("-f", "lavfi", "-i", "sine=frequency=500:duration=4", "-c:a", codec, path);
 
         var measure = SongAnalyzer.Measure(new FfmpegSound(Signal.Tools, path, followVideo: false));
         Assert.Equal(4000, measure.DurationMs, 80.0);
@@ -48,7 +48,7 @@ public sealed class SoundTests : IDisposable
     {
         // O áudio começa meio segundo depois da imagem, como acontece em muitos MKV.
         var path = Path.Combine(_folder, "clipe.mkv");
-        Ffmpeg("-f", "lavfi", "-i", "color=black:size=64x64:rate=10:duration=3", "-itsoffset", "0.5", "-f", "lavfi", "-i", "sine=frequency=500:duration=2", "-c:v", "libvpx", "-c:a", "libopus", path);
+        SampleFiles.Ffmpeg("-f", "lavfi", "-i", "color=black:size=64x64:rate=10:duration=3", "-itsoffset", "0.5", "-f", "lavfi", "-i", "sine=frequency=500:duration=2", "-c:v", "libvpx", "-c:a", "libopus", path);
 
         var samples = Signal.Left(Signal.ReadAll(new FfmpegSound(Signal.Tools, path, followVideo: true).Open(0)));
         Assert.InRange(Signal.Rms(samples.AsSpan(0, 22_000)), 0, 0.001);
@@ -111,7 +111,7 @@ public sealed class SoundTests : IDisposable
     public async Task Capa_grande_e_reduzida()
     {
         var big = Path.Combine(_folder, "capa.png");
-        Ffmpeg("-f", "lavfi", "-i", "testsrc=size=1600x1200:duration=1:rate=1", "-frames:v", "1", big);
+        SampleFiles.Ffmpeg("-f", "lavfi", "-i", "testsrc=size=1600x1200:duration=1:rate=1", "-frames:v", "1", big);
         var small = await Signal.Tools.ShrinkImageAsync(await File.ReadAllBytesAsync(big), 512);
         Assert.InRange(small!.Length, 2000, 80_000);
         Assert.Null(await Signal.Tools.ShrinkImageAsync(new byte[300], 512));
@@ -141,15 +141,5 @@ public sealed class SoundTests : IDisposable
         }
 
         return new SoundFontStore(_folder);
-    }
-
-    private static void Ffmpeg(params string[] arguments)
-    {
-        Assert.True(Signal.Tools.IsAvailable, "Os testes de decodificação precisam do FFmpeg no PATH.");
-        using var process = Process.Start(MediaTools.StartInfo(Signal.Tools.Ffmpeg!, ["-hide_banner", "-loglevel", "error", "-y", .. arguments]))!;
-        process.StandardInput.Close();
-        var errors = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        Assert.True(process.ExitCode == 0, errors);
     }
 }

@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text;
+using KaraokePro.Core.Media;
 using KaraokePro.Tools;
 
 namespace KaraokePro.Tests;
@@ -107,6 +109,15 @@ public static class SampleFiles
     /// <summary>LRC com uma linha a cada três segundos, começando em <paramref name="startSeconds"/>.</summary>
     public static string Lrc(int lines, double startSeconds = 2) => string.Join('\n', Enumerable.Range(0, lines).Select(i =>
         FormattableString.Invariant($"[{TimeSpan.FromSeconds(startSeconds + (i * 3)):mm\\:ss\\.ff}]Linha número {i + 1}")));
+
+    /// <summary>Faz um arquivo com o FFmpeg; o último argumento é o destino.</summary>
+    public static void Ffmpeg(params string[] arguments)
+    {
+        using var process = Process.Start(MediaTools.StartInfo(MediaTools.Locate().Ffmpeg!, ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", .. arguments]))!;
+        var errors = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, errors);
+    }
 
     /// <summary>Um PNG de um ponto só, válido.</summary>
     public static byte[] Png { get; } = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8Dwn4EIwDiqEAAA//8DAFKzAv1v0iYkAAAAAElFTkSuQmCC");

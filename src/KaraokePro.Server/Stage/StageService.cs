@@ -47,6 +47,9 @@ public sealed record StageState
     /// <summary>A música ainda está sendo aberta.</summary>
     public bool Loading { get; init; }
 
+    /// <summary>Andamento, em porcento, do vídeo que está sendo convertido para a televisão.</summary>
+    public int? Preparing { get; init; }
+
     /// <summary>Por que a última música não tocou.</summary>
     public string? Problem { get; init; }
 }
@@ -63,12 +66,15 @@ public sealed class StageService : BackgroundService
     private const int TickMs = 40;
     private const double PublishDriftMs = 12;
     private const double ProblemPauseMs = 5000;
+    private const int VideoCheckMs = 150;
 
     private readonly QueueRepository _queue;
     private readonly SongRepository _songs;
     private readonly SettingsStore _settings;
     private readonly SongPlayer _player;
     private readonly SongSounds _sounds;
+    private readonly VideoStore _videos;
+    private readonly Screens _screens;
     private readonly IMonotonicClock _clock;
     private readonly ILogger<StageService> _log;
     private readonly Channel<Func<Task>> _commands = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
@@ -86,13 +92,15 @@ public sealed class StageService : BackgroundService
     private volatile StagePosition? _published;
     private Task<bool>? _nextCommand;
 
-    public StageService(QueueRepository queue, SongRepository songs, SettingsStore settings, SongPlayer player, SongSounds sounds, SongPreparer preparer, IMonotonicClock clock, ILogger<StageService> log)
+    public StageService(QueueRepository queue, SongRepository songs, SettingsStore settings, SongPlayer player, SongSounds sounds, SongPreparer preparer, VideoStore videos, Screens screens, IMonotonicClock clock, ILogger<StageService> log)
     {
         _queue = queue;
         _songs = songs;
         _settings = settings;
         _player = player;
         _sounds = sounds;
+        _videos = videos;
+        _screens = screens;
         _clock = clock;
         _log = log;
         queue.Changed += () => Post(OnQueueChanged);
@@ -402,6 +410,7 @@ public sealed class StageService : BackgroundService
         {
             ApplyVolume();
             await _player.LoadAsync(_sounds.Create(media ?? throw new SongSoundException("Essa música não está mais na biblioteca.")), 0, cancellation);
+            await WaitForVideoAsync(take, media, cancellation);
         }
         catch (OperationCanceledException)
         {
@@ -421,6 +430,33 @@ public sealed class StageService : BackgroundService
         Post(() => OnLoaded(take, problem));
     }
 
+    /// <summary>
+    /// Num vídeo de karaokê a letra está na imagem: a música espera ele ficar pronto. Costuma já
+    /// estar, porque a conversão começa quando a música entra na fila.
+    /// </summary>
+    private async Task WaitForVideoAsync(long take, SongMedia media, CancellationToken cancellation)
+    {
+        int? shown = null;
+        while (_screens.IsAnyOnline && _videos.State(media) is { Status: VideoStatus.Waiting or VideoStatus.Working } video)
+        {
+            if (video.Status == VideoStatus.Working && video.Percent != shown)
+            {
+                shown = video.Percent;
+                Post(() =>
+                {
+                    if (take == _take && _state.Loading)
+                    {
+                        Set(_state with { Preparing = video.Percent });
+                    }
+
+                    return Task.CompletedTask;
+                });
+            }
+
+            await Task.Delay(VideoCheckMs, cancellation);
+        }
+    }
+
     private Task OnLoaded(long take, string? problem)
     {
         if (take != _take || _state.Item is not { } item)
@@ -430,7 +466,7 @@ public sealed class StageService : BackgroundService
 
         if (problem is null)
         {
-            Set(_state with { Loading = false });
+            Set(_state with { Loading = false, Preparing = null });
             return Task.CompletedTask;
         }
 

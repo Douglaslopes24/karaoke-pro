@@ -214,6 +214,9 @@ public sealed class KaraokeServer : IAsyncDisposable
         services.AddSingleton<LibraryService>();
         services.AddHostedService(p => p.GetRequiredService<LibraryService>());
         services.AddSingleton<SongSounds>();
+        services.AddSingleton<Screens>();
+        services.AddSingleton<VideoStore>();
+        services.AddSingleton<SongSheets>();
         services.AddSingleton<SongPreparer>();
         services.AddHostedService(p => p.GetRequiredService<SongPreparer>());
 
@@ -252,6 +255,7 @@ public sealed class KaraokeServer : IAsyncDisposable
         PeopleApi.Map(app);
         QueueApi.Map(app);
         StageApi.Map(app);
+        ScreenApi.Map(app);
         ImportApi.Map(app);
         app.Map("/ws", async (HttpContext context, RealtimeHub hub, IHostApplicationLifetime lifetime) =>
         {

@@ -18,7 +18,7 @@ public sealed class StageTopics
     private readonly LibraryService _library;
     private readonly IAudioBackend _backend;
 
-    public StageTopics(RealtimeHub hub, StageService stage, SongPlayer player, AudioOutput output, GuideVolume guide, IAudioBackend backend, LibraryService library, SettingsStore settings)
+    public StageTopics(RealtimeHub hub, StageService stage, SongPlayer player, AudioOutput output, GuideVolume guide, IAudioBackend backend, LibraryService library, VideoStore videos, SettingsStore settings)
     {
         _settings = settings;
         _output = output;
@@ -30,11 +30,13 @@ public sealed class StageTopics
         var admin = new AccessRule(DeviceRole.Admin, AllowDisplay: false);
         hub.DefineTopic(Topics.Stage, anyone, () => stage.State);
         hub.DefineTopic(Topics.Sound, anyone, Sound);
+        hub.DefineTopic(Topics.Screen, anyone, () => settings.Get<ScreenSettings>());
         hub.DefineTopic(Topics.Import, admin, Import);
         hub.DefineTopic(Topics.AudioDevices, admin, AudioDevices);
 
         stage.StateChanged += () => hub.PublishLive(Topics.Stage, stage.Announce());
         stage.SongFailed += (item, message) => hub.Notify(Topics.Stage, "song-failed", new { title = item.Song.Title, message });
+        videos.Finished += () => hub.Notify(Topics.Stage, "sheet-changed", new { });
         output.StatusChanged += () => hub.Publish(Topics.Sound);
         backend.DevicesChanged += () => hub.Publish(Topics.AudioDevices);
         library.StateChanged += () => hub.Publish(Topics.Import);
@@ -48,6 +50,10 @@ public sealed class StageTopics
             else if (section == LibrarySettings.SectionName)
             {
                 hub.Publish(Topics.Import);
+            }
+            else if (section == ScreenSettings.SectionName)
+            {
+                hub.Publish(Topics.Screen);
             }
         };
 

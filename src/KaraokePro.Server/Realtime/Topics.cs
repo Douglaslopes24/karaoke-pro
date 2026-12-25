@@ -28,6 +28,9 @@ public static class Topics
     /// <summary>Volumes e saída de som em uso.</summary>
     public const string Sound = "sound";
 
+    /// <summary>Ajustes da televisão: tamanho da letra, borda e atraso da imagem.</summary>
+    public const string Screen = "screen";
+
     /// <summary>Pastas da biblioteca e andamento da leitura. Administradores.</summary>
     public const string Import = "import";
 

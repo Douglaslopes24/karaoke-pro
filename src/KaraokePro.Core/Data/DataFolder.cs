@@ -9,7 +9,7 @@ public sealed class DataFolder(string root)
 
     public string Avatars => Ensure("avatares");
 
-    /// <summary>Arquivos que podem ser refeitos: vídeos preparados para o navegador e afins.</summary>
+    /// <summary>Vídeos preparados para a televisão. Podem ser apagados: são refeitos quando precisar.</summary>
     public string Cache => Ensure("preparados");
 
     private string Ensure(string name)

@@ -35,9 +35,10 @@ internal static class PairingApi
 
         app.MapPost("/api/session", (PairBody body, HttpContext context, PairingService pairing, SettingsStore settings) =>
         {
+            var isTv = RequestGuard.IsTvRequest(context.Request);
             var request = new PairingRequest(
                 body.Name ?? "",
-                body.Kind is DeviceKind.Tablet or DeviceKind.Phone or DeviceKind.Computer or DeviceKind.Tv ? body.Kind.Value : DeviceKind.Tablet,
+                isTv ? DeviceKind.Tv : body.Kind is DeviceKind.Tablet or DeviceKind.Phone or DeviceKind.Computer ? body.Kind.Value : DeviceKind.Tablet,
                 Clean(body.Platform),
                 context.Connection.RemoteIpAddress);
 
