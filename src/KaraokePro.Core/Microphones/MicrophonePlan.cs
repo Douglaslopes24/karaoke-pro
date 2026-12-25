@@ -60,4 +60,9 @@ public static class MicrophonePlan
         // Quem pediu um microfone que já é de outro cantor não toma um terceiro.
         bool Shares(int i) => singers[i].MicrophoneId is { } asked && chosen.Contains(asked);
     }
+
+    /// <summary>No duelo um de cada vez só quem está na vez tem microfone: o mesmo que teria cantando sozinho.</summary>
+    /// <param name="turn">A posição de quem canta agora.</param>
+    public static IReadOnlyList<string?> AssignTurn(int turn, IReadOnlyList<Singer> singers, IReadOnlyList<MicrophoneProfile> ready)
+        => [.. singers.Select((singer, i) => i == turn ? Assign(SingingMode.Solo, [singer], ready)[0] : null)];
 }

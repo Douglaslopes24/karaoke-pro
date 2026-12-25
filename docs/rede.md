@@ -73,12 +73,13 @@ aparelho e a do servidor: o cliente fica com a medida de menor ida e volta do ú
 | `queue`, `participants` | todos | fila e cantores |
 | `playlists` | controles | listas guardadas |
 | `library` | todos | total de músicas e versão do catálogo |
-| `stage` | todos | fase, música, cantores, posição; eventos `song-failed` e `sheet-changed` |
+| `stage` | todos | fase, música, cantores, de quem é a vez no duelo em rodadas, posição; eventos `song-failed` e `sheet-changed` |
 | `sound` | todos | volumes, saída em uso, atraso, problema |
 | `screen` | todos | tamanho da letra, margem, adiantamento da imagem |
 | `microphones` | todos | microfones cadastrados, estado, quem canta com qual, medição em andamento |
 | `meters` | operador | nível, voz e nota de cada microfone, 20 vezes por segundo; assinar mantém os microfones abertos |
 | `score` | todos | a nota da música do palco: o que já passou de cada microfone, o motivo quando não há nota e, no fim, a apresentação guardada; evento `performance` |
+| `scoreboard` | todos | as competições que estão valendo e a última encerrada; `version` muda quando muda algum ranking, recorde ou ficha |
 | `voice` | todos | a voz de cada microfone sobre a melodia, 20 vezes por segundo: números de três em três (tempo, altura, acerto) dos últimos 600 ms |
 | `import`, `audio-devices` | administrador | leitura das pastas; saídas e entradas de som |
 | `shell` | administrador | monitores e janela da televisão deste computador |

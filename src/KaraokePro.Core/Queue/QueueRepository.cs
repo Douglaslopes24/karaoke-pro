@@ -1,3 +1,4 @@
+using KaraokePro.Core.Competitions;
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Library;
 using KaraokePro.Core.People;
@@ -32,7 +33,7 @@ public sealed class QueueRepository(Database database, SongRepository songs)
     {
         var id = database.Write(c =>
         {
-            var valid = Validate(c, request);
+            var valid = Validate(c, request, null);
             if (c.Scalar<int>("SELECT COUNT(*) FROM queue_items") >= MaxItems)
             {
                 throw new QueueException($"A fila já tem {MaxItems} músicas. Espere algumas tocarem.");
@@ -40,8 +41,11 @@ public sealed class QueueRepository(Database database, SongRepository songs)
 
             var position = next ? "SELECT COALESCE(MIN(position), 0) - 1 FROM queue_items WHERE on_stage = 0" : "SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items";
             var item = c.Insert(
-                $"INSERT INTO queue_items (position, song_id, mode, duet, added_by, added_by_name, added_at) VALUES (({position}), $song, $mode, $duet, $by, $name, $now)",
-                ("$song", valid.SongId), ("$mode", DbEnum.Text(valid.Mode)), ("$duet", valid.Duet is { } d ? DbEnum.Text(d) : null),
+                $"""
+                INSERT INTO queue_items (position, song_id, mode, duet, competition_id, added_by, added_by_name, added_at)
+                VALUES (({position}), $song, $mode, $duet, $competition, $by, $name, $now)
+                """,
+                ("$song", valid.SongId), ("$mode", DbEnum.Text(valid.Mode)), ("$duet", valid.Duet is { } d ? DbEnum.Text(d) : null), ("$competition", valid.CompetitionId),
                 ("$by", deviceId), ("$name", deviceName), ("$now", DateTimeOffset.UtcNow));
             SaveSingers(c, item, valid.Singers);
             Renumber(c);
@@ -77,10 +81,10 @@ public sealed class QueueRepository(Database database, SongRepository songs)
                 return false;
             }
 
-            var valid = Validate(c, request with { SongId = song.Value });
+            var valid = Validate(c, request with { SongId = song.Value }, id);
             c.Execute(
-                "UPDATE queue_items SET mode = $mode, duet = $duet WHERE id = $id",
-                ("$id", id), ("$mode", DbEnum.Text(valid.Mode)), ("$duet", valid.Duet is { } d ? DbEnum.Text(d) : null));
+                "UPDATE queue_items SET mode = $mode, duet = $duet, competition_id = $competition WHERE id = $id",
+                ("$id", id), ("$mode", DbEnum.Text(valid.Mode)), ("$duet", valid.Duet is { } d ? DbEnum.Text(d) : null), ("$competition", valid.CompetitionId));
             c.Execute("DELETE FROM queue_singers WHERE item_id = $id", ("$id", id));
             SaveSingers(c, id, valid.Singers);
             return true;
@@ -165,7 +169,8 @@ public sealed class QueueRepository(Database database, SongRepository songs)
         return changed;
     }
 
-    private static QueueRequest Validate(SqliteConnection c, QueueRequest request)
+    /// <param name="itemId">O pedido que está sendo alterado; nulo quando é novo.</param>
+    private static QueueRequest Validate(SqliteConnection c, QueueRequest request, long? itemId)
     {
         var song = c.Query(
             "SELECT s.available, CASE WHEN r.problem IS NULL THEN COALESCE(r.parts, 0) ELSE 0 END FROM songs s LEFT JOIN song_references r ON r.song_id = s.id WHERE s.id = $id",
@@ -199,13 +204,27 @@ public sealed class QueueRepository(Database database, SongRepository songs)
                 throw new QueueException($"Um grupo tem de 2 a {MaxGroup} pessoas.");
         }
 
-        var duet = request.Mode == SingingMode.Duet ? request.Duet ?? (song[0].Parts > 1 ? DuetKind.Parts : DuetKind.Together) : (DuetKind?)null;
-        if (duet == DuetKind.Parts && song[0].Parts == 1)
+        DuetKind? duet = request.Mode switch
         {
-            throw new QueueException("Essa música tem uma melodia só. Escolha alternar ou cantar juntos.");
+            SingingMode.Duet => request.Duet ?? (song[0].Parts > 1 ? DuetKind.Parts : DuetKind.Together),
+            SingingMode.Duel when request.Duet == DuetKind.Turns => DuetKind.Turns,
+            _ => null,
+        };
+        switch (request.Mode, duet)
+        {
+            case (SingingMode.Duet, DuetKind.Parts) when song[0].Parts == 1:
+                throw new QueueException("Essa música tem uma melodia só. Escolha alternar ou cantar juntos.");
+            case (SingingMode.Duet, DuetKind.Turns):
+                throw new QueueException("Cantar a música inteira um depois do outro é só no duelo.");
         }
 
-        return request with { Singers = people, Duet = duet };
+        var valid = request with { Singers = people, Duet = duet };
+        if (valid.CompetitionId is { } competition)
+        {
+            CompetitionRepository.RequirePlace(c, competition, valid, itemId);
+        }
+
+        return valid;
     }
 
     private static void SaveSingers(SqliteConnection c, long itemId, IReadOnlyList<SingerRequest> singers)
@@ -236,16 +255,20 @@ public sealed class QueueRepository(Database database, SongRepository songs)
     {
         using var c = database.Open();
         var singers = c.Query(
-                """
-                SELECT q.item_id, p.id, p.name, p.color, p.avatar, p.created_by, q.microphone_id
+                $"""
+                SELECT q.item_id, q.microphone_id, {ParticipantRepository.Columns}
                 FROM queue_singers q JOIN participants p ON p.id = q.participant_id ORDER BY q.item_id, q.slot
                 """,
-                r => (Item: r.GetInt64(0), Singer: new Singer(new Participant(r.GetInt64(1), r.GetString(2), r.GetInt32(3), r.Text(4), r.GetString(5)), r.Text(6))))
+                r => (Item: r.GetInt64(0), Singer: new Singer(ParticipantRepository.Read(r, 2), r.Text(1))))
             .ToLookup(x => x.Item, x => x.Singer);
         var rows = c.Query(
-            $"SELECT i.id, i.song_id, i.mode, i.duet, i.added_by, i.added_by_name, i.added_at FROM queue_items i WHERE {condition} ORDER BY i.position",
+            $"""
+            SELECT i.id, i.song_id, i.mode, i.duet, i.added_by, i.added_by_name, i.added_at, k.id, k.name
+            FROM queue_items i LEFT JOIN competitions k ON k.id = i.competition_id AND k.ended_at IS NULL WHERE {condition} ORDER BY i.position
+            """,
             r => (Id: r.GetInt64(0), SongId: r.GetInt64(1), Mode: DbEnum.Parse<SingingMode>(r.GetString(2)),
-                Duet: r.Text(3) is { } d ? DbEnum.Parse<DuetKind>(d) : (DuetKind?)null, By: r.GetString(4), ByName: r.GetString(5), At: r.Instant(6)),
+                Duet: r.Text(3) is { } d ? DbEnum.Parse<DuetKind>(d) : (DuetKind?)null, By: r.GetString(4), ByName: r.GetString(5), At: r.Instant(6),
+                Competition: r.Long(7) is { } k ? new CompetitionName(k, r.GetString(8)) : null),
             args);
         var catalog = songs.FindMany(c, rows.Select(r => r.SongId));
         return [.. rows.Select(r => new QueueItem
@@ -255,6 +278,7 @@ public sealed class QueueRepository(Database database, SongRepository songs)
             Mode = r.Mode,
             Duet = r.Duet,
             Singers = [.. singers[r.Id]],
+            Competition = r.Competition,
             AddedBy = r.By,
             AddedByName = r.ByName,
             AddedAt = r.At,

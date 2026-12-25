@@ -1,6 +1,7 @@
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.People;
+using KaraokePro.Core.Performances;
 using KaraokePro.Core.Settings;
 using KaraokePro.Server.Security;
 
@@ -16,6 +17,9 @@ internal static class PeopleApi
     public static void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/api/participants", (ParticipantRepository people) => people.List()).RequireRole(DeviceRole.Guest);
+
+        app.MapGet("/api/participants/{id:long}/profile", (long id, ScoreboardRepository scoreboard)
+            => scoreboard.Profile(id) is { } profile ? Results.Json(profile, SettingsStore.Json) : ApiErrors.NotFound("Participante não encontrado.")).RequireRole(DeviceRole.Guest);
 
         app.MapPost("/api/participants", (ParticipantBody body, HttpContext context, ParticipantRepository people)
             => Guarded(() => people.Add(body.Name, context.RequireDevice().Id, body.Color))).RequireRole(DeviceRole.Guest);

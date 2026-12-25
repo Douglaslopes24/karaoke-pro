@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text.Json;
 using System.Threading.Channels;
 using KaraokePro.Audio.Capture;
 using KaraokePro.Audio.Playback;
@@ -7,6 +8,7 @@ using KaraokePro.Core.Devices;
 using KaraokePro.Core.Library;
 using KaraokePro.Core.Music;
 using KaraokePro.Core.Performances;
+using KaraokePro.Core.Queue;
 using KaraokePro.Core.Settings;
 using KaraokePro.Core.Time;
 using KaraokePro.Scoring;
@@ -20,12 +22,13 @@ namespace KaraokePro.Server.Performances;
 
 /// <summary>A nota da música que está no palco.</summary>
 /// <param name="Unscored">Por que esta música não vale nota; nulo quando vale.</param>
-/// <param name="Voices">Um por microfone avaliado, com o que já passou.</param>
+/// <param name="Voices">Um por microfone avaliado, com o que já passou. No duelo um de cada vez, primeiro o de quem já cantou.</param>
+/// <param name="Record">A maior nota da casa nesta música, antes desta apresentação.</param>
 /// <param name="Result">A apresentação guardada, depois que a música acaba.</param>
 /// <param name="HasFailed">A conta não pôde ser feita; o detalhe está no registro.</param>
 /// <param name="ShowNotes">A televisão mostra as notas da melodia com a voz por cima.</param>
 /// <param name="ShowScore">A televisão mostra a nota durante a música.</param>
-public sealed record ScoreState(long Take, UnscoredReason? Unscored, IReadOnlyList<LiveScore> Voices, Performance? Result, bool HasFailed, bool ShowNotes, bool ShowScore);
+public sealed record ScoreState(long Take, UnscoredReason? Unscored, IReadOnlyList<LiveScore> Voices, SongMark? Record, Performance? Result, bool HasFailed, bool ShowNotes, bool ShowScore);
 
 /// <param name="Singers">Posições, na lista de cantores, de quem canta neste microfone. Mais de um: a nota é deles juntos.</param>
 /// <param name="Total">Nulo até haver voz bastante para uma nota.</param>
@@ -55,6 +58,7 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
     private readonly SongPlayer _player;
     private readonly SongRepository _songs;
     private readonly PerformanceRepository _performances;
+    private readonly ScoreboardRepository _scoreboard;
     private readonly SettingsStore _settings;
     private readonly IMonotonicClock _clock;
     private readonly ILogger<PerformanceJudge> _log;
@@ -77,6 +81,7 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
         SongRepository songs,
         SongPreparer preparer,
         PerformanceRepository performances,
+        ScoreboardRepository scoreboard,
         SettingsStore settings,
         IMonotonicClock clock,
         ILogger<PerformanceJudge> log)
@@ -88,6 +93,7 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
         _player = player;
         _songs = songs;
         _performances = performances;
+        _scoreboard = scoreboard;
         _settings = settings;
         _clock = clock;
         _log = log;
@@ -119,9 +125,12 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
     public ScoreState? State => _state;
 
     /// <summary>O que cada microfone deve cantar na música do palco; nulo se ela não vai ser avaliada.</summary>
-    public (long Take, IReadOnlyList<Lane> Lanes)? Melody => _current is { Voices.Count: > 0 } evaluation ? (evaluation.Take, [.. evaluation.Voices.Select(v => v.Lane)]) : null;
+    public (long Take, IReadOnlyList<Lane> Lanes)? Melody
+        => _current is { Voices.Count: > 0 } evaluation ? (evaluation.Take, [.. evaluation.Turns.SelectMany(t => t.Voices).Select(v => v.Lane)]) : null;
 
-    public Outcome Close(long take, double positionMs, bool hasEnded, bool wasPlayed)
+    public bool NeedsTurns(QueueItem item) => item.Song.Parts > 0 && _settings.Get<ScoringSettings>().Enabled && _microphones.MustShare(item);
+
+    public Outcome Close(long take, double positionMs, bool hasEnded, bool wasPlayed, bool canGoOn)
     {
         lock (_following)
         {
@@ -130,22 +139,28 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
                 return Outcome.Nothing;
             }
 
-            _current = null;
             _closedTake = take;
             var isComplete = hasEnded || positionMs >= evaluation.EndMs;
-            if (!isComplete && !wasPlayed)
+            if (!isComplete && !wasPlayed && evaluation.First is null)
             {
+                _current = null;
                 evaluation.Leave();
                 Show(null);
                 return Outcome.Nothing;
             }
 
             evaluation.Close(_player.History(), _clock.NowMs, isComplete);
+            if (isComplete && canGoOn && evaluation.Turn == 0)
+            {
+                // Continua sendo a atual até o segundo ser chamado, que a leva junto.
+                return Outcome.NextTurn;
+            }
+
+            _current = null;
             _closing.Enqueue(evaluation);
             Wake();
-            return !isComplete || evaluation.Problem(_settings.Get<ScoringSettings>()) is not null ? Outcome.Nothing
-                : evaluation.Cards.Any(c => c.Total is not null) ? Outcome.Score
-                : Outcome.Explanation;
+            var sung = Sung(evaluation, _settings.Get<ScoringSettings>());
+            return sung.Count == 0 ? Outcome.Nothing : sung.Any(t => t.Cards.Any(c => c.Total is not null)) ? Outcome.Score : Outcome.Explanation;
         }
     }
 
@@ -178,6 +193,11 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
         catch (OperationCanceledException)
         {
             // Encerrando: o que já foi cantado até o fim não se perde.
+            if (_current is { First: not null } unfinished)
+            {
+                _closing.Enqueue(unfinished);
+            }
+
             while (_closing.TryDequeue(out var evaluation))
             {
                 Finish(evaluation);
@@ -197,6 +217,7 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
             {
                 try
                 {
+                    Conclude(evaluation.First, rules);
                     Trace(evaluation, rules);
                     Score(evaluation, rules);
                 }
@@ -211,8 +232,12 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
 
         while (_closing.TryPeek(out var ended))
         {
-            ended.Update(_microphones.DelayMs);
-            if (!ended.IsHeard(_clock.NowMs))
+            foreach (var turn in ended.Turns)
+            {
+                turn.Update(_microphones.DelayMs);
+            }
+
+            if (!ended.Turns.All(t => t.IsHeard(_clock.NowMs)))
             {
                 break;
             }
@@ -241,6 +266,11 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
                     abandoned.Leave();
                     _current = null;
                     Show(null);
+                    if (abandoned.First is not null)
+                    {
+                        // O segundo não vai cantar, mas o primeiro cantou a música inteira.
+                        _closing.Enqueue(abandoned);
+                    }
                 }
 
                 return;
@@ -249,12 +279,19 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
             var before = _current;
             if (before?.Take != stage.Take)
             {
-                before?.Leave();
+                // A do primeiro ainda espera o fim da voz dele; recomeçar a do segundo não a perde.
+                var first = stage.Turn != 1 ? null : before is { IsComplete: true } ? before : before?.First;
+                if (before != first)
+                {
+                    before?.Leave();
+                }
+
                 (_scoreAt, _scoredUntilMs, _tracedUntilMs) = (0, double.NaN, double.NaN);
-                _current = Open(stage, item);
+                _current = Open(stage, item, first);
             }
 
-            if (_microphones.OnStage is { } plan && plan.Take == stage.Take && _current!.Arrange(plan.Microphones, id => _bank[id], _player.PositionAt) || before != _current)
+            _current!.Turn = stage.Turn;
+            if (_microphones.OnStage is { } plan && plan.Take == stage.Take && _current.Arrange(plan.Microphones, id => _bank[id], _player.PositionAt) || before != _current)
             {
                 ShowCurrent();
             }
@@ -263,19 +300,57 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
         Wake();
     }
 
-    private Evaluation Open(StageState stage, Core.Queue.QueueItem item)
+    private Evaluation Open(StageState stage, QueueItem item, Evaluation? first)
     {
         var media = _songs.Media(item.Song.Id);
-        var reference = _songs.Reference(item.Song.Id);
         var offset = media?.LyricsOffsetMs ?? 0;
+        Core.Music.Melody? melody = null;
+        var lyrics = Lyrics.Empty;
+        try
+        {
+            lyrics = _songs.LyricsData(item.Song.Id) is { } text ? Lyrics.FromJson(text).Shift(offset) : Lyrics.Empty;
+            melody = _songs.Reference(item.Song.Id) is { Problem: null } reference ? Core.Music.Melody.FromJson(reference.Data).Shift(offset) : null;
+        }
+        catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            // A música toca do mesmo jeito, só que sem nota.
+            _log.LogError(error, "A referência de {Title} está danificada; ler a biblioteca de novo a refaz", item.Song.Title);
+        }
+
         return new Evaluation(
             stage.Take,
             item,
-            reference is { Problem: null } ? Core.Music.Melody.FromJson(reference.Data).Shift(offset) : null,
-            _songs.LyricsData(item.Song.Id) is { } lyrics ? Lyrics.FromJson(lyrics).Shift(offset) : Lyrics.Empty,
+            melody,
+            lyrics,
             Tuning(item.Song.Id),
             // Quem já nasce tocando é, quase sempre, a mesma música recomeçada.
-            stage.Phase == StagePhase.Announcing ? null : _clock.NowMs);
+            stage.Phase == StagePhase.Announcing ? null : _clock.NowMs,
+            first)
+        {
+            Record = first?.Record ?? _scoreboard.Marks(item.Song.Id, 1).FirstOrDefault(),
+        };
+    }
+
+    /// <summary>As vozes que cantaram até o fim e podem ter nota. No duelo um de cada vez, a de quem desistiu fica de fora.</summary>
+    private static List<Evaluation> Sung(Evaluation evaluation, ScoringSettings rules)
+        => [.. evaluation.Turns.Where(t => t.IsComplete && t.Problem(rules) is null)];
+
+    /// <summary>Fecha a nota de quem cantou primeiro, assim que chega o fim da voz. Se a regra mudar, ela muda junto.</summary>
+    private void Conclude(Evaluation? first, ScoringSettings rules)
+    {
+        if (first is null || first.ClosedBy == rules || first.Problem(rules) is not null)
+        {
+            return;
+        }
+
+        first.Update(_microphones.DelayMs);
+        if (first.IsHeard(_clock.NowMs))
+        {
+            first.Leave();
+            first.Cards = Scorer.Score(first.Analyze(rules));
+            first.ClosedBy = rules;
+            ShowCurrent();
+        }
     }
 
     private void Score(Evaluation evaluation, ScoringSettings rules)
@@ -304,46 +379,56 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
         }
 
         _tracedUntilMs = evaluation.UntilMs;
-        var voices = evaluation.Analyze(rules).Voices;
-        _hub.PublishLive(Topics.Voice, new
+        var analysis = evaluation.Analyze(rules);
+        var drawn = analysis.Voices.Select((voice, i) =>
         {
-            take = evaluation.Take,
-            voices = voices.Select((voice, i) =>
-            {
-                var alignment = evaluation.Cards.ElementAtOrDefault(i)?.AlignmentMs ?? 0;
-                var until = voice.Track.UntilMs - alignment;
-                return PerformanceViews.Points(VoiceTrace.Draw(voice, voices.Count == 2 ? voices[1 - i].Track : null, alignment, evaluation.TuningCents, rules, until - TraceMs, until));
-            }),
+            var alignment = evaluation.Cards.ElementAtOrDefault(i)?.AlignmentMs ?? 0;
+            var until = voice.Track.UntilMs - alignment;
+            return PerformanceViews.Points(VoiceTrace.Draw(voice, analysis.HeardWith(i)?.Track, alignment, evaluation.TuningCents, rules, until - TraceMs, until));
         });
+
+        // Quem já cantou mantém o lugar na lista, calado.
+        _hub.PublishLive(Topics.Voice, new { take = evaluation.Take, voices = (evaluation.First?.Voices ?? []).Select(_ => Array.Empty<double>()).Concat(drawn) });
     }
 
     private void Finish(Evaluation evaluation)
     {
-        evaluation.Leave();
+        foreach (var turn in evaluation.Turns)
+        {
+            turn.Leave();
+        }
+
         try
         {
-            evaluation.TuningCents = Tuning(evaluation.Item.Song.Id);
             var rules = _settings.Get<ScoringSettings>();
-            var unscored = evaluation.Problem(rules) ?? (evaluation.IsComplete ? null : UnscoredReason.Interrupted);
-            var analysis = unscored is null ? evaluation.Analyze(rules) : null;
+            var sung = Sung(evaluation, rules);
+            var unscored = sung.Count > 0 ? null : evaluation.Problem(rules) ?? (UnscoredReason?)UnscoredReason.Interrupted;
+            var voices = sung.SelectMany(t => t.Voices).ToList();
+            var analysis = sung.Count == 0 ? null : sung[0].Analyze(rules) with
+            {
+                Voices = [.. sung.SelectMany(t => t.Analyze(rules).Voices)],
+                TuningCents = Tuning(evaluation.Item.Song.Id),
+                InTurns = sung.Count > 1,
+            };
             var cards = analysis is null ? [] : Scorer.Score(analysis);
             var performance = _performances.Add(new PerformanceDraft
             {
                 SongId = evaluation.Item.Song.Id,
                 Mode = evaluation.Item.Mode,
-                Duet = evaluation.Item.Duet,
-                Singers = [.. evaluation.Item.Singers.Select((s, i) => (s.Participant.Id, cards.Count == 0 ? null : VoiceOf(evaluation, i)))],
+                Duet = evaluation.Turn is null ? evaluation.Item.Duet : DuetKind.Turns,
+                Singers = [.. evaluation.Item.Singers.Select((s, i) => (s.Participant.Id, voices.FindIndex(v => v.Singers.Contains(i)) is >= 0 and var voice ? voice : (int?)null))],
                 Voices = cards,
-                Combined = evaluation.Item.Mode == Core.Queue.SingingMode.Duet && cards.Count == 2 ? Scorer.Combine(cards) : null,
+                Combined = evaluation.Item.Mode == SingingMode.Duet && cards.Count == 2 ? Scorer.Combine(cards) : null,
                 Unscored = unscored,
                 Engine = Scorer.Version,
+                CompetitionId = evaluation.Item.Competition?.Id,
                 Analysis = analysis is null ? null : AnalysisFile.Write(analysis),
             });
             _log.LogInformation(
                 "{Title}: {Result}",
                 evaluation.Item.Song.Title,
                 unscored is not null ? $"sem avaliação ({unscored})" : string.Join(" e ", cards.Select(c => c.Total is { } total ? $"{total:0.0}" : $"sem nota ({string.Join(", ", c.Issues)})")));
-            ShowResult(new ScoreState(evaluation.Take, unscored, Live(evaluation, cards), performance, false, rules.ShowNotes, rules.ShowLiveScore));
+            ShowResult(new ScoreState(evaluation.Take, unscored, Live(voices, cards), evaluation.Record, performance, false, rules.ShowNotes, rules.ShowLiveScore));
             _hub.Notify(Topics.Score, "performance", performance);
         }
         catch (Exception error)
@@ -363,7 +448,7 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
         if (_current is { } evaluation)
         {
             var rules = _settings.Get<ScoringSettings>();
-            Show(new ScoreState(evaluation.Take, evaluation.Problem(rules), Live(evaluation, evaluation.Cards), null, evaluation.HasFailed, rules.ShowNotes, rules.ShowLiveScore));
+            Show(new ScoreState(evaluation.Take, evaluation.Problem(rules), [.. evaluation.Turns.SelectMany(t => Live(t.Voices, t.Cards))], evaluation.Record, null, evaluation.HasFailed, rules.ShowNotes, rules.ShowLiveScore));
         }
     }
 
@@ -385,23 +470,10 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
         _hub.Publish(Topics.Score);
     }
 
-    private static List<LiveScore> Live(Evaluation evaluation, IReadOnlyList<ScoreCard> cards)
-        => [.. evaluation.Voices.Select((voice, i) => cards.ElementAtOrDefault(i) is { } card
+    private static List<LiveScore> Live(IReadOnlyList<EvaluatedVoice> voices, IReadOnlyList<ScoreCard> cards)
+        => [.. voices.Select((voice, i) => cards.ElementAtOrDefault(i) is { } card
             ? new LiveScore(voice.Singers, card.Total, card.Total is null ? null : card.Criteria, card.Lines.Count > 0 ? card.Lines[^1] : null, card.Issues)
             : new LiveScore(voice.Singers, null, null, null, []))];
-
-    private static int? VoiceOf(Evaluation evaluation, int singer)
-    {
-        for (var i = 0; i < evaluation.Voices.Count; i++)
-        {
-            if (evaluation.Voices[i].Singers.Contains(singer))
-            {
-                return i;
-            }
-        }
-
-        return null;
-    }
 
     private void Wake() => _wake.Writer.TryWrite(true);
 }

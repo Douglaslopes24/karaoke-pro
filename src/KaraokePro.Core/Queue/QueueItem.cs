@@ -1,3 +1,4 @@
+using KaraokePro.Core.Competitions;
 using KaraokePro.Core.Library;
 using KaraokePro.Core.People;
 
@@ -10,13 +11,14 @@ public enum SingingMode
     /// <summary>Duas pessoas cantam a mesma música juntas, com nota individual e combinada.</summary>
     Duet,
 
-    /// <summary>Duas pessoas cantam a mesma melodia e a maior nota vence.</summary>
+    /// <summary>Duas pessoas cantam a mesma melodia, juntas ou uma depois da outra, e a maior nota vence.</summary>
     Duel,
 
     /// <summary>Várias pessoas no mesmo microfone: uma nota para o grupo.</summary>
     Group,
 }
 
+/// <summary>Como duas pessoas cantam a mesma música.</summary>
 public enum DuetKind
 {
     /// <summary>As vozes se revezam, conforme as partes escritas na referência.</summary>
@@ -27,6 +29,9 @@ public enum DuetKind
 
     /// <summary>Cada uma tem a própria melodia.</summary>
     Parts,
+
+    /// <summary>Só no duelo: a música toca duas vezes e cada uma a canta inteira. Basta um microfone.</summary>
+    Turns,
 }
 
 public sealed record Singer(Participant Participant, string? MicrophoneId);
@@ -43,6 +48,9 @@ public sealed record QueueItem
 
     public required IReadOnlyList<Singer> Singers { get; init; }
 
+    /// <summary>Para qual competição esta apresentação vale, se ela ainda está aberta.</summary>
+    public CompetitionName? Competition { get; init; }
+
     /// <summary>Aparelho que pediu; o convidado só mexe no que é dele.</summary>
     public required string AddedBy { get; init; }
 
@@ -52,6 +60,6 @@ public sealed record QueueItem
 }
 
 /// <summary>Um pedido novo para a fila.</summary>
-public sealed record QueueRequest(long SongId, SingingMode Mode, DuetKind? Duet, IReadOnlyList<SingerRequest> Singers);
+public sealed record QueueRequest(long SongId, SingingMode Mode, DuetKind? Duet, IReadOnlyList<SingerRequest> Singers, long? CompetitionId = null);
 
 public sealed record SingerRequest(long ParticipantId, string? MicrophoneId = null);

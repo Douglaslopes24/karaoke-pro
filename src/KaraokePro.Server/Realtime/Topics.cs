@@ -49,6 +49,9 @@ public static class Topics
     /// <summary>A linha que cada voz desenha agora, vinte vezes por segundo, para a televisão.</summary>
     public const string Voice = "voice";
 
+    /// <summary>As competições que as telas acompanham e uma versão que muda quando muda algum ranking.</summary>
+    public const string Scoreboard = "scoreboard";
+
     /// <summary>Monitores e janela da televisão deste PC. Administradores.</summary>
     public const string Shell = "shell";
 }

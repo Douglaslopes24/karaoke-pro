@@ -42,6 +42,19 @@ public sealed class CatalogApiTests : IAsyncLifetime
         }
     }
 
+    [Theory]
+    [InlineData("media=video", new[] { "Águas de Março" })]
+    [InlineData("media=Video", new[] { "Águas de Março" })]
+    [InlineData("genre=Rock&sort=title", new[] { "99 Problemas" })]
+    [InlineData("sort=artist&limit=2", new[] { "99 Problemas", "Evidências" })]
+    public async Task Filtros_sao_escritos_como_no_resto_da_api(string query, string[] titles)
+    {
+        using var guest = await _server.PairAsync(DeviceRole.Guest);
+        Assert.Equal(titles, (await guest.GetJsonAsync($"/api/songs?{query}")).GetProperty("items").EnumerateArray().Select(s => s.GetProperty("title").GetString()));
+        await guest.SendAsync(HttpMethod.Get, "/api/songs?media=fita", expect: HttpStatusCode.BadRequest);
+        await guest.SendAsync(HttpMethod.Get, "/api/songs?sort=77", expect: HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task Convidado_so_mexe_no_que_pediu()
     {

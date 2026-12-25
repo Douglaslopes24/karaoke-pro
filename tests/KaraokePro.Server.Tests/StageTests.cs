@@ -63,6 +63,29 @@ public sealed class StageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_festa_continua_mesmo_que_a_avaliacao_ou_quem_a_acompanha_falhe()
+    {
+        var stage = _server.Get<StageService>();
+        stage.Judge = new BrokenJudge();
+        stage.StateChanged += () => throw new InvalidOperationException("defeito de quem acompanha");
+        await AddAsync("Primeira");
+        await AddAsync("Segunda");
+        await _tablet.PostAsync("/api/stage/play");
+        await PlayingAsync("Primeira");
+        await UntilStageAsync(s => s is { Phase: StagePhase.Announcing, Item.Song.Title: "Segunda" }, step: 500);
+        await PlayingAsync("Segunda");
+        await _tablet.PostAsync("/api/stage/skip");
+        Assert.Equal(StagePhase.Idle, Stage.Phase);
+    }
+
+    private sealed class BrokenJudge : IPerformanceJudge
+    {
+        public bool NeedsTurns(QueueItem item) => throw new InvalidOperationException("defeito na avaliação");
+
+        public Outcome Close(long take, double positionMs, bool hasEnded, bool wasPlayed, bool canGoOn) => throw new InvalidOperationException("defeito na avaliação");
+    }
+
+    [Fact]
     public async Task Entre_uma_musica_e_outra_ninguem_ve_o_palco_vazio()
     {
         await AddAsync("Primeira");

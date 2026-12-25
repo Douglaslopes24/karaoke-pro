@@ -44,7 +44,7 @@ em `camelCase`. Cada linha diz o papel mínimo; um teste confere esta página co
 | --- | --- | --- |
 | `GET /api/home` | convidado | prateleiras da página inicial |
 | `GET /api/songs` | convidado | busca: `q`, `artist`, `genre`, `letter`, `media`, `scored`, `favorites`, `favoritesOf`, `sort`, `offset`, `limit` |
-| `GET /api/songs/{id}` | convidado | uma música, a referência de pontuação dela e, em `scoring`, se a pontuação está ligada |
+| `GET /api/songs/{id}` | convidado | uma música, a referência de pontuação dela, as maiores notas (`marks`, uma por pessoa) e, em `scoring`, se a pontuação está ligada |
 | `PUT /api/songs/{id}` | operador | corrige `title`, `artist`, `genre`, `year`, `lyricsOffsetMs` |
 | `PUT /api/songs/{id}/favorite` | convidado | favorita da casa, ou de `?participant=` |
 | `DELETE /api/songs/{id}/favorite` | convidado | desfaz |
@@ -59,13 +59,14 @@ em `camelCase`. Cada linha diz o papel mínimo; um teste confere esta página co
 | Rota | Papel | O que faz |
 | --- | --- | --- |
 | `GET /api/participants` | convidado | todos |
+| `GET /api/participants/{id}/profile` | convidado | a ficha: quantas vezes cantou, posição no ranking, médias, últimas notas e melhores músicas |
 | `POST /api/participants` | convidado | cadastra: `{ name, color }` |
 | `PUT /api/participants/{id}` | convidado | só quem cadastrou, ou um operador |
 | `DELETE /api/participants/{id}` | convidado | idem |
 | `PUT /api/participants/{id}/avatar` | convidado | a imagem é o corpo do pedido |
 | `DELETE /api/participants/{id}/avatar` | convidado | remove a foto |
 | `GET /api/queue` | convidado | a fila, igual ao tópico |
-| `POST /api/queue` | convidado | `{ songId, mode, duet, singers: [{ participantId, microphoneId }], next }` |
+| `POST /api/queue` | convidado | `{ songId, mode, duet, singers: [{ participantId, microphoneId }], next, competitionId }` |
 | `PUT /api/queue/{id}` | convidado | altera um pedido; o de outro aparelho, só operador |
 | `DELETE /api/queue/{id}` | convidado | retira um pedido; idem |
 | `POST /api/queue/{id}/move` | operador | `{ beforeId }`; nulo manda para o fim |
@@ -118,8 +119,27 @@ A nota da música do palco vem no tópico [`score`](rede.md#tópicos). Como ela 
 | `GET /api/stage/melody` | convidado, TV | as notas que cada microfone deve cantar na música do palco; 204 quando ela não é avaliada |
 | `GET /api/performances` | convidado | o histórico, do mais novo ao mais antigo: `participant`, `song`, `offset`, `limit` |
 | `GET /api/performances/{id}` | convidado, TV | uma apresentação: quem cantou, as notas e os motivos quando não há nota |
+| `DELETE /api/performances/{id}` | operador | apaga do histórico; recordes, rankings e competições se refazem sem ela |
+| `PUT /api/performances/{id}/singers` | operador | corrige quem cantou, na mesma ordem: `{ participants: [id, …] }`, a mesma quantidade de pessoas |
 | `GET /api/performances/{id}/analysis` | convidado, TV | a comparação com a melodia: cada nota, cada linha e o traço da voz |
 | `POST /api/performances/{id}/verify` | operador | refaz a conta a partir das medidas guardadas: `{ matches, engine, voices }` |
+| `GET /api/ranking` | convidado, TV | `period` (`night`, até as 6 da manhã; `month`; `all`) e `by` (`best`, `average`, `duels`): `{ since, singers }` |
+
+## Competições
+
+As que estão valendo e a última encerrada chegam ao vivo no tópico [`scoreboard`](rede.md#tópicos).
+Uma apresentação vale para a competição quando o pedido na fila leva `competitionId`.
+
+| Rota | Papel | O que faz |
+| --- | --- | --- |
+| `GET /api/competitions` | convidado | todas, primeiro as que estão valendo: `offset`, `limit` |
+| `GET /api/competitions/{id}` | convidado | uma, com a classificação ou a chave |
+| `POST /api/competitions` | operador | `{ name, kind, songsEach, participants: [id, …] }`; `kind` é `league` (pontos corridos) ou `knockout` (mata-mata, com sorteio) |
+| `PATCH /api/competitions/{id}` | operador | `{ name, ended }`: muda o nome, encerra como está ou volta a valer |
+| `DELETE /api/competitions/{id}` | operador | apaga a competição; as apresentações continuam no histórico |
+| `POST /api/competitions/{id}/entries` | operador | inscreve nos pontos corridos: `{ participantId }` |
+| `DELETE /api/competitions/{id}/entries/{participant}` | operador | retira a inscrição |
+| `PUT /api/competitions/{id}/matches/{round}/{slot}` | operador | decide um confronto fora do palco: `{ winnerId }`; nulo desfaz |
 
 ## Televisão
 

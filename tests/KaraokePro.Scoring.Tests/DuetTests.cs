@@ -82,6 +82,17 @@ public sealed class DuetTests
     }
 
     [Fact]
+    public void Um_de_cada_vez_ninguem_e_confundido_com_quem_cantou_antes()
+    {
+        // As mesmas medidas do caso anterior: agora, a voz fraca é de quem cantou sozinho e longe do microfone.
+        var lane = Songs.LaneOf(_first);
+        var turns = new Analysis([new(lane, new Singer().Sing(_first.Notes), true), new(lane, new Singer { LevelDb = -42, LateMs = 12 }.Sing(_first.Notes), true)], 0, new ScoringSettings()) { InTurns = true };
+        Assert.All(Scorer.Score(turns), c => Assert.InRange(c.Total!.Value, 98, 100));
+        Assert.Null(Scorer.Score(turns with { InTurns = false })[1].Total);
+        Assert.True(AnalysisFile.Read(AnalysisFile.Write(turns)).InTurns);
+    }
+
+    [Fact]
     public void Sozinho_numa_musica_de_duas_vozes_pode_seguir_qualquer_uma()
     {
         // As quatro primeiras linhas são iguais para as duas vozes; nas outras, cada uma tem a sua melodia.

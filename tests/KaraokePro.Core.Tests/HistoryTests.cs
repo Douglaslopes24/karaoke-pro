@@ -1,3 +1,4 @@
+using KaraokePro.Core.Competitions;
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Library;
 using KaraokePro.Core.People;
@@ -104,18 +105,9 @@ public sealed class HistoryTests : IDisposable
         => Assert.Equal(winner, _history.Add(Draft(_songs[0], (_ana, 0), (_rui, 1)) with { Mode = mode, Voices = [Voice(first), Voice(second)] }).Winner);
 
     [Fact]
-    public void Banco_da_versao_anterior_ganha_o_historico_e_pede_a_afinacao_das_musicas()
+    public void Banco_antigo_ganha_o_historico_e_pede_a_afinacao_das_musicas()
     {
-        using var database = new Database(_folder.File("antigo.db"));
-        database.Write(c =>
-        {
-            c.Execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)");
-            foreach (var migration in Database.LoadMigrations().Where(m => m.Version <= 3))
-            {
-                c.Execute(migration.Sql);
-                c.Execute("INSERT INTO schema_migrations (version, name, applied_at) VALUES ($v, $n, 0)", ("$v", migration.Version), ("$n", migration.Name));
-            }
-        });
+        using var database = Old(3);
         var songs = new SongRepository(database);
         var song = songs.Save(Samples.Song("Evidências", "Chitãozinho & Xororó", parts: 1));
         database.Write(c => c.Execute("UPDATE songs SET measured = 1, gain_db = -3"));
@@ -127,6 +119,46 @@ public sealed class HistoryTests : IDisposable
         songs.SetMeasured(song, 200_000, -3, 12.5);
         Assert.Equal((true, 12.5), (songs.Media(song)!.Measured, songs.Media(song)!.TuningCents));
         Assert.Equal(0, new PerformanceRepository(database, songs).List(new PerformanceQuery()).Total);
+    }
+
+    [Fact]
+    public void Banco_com_historico_ja_abre_com_ranking_e_sem_competicoes()
+    {
+        using var database = Old(4);
+        var songs = new SongRepository(database);
+        var song = songs.Save(Samples.Song("Evidências", "Chitãozinho & Xororó", parts: 1));
+        var ana = new ParticipantRepository(database).Add("Ana", "tablet").Id;
+        database.Write(c =>
+        {
+            c.Execute("INSERT INTO queue_items (position, song_id, mode, added_by, added_by_name, added_at) VALUES (1, $s, 'solo', 't', 'T', 0)", ("$s", song));
+            c.Execute("INSERT INTO performances (id, song_id, mode, sung_at, engine) VALUES (1, $s, 'solo', 1000, 1)", ("$s", song));
+            c.Execute("INSERT INTO performance_voices VALUES (1, 0, 81.5, 80, 80, 80, 80, 1, 'reliable', '')");
+            c.Execute("INSERT INTO performance_singers VALUES (1, 0, $a, 0)", ("$a", ana));
+        });
+
+        database.Migrate();
+
+        var history = new PerformanceRepository(database, songs);
+        Assert.Equal((81.5, null), (history.Find(1)!.Voices[0].Total, history.Find(1)!.Competition));
+        Assert.Equal(("Ana", 81.5), new ScoreboardRepository(database, songs).Ranking(RankingOrder.Best).Select(r => (r.Participant.Name, r.Best)).Single());
+        Assert.Null(Assert.Single(new QueueRepository(database, songs).Waiting()).Competition);
+        Assert.Equal(0, new CompetitionRepository(database).List().Total);
+    }
+
+    /// <summary>Um banco deixado por uma versão antiga do programa.</summary>
+    private Database Old(int version)
+    {
+        var database = new Database(_folder.File("antigo.db"));
+        database.Write(c =>
+        {
+            c.Execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)");
+            foreach (var migration in Database.LoadMigrations().Where(m => m.Version <= version))
+            {
+                c.Execute(migration.Sql);
+                c.Execute("INSERT INTO schema_migrations (version, name, applied_at) VALUES ($v, $n, 0)", ("$v", migration.Version), ("$n", migration.Name));
+            }
+        });
+        return database;
     }
 
     private IEnumerable<long> Ids(PerformanceQuery query) => _history.List(query).Items.Select(p => p.Id);

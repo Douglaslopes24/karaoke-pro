@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Library;
+using KaraokePro.Core.Performances;
 using KaraokePro.Core.Settings;
 using KaraokePro.Scoring;
 using KaraokePro.Server.Security;
@@ -16,24 +17,24 @@ internal static partial class LibraryApi
     public static void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/api/songs", (
-            SongRepository songs, string? q, long? artist, string? genre, string? letter, MediaKind? media,
-            bool? scored, bool? favorites, long? favoritesOf, bool? unavailable, SongSort? sort, int? offset, int? limit) => songs.Search(new SongQuery
+            SongRepository songs, string? q, long? artist, string? genre, string? letter, Choice<MediaKind>? media,
+            bool? scored, bool? favorites, long? favoritesOf, bool? unavailable, Choice<SongSort>? sort, int? offset, int? limit) => songs.Search(new SongQuery
             {
                 Text = q,
                 ArtistId = artist,
                 Genre = genre,
                 Letter = letter,
-                Media = media,
+                Media = media?.Value,
                 OnlyScored = scored == true,
                 OnlyFavorites = favorites == true,
                 FavoritesOf = favoritesOf,
                 IncludeUnavailable = unavailable == true,
-                Sort = sort ?? (string.IsNullOrWhiteSpace(q) ? SongSort.Title : SongSort.Relevance),
+                Sort = sort?.Value ?? (string.IsNullOrWhiteSpace(q) ? SongSort.Title : SongSort.Relevance),
                 Offset = offset ?? 0,
                 Limit = limit ?? 60,
             })).RequireRole(DeviceRole.Guest);
 
-        app.MapGet("/api/songs/{id:long}", (long id, SongRepository songs, SettingsStore settings) =>
+        app.MapGet("/api/songs/{id:long}", (long id, SongRepository songs, ScoreboardRepository scoreboard, SettingsStore settings) =>
         {
             var song = songs.Find(id);
             if (song is null)
@@ -49,6 +50,7 @@ internal static partial class LibraryApi
                     reference = reference is null ? null : new { reference.Source, reference.Parts, reference.NoteCount, reference.Problem },
                     lyricsOffsetMs = songs.Media(id)?.LyricsOffsetMs ?? 0,
                     scoring = settings.Get<ScoringSettings>().Enabled,
+                    marks = scoreboard.Marks(id),
                 },
                 SettingsStore.Json);
         }).RequireRole(DeviceRole.Guest);

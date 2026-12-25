@@ -8,6 +8,7 @@ using KaraokePro.Audio.Voice;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Microphones;
 using KaraokePro.Core.People;
+using KaraokePro.Core.Queue;
 using KaraokePro.Core.Settings;
 using KaraokePro.Core.Time;
 using KaraokePro.Server.Realtime;
@@ -20,7 +21,7 @@ namespace KaraokePro.Server.Microphones;
 public sealed class MicrophoneException(string message) : Exception(message);
 
 /// <summary>Com qual microfone cada um canta a apresentação de agora.</summary>
-/// <param name="Microphones">Na ordem dos cantores; nulo para quem ficou sem. Sem ninguém escalado, um só.</param>
+/// <param name="Microphones">Na ordem dos cantores; nulo para quem ficou sem, ou espera a sua vez. Sem ninguém escalado, um só.</param>
 public sealed record StageMicrophones(long Take, IReadOnlyList<string?> Microphones);
 
 /// <summary>
@@ -133,6 +134,9 @@ public sealed class MicrophoneService : BackgroundService
     /// </summary>
     public double? DelayMs(string id)
         => Profiles().FirstOrDefault(p => p.Id == id) is { } profile && Delay(profile) is { } delay ? delay.TotalMs - _settings.Get<SoundSettings>().OutputDelayMs : null;
+
+    /// <summary>Só há um microfone para as duas pessoas?</summary>
+    public bool MustShare(QueueItem item) => MicrophonePlan.Assign(item.Mode, item.Singers, Ready()) is [{ } one, { } other] && one == other;
 
     public object State()
     {
@@ -430,9 +434,7 @@ public sealed class MicrophoneService : BackgroundService
             else if (before?.Take != stage.Take || stage.Phase == StagePhase.Announcing)
             {
                 // Depois que a música começa ninguém troca de microfone sozinho: quem perdeu o seu espera ele voltar.
-                var statuses = _bank.Statuses;
-                var ready = profiles.Where(p => statuses.GetValueOrDefault(p.Id)?.State is not (MicrophoneState.Missing or MicrophoneState.Failed)).ToList();
-                var chosen = MicrophonePlan.Assign(item.Mode, item.Singers, ready);
+                var chosen = stage.Turn is { } turn ? MicrophonePlan.AssignTurn(turn, item.Singers, Ready()) : MicrophonePlan.Assign(item.Mode, item.Singers, Ready());
                 if (before?.Take != stage.Take || !before.Microphones.SequenceEqual(chosen))
                 {
                     _onStage = new StageMicrophones(stage.Take, chosen);
@@ -444,6 +446,13 @@ public sealed class MicrophoneService : BackgroundService
     }
 
     private IReadOnlyList<MicrophoneProfile> Profiles() => _settings.Get<MicrophoneSettings>().Microphones;
+
+    /// <summary>Os que podem ser usados agora. Um fechado conta: ele abre quando alguém for cantar.</summary>
+    private List<MicrophoneProfile> Ready()
+    {
+        var statuses = _bank.Statuses;
+        return [.. Profiles().Where(p => statuses.GetValueOrDefault(p.Id)?.State is not (MicrophoneState.Missing or MicrophoneState.Failed))];
+    }
 
     private object View(MicrophoneProfile p, MicrophoneStatus? status)
     {

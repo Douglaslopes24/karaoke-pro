@@ -43,6 +43,18 @@ public sealed class MicrophoneTests
     }
 
     [Fact]
+    public void Um_de_cada_vez_so_quem_esta_na_vez_tem_microfone()
+    {
+        Assert.Equal(["m1", null], MicrophonePlan.AssignTurn(0, [Singer(1), Singer(2)], [Profile("m1")]));
+        Assert.Equal([null, "m1"], MicrophonePlan.AssignTurn(1, [Singer(1), Singer(2)], [Profile("m1")]));
+
+        // Havendo mais de um, cada um usa o que usaria sozinho: o que pediu ou o seu.
+        Assert.Equal([null, "m2"], MicrophonePlan.AssignTurn(1, [Singer(1), Singer(2, "m2")], Two));
+        Assert.Equal([null, "m2"], MicrophonePlan.AssignTurn(1, [Singer(1), Singer(8)], [Profile("m1"), Profile("m2", owner: 8)]));
+        Assert.Equal([null, null], MicrophonePlan.AssignTurn(1, [Singer(1), Singer(2)], []));
+    }
+
+    [Fact]
     public void Grupo_canta_num_microfone_so()
     {
         Assert.Equal(["m1", "m1", "m1"], Assign(SingingMode.Group, Two, Singer(1), Singer(2), Singer(3)));

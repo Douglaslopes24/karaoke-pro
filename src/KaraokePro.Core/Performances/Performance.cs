@@ -1,3 +1,4 @@
+using KaraokePro.Core.Competitions;
 using KaraokePro.Core.Library;
 using KaraokePro.Core.People;
 using KaraokePro.Core.Queue;
@@ -78,6 +79,24 @@ public record VoiceResult
 /// <param name="Voice">Em qual resultado esta pessoa está; quem divide o microfone divide a nota. Nulo sem avaliação.</param>
 public sealed record PerformanceSinger(Participant Participant, int? Voice);
 
+/// <summary>Uma marca que caiu.</summary>
+public enum RecordKind
+{
+    /// <summary>A maior nota já tirada nesta música, por quem quer que seja.</summary>
+    Song,
+
+    /// <summary>A maior nota da pessoa, em qualquer música.</summary>
+    Personal,
+
+    /// <summary>A maior nota da pessoa nesta música.</summary>
+    PersonalInSong,
+}
+
+/// <param name="Voice">Em qual resultado; só há marca quando ele é de uma pessoa só.</param>
+/// <param name="Previous">A nota que era a maior.</param>
+/// <param name="Holder">De quem ela era.</param>
+public sealed record BrokenRecord(int Voice, RecordKind Kind, double Previous, Participant Holder);
+
 /// <summary>Uma música cantada.</summary>
 public sealed record Performance
 {
@@ -106,6 +125,12 @@ public sealed record Performance
 
     /// <summary>Versão da conta que deu a nota.</summary>
     public required int Engine { get; init; }
+
+    /// <summary>Para qual competição valeu.</summary>
+    public CompetitionName? Competition { get; init; }
+
+    /// <summary>As marcas que caíram naquela hora, no máximo uma por voz: a mais importante.</summary>
+    public IReadOnlyList<BrokenRecord> Records { get; init; } = [];
 }
 
 /// <summary>Uma apresentação que acabou de terminar.</summary>
@@ -127,6 +152,8 @@ public sealed record PerformanceDraft
     public required UnscoredReason? Unscored { get; init; }
 
     public required int Engine { get; init; }
+
+    public long? CompetitionId { get; init; }
 
     /// <summary>O que permite refazer a conta.</summary>
     public required byte[]? Analysis { get; init; }

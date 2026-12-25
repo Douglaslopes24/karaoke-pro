@@ -4,6 +4,7 @@ using KaraokePro.Audio.Capture;
 using KaraokePro.Audio.Devices;
 using KaraokePro.Audio.Playback;
 using KaraokePro.Audio.Voice;
+using KaraokePro.Core.Competitions;
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Library;
@@ -181,6 +182,8 @@ public sealed class KaraokeServer : IAsyncDisposable
         services.AddSingleton<QueueRepository>();
         services.AddSingleton<PlaylistRepository>();
         services.AddSingleton<PerformanceRepository>();
+        services.AddSingleton<ScoreboardRepository>();
+        services.AddSingleton<CompetitionRepository>();
         services.AddSingleton<CatalogTopics>();
         ConfigureMusic(services, options);
         services.AddSingleton<DeviceDirectory>();
@@ -209,6 +212,8 @@ public sealed class KaraokeServer : IAsyncDisposable
             {
                 json.SerializerOptions.Converters.Add(converter);
             }
+
+            RequestBodies.Require(json.SerializerOptions);
         });
         // Um aparelho que caiu sem se despedir é percebido em até 25 segundos.
         services.Configure<WebSocketOptions>(sockets =>
@@ -294,6 +299,7 @@ public sealed class KaraokeServer : IAsyncDisposable
         StageApi.Map(app);
         MicrophoneApi.Map(app);
         PerformanceApi.Map(app);
+        CompetitionApi.Map(app);
         ScreenApi.Map(app);
         SettingsApi.Map(app);
         ImportApi.Map(app);

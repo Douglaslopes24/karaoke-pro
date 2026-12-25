@@ -11,10 +11,8 @@ namespace KaraokePro.Scoring;
 /// </summary>
 public static class AnalysisFile
 {
-    private const byte Format = 2;
-
-    /// <summary>Os primeiros arquivos não tinham a letra.</summary>
-    private const byte WithoutVerses = 1;
+    /// <summary>O 1 não tinha a letra; o 2 não dizia se as vozes cantaram uma de cada vez.</summary>
+    private const byte Format = 3;
 
     public static byte[] Write(Analysis analysis)
     {
@@ -38,6 +36,8 @@ public static class AnalysisFile
             {
                 writer.Write(verse);
             }
+
+            writer.Write(analysis.InTurns);
         }
 
         return file.ToArray();
@@ -46,7 +46,7 @@ public static class AnalysisFile
     /// <exception cref="InvalidDataException">Não é uma análise, ou veio de uma versão mais nova do programa.</exception>
     public static Analysis Read(byte[] data)
     {
-        if (data.Length == 0 || data[0] is not (WithoutVerses or Format))
+        if (data.Length == 0 || data[0] is not (>= 1 and <= Format))
         {
             throw new InvalidDataException("Formato de análise desconhecido.");
         }
@@ -65,13 +65,13 @@ public static class AnalysisFile
                 voices[i] = new AnalyzedVoice(lane, ReadTrack(reader), isMeasured);
             }
 
-            var verses = new string[data[0] == WithoutVerses ? 0 : reader.Read7BitEncodedInt()];
+            var verses = new string[data[0] < 2 ? 0 : reader.Read7BitEncodedInt()];
             for (var i = 0; i < verses.Length; i++)
             {
                 verses[i] = reader.ReadString();
             }
 
-            return new Analysis(voices, tuning, rules) { Verses = verses };
+            return new Analysis(voices, tuning, rules) { Verses = verses, InTurns = data[0] >= 3 && reader.ReadBoolean() };
         }
         catch (Exception e) when (e is EndOfStreamException or JsonException or FormatException or OverflowException or InvalidOperationException)
         {

@@ -1,33 +1,16 @@
-using System.Globalization;
 using System.Net;
-using System.Text;
 using System.Text.Json;
-using KaraokePro.Audio.Devices;
-using KaraokePro.Audio.Playback;
+using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
-using KaraokePro.Core.Library;
 using KaraokePro.Core.Performances;
 using KaraokePro.Server.Performances;
 using KaraokePro.Server.Stage;
-using KaraokePro.Tests;
 
 namespace KaraokePro.Server.Tests;
 
 /// <summary>Pessoas simuladas cantando músicas de verdade, da primeira nota ao resultado guardado.</summary>
-public sealed class PerformanceTests : SimulatedRoom
+public sealed class PerformanceTests : SingingRoom
 {
-    /// <summary>Da caixa de som ao microfone.</summary>
-    private const double RoomMs = 25;
-
-    private static readonly int[] First = [60, 62, 64, 65, 67, 65, 64, 62, 64, 65, 67, 69, 67, 65, 64, 65, 67, 65, 64, 62, 60, 62, 64, 60];
-    private static readonly int[] Second = [67, 65, 67, 69, 71, 69, 67, 65, 60, 60, 62, 64, 62, 60, 60, 62, 64, 62, 60, 59, 57, 59, 60, 64];
-
-    private static readonly SungVoice FirstPart = Singing(First);
-    private static readonly SungVoice SecondPart = Singing(Second);
-
-    private readonly Lock _speakerLock = new();
-    private (TestServer Server, SongPlayer Player, VirtualBackend.VirtualOutput Speaker)? _music;
-
     [Fact]
     public async Task A_nota_aparece_durante_a_musica_e_fica_guardada_com_o_que_a_explica()
     {
@@ -283,90 +266,14 @@ public sealed class PerformanceTests : SimulatedRoom
         }
     }
 
-    protected override void CreateSongs(string folder)
+    [Fact]
+    public async Task Referencia_danificada_nao_impede_a_musica_de_tocar()
     {
-        // A banda toca um acorde do começo ao fim e, por cima, a própria melodia: o pior caso para o
-        // microfone que ouve a caixa.
-        double[] chord = [48, 55, 64];
-        void Write(string title, string? notes)
-        {
-            var path = Path.Combine(folder, $"Banda - {title}");
-            SampleFiles.Wav(path + ".wav", 16, t => chord.Sum(note => 0.08 * Tone(note, t)) + (0.5 * (FirstPart.NoteAt(t * 1000) is { } sung ? Tone(Math.Round(sung), t) : 0)));
-            if (notes is not null)
-            {
-                File.WriteAllText(path + ".txt", $"#TITLE:{title}\n#ARTIST:Banda\n#MP3:Banda - {title}.wav\n#BPM:300\n#GAP:1000\n{notes}E\n");
-            }
-        }
-
-        static double Tone(double note, double t) => Math.Sin(Math.Tau * Audio.Voice.Notes.ToHertz(note) * t);
-
-        Write("Escala", UltraStar(First));
-        Write("Duas vozes", $"P1\n{UltraStar(First)}P2\n{UltraStar(Second)}");
-        Write("Sem melodia", null);
-    }
-
-    /// <summary>Três linhas de oito notas; cada nota dura 350 ms e a seguinte começa 50 ms depois.</summary>
-    private static SungVoice Singing(int[] notes) => new([.. notes.Select((note, i) => new Sung(1000 + (UnitOf(i) * 50), 1000 + ((UnitOf(i) + 7) * 50), note))]);
-
-    private static string UltraStar(int[] notes)
-    {
-        var text = new StringBuilder();
-        for (var i = 0; i < notes.Length; i++)
-        {
-            text.Append(i > 0 && i % 8 == 0 ? string.Create(CultureInfo.InvariantCulture, $"- {UnitOf(i) - 8}\n") : "");
-            // Palavras de duas sílabas: "lala lala…".
-            text.Append(CultureInfo.InvariantCulture, $": {UnitOf(i)} 7 {notes[i] - 60} {(i % 8 > 0 && i % 2 == 0 ? " " : "")}l{"aei"[i / 8]}\n");
-        }
-
-        return text.ToString();
-    }
-
-    private static int UnitOf(int note) => (note * 8) + (note / 8 * 16);
-
-    private static SungVoice Lines(SungVoice voice, params int[] lines) => new([.. voice.Notes.Where((_, i) => lines.Contains(i / 8))]);
-
-    /// <summary>Canta acompanhando a música, como quem ouve a caixa de som.</summary>
-    private Func<double, double> At(SungVoice voice, double cents = 0, int octaves = 0)
-    {
-        var sung = octaves == 0 ? voice : new SungVoice([.. voice.Notes.Select(n => n with { Note = n.Note + (12 * octaves) })]);
-        return ms => Music().Player.PositionAt(ms - RoomMs) is { IsMoving: true } position ? sung.At(position.Ms, cents) : 0;
-    }
-
-    private VirtualSound Sings(SungVoice voice, double cents = 0) => Hears(At(voice, cents));
-
-    /// <summary>O microfone ouve a pessoa e, mais baixo, a caixa de som.</summary>
-    private VirtualSound Hears(Func<double, double> voice, double leak = 0.05) => new((ms, _) => voice(ms) + (leak * Music().Speaker.HeardAt(ms - RoomMs)));
-
-    private VirtualSound Listens(double leak) => Hears(_ => 0, leak);
-
-    private (TestServer Server, SongPlayer Player, VirtualBackend.VirtualOutput Speaker) Music()
-    {
-        if (_music is { } music && music.Server == Server)
-        {
-            return music;
-        }
-
-        lock (_speakerLock)
-        {
-            _music = music = (Server, Server.Get<SongPlayer>(), Sound.Outputs[0]);
-            return music;
-        }
-    }
-
-    private async Task<string> AddSingerAsync(VirtualSound sound, string device = "usb")
-    {
-        Sound.AddMicrophone(device, sound, device);
-        return await AddAsync(device);
-    }
-
-    private Task SingAsync(string title, long person) => SingAsync(title, "solo", null, person);
-
-    private async Task SingAsync(string title, string mode, string? duet, params long[] people)
-    {
-        await Tablet.PostAsync("/api/queue", new { songId = SongId(title), mode, duet, singers = people.Select(p => new { participantId = p }) });
-        await Tablet.PostAsync("/api/stage/play");
-        await UntilStageAsync(StagePhase.Playing);
-        await Server.UntilAsync(() => Stage is { Loading: false }, "a música abrir");
+        await AddSingerAsync(Sings(FirstPart));
+        var ana = await AddPersonAsync("Ana");
+        Server.Get<Database>().Write(c => c.Execute("UPDATE song_references SET data = '{}'"));
+        await SingAsync("Escala", ana);
+        Assert.Equal(UnscoredReason.NoReference, (await ResultAsync()).Unscored);
     }
 
     private async Task SeekAsync(double ms)
@@ -376,22 +283,6 @@ public sealed class PerformanceTests : SimulatedRoom
         {
             await AdvanceAsync(20);
         }
-    }
-
-    /// <summary>Deixa a música seguir até a apresentação dela aparecer no histórico.</summary>
-    private async Task<Performance> ResultAsync()
-    {
-        var judge = Server.Get<PerformanceJudge>();
-        var take = Stage.Take;
-        for (var i = 0; i < 100 && !(judge.State is { Result: not null } state && state.Take == take); i++)
-        {
-            // Enquanto a música toca, o tempo pode andar em passos largos.
-            await AdvanceAsync(Stage.Phase == StagePhase.Playing ? 2000 : 100);
-        }
-
-        var result = judge.State!.Result!;
-        Assert.Equivalent(result, Server.Get<PerformanceRepository>().Find(result.Id));
-        return result;
     }
 
     private async Task<UnscoredReason?> ReasonAsync(string title, long person)

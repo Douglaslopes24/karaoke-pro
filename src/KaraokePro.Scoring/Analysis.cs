@@ -13,4 +13,10 @@ public sealed record Analysis(IReadOnlyList<AnalyzedVoice> Voices, double Tuning
 {
     /// <summary>A letra que estava na tela, linha por linha. Não entra na conta: serve para mostrar o que foi cantado.</summary>
     public IReadOnlyList<string> Verses { get; init; } = [];
+
+    /// <summary>Cada voz cantou a música inteira na sua vez: enquanto uma cantava, a outra esperava.</summary>
+    public bool InTurns { get; init; }
+
+    /// <summary>A outra voz, se ela soava ao mesmo tempo e podia chegar de longe a este microfone.</summary>
+    public AnalyzedVoice? HeardWith(int voice) => Voices.Count == 2 && !InTurns ? Voices[1 - voice] : null;
 }

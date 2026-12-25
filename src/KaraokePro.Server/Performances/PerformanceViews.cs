@@ -26,11 +26,11 @@ internal static class PerformanceViews
         pitchTolerance = analysis.Rules.PitchTolerance,
         rhythmTolerance = analysis.Rules.RhythmTolerance,
         tuningCents = analysis.TuningCents,
-        voices = analysis.Voices.Zip(cards, (voice, card) => new
+        voices = analysis.Voices.Zip(cards).Select((sung, i) => (Voice: sung.First, Card: sung.Second, Other: analysis.HeardWith(i)?.Track)).Select(v => new
         {
-            alignmentMs = card.AlignmentMs,
-            isDelayMeasured = voice.IsDelayMeasured,
-            notes = card.Notes.Select(n => new
+            alignmentMs = v.Card.AlignmentMs,
+            isDelayMeasured = v.Voice.IsDelayMeasured,
+            notes = v.Card.Notes.Select(n => new
             {
                 start = n.Note.StartMs,
                 end = n.Note.EndMs,
@@ -44,8 +44,8 @@ internal static class PerformanceViews
                 cents = n.Cents,
                 onsetMs = n.OnsetMs,
             }),
-            lines = card.Lines.Select(l => new { line = l.Line, start = l.StartMs, end = l.EndMs, score = l.Score, text = analysis.Verses.ElementAtOrDefault(l.Line) ?? "" }),
-            trace = Points(VoiceTrace.Draw(voice, analysis.Voices.Count == 2 ? analysis.Voices.First(v => v != voice).Track : null, card.AlignmentMs, analysis.TuningCents, analysis.Rules, 0, double.PositiveInfinity, TraceEvery)),
+            lines = v.Card.Lines.Select(l => new { line = l.Line, start = l.StartMs, end = l.EndMs, score = l.Score, text = analysis.Verses.ElementAtOrDefault(l.Line) ?? "" }),
+            trace = Points(VoiceTrace.Draw(v.Voice, v.Other, v.Card.AlignmentMs, analysis.TuningCents, analysis.Rules, 0, double.PositiveInfinity, TraceEvery)),
         }),
     };
 

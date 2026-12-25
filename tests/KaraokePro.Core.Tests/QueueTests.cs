@@ -113,6 +113,20 @@ public sealed class QueueTests : IDisposable
     }
 
     [Fact]
+    public void So_o_duelo_pode_ser_um_de_cada_vez()
+    {
+        var bia = _people.Add("Bia", "t").Id;
+        var rui = _people.Add("Rui", "t").Id;
+        QueueItem Sing(SingingMode mode, DuetKind? kind) => _queue.Add(new QueueRequest(_ids[0], mode, kind, [new(bia), new(rui)]), "t", "T");
+
+        Assert.Equal(DuetKind.Turns, Sing(SingingMode.Duel, DuetKind.Turns).Duet);
+        Assert.Null(Sing(SingingMode.Duel, null).Duet);
+        Assert.Null(Sing(SingingMode.Duel, DuetKind.Alternating).Duet);
+        Assert.Null(Sing(SingingMode.Group, DuetKind.Turns).Duet);
+        Assert.Throws<QueueException>(() => Sing(SingingMode.Duet, DuetKind.Turns));
+    }
+
+    [Fact]
     public void Remover_participante_tira_o_nome_da_fila_mas_nao_a_musica()
     {
         var bia = _people.Add("Bia", "t");

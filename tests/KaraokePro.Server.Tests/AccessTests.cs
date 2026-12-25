@@ -1,7 +1,13 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using KaraokePro.Core.Devices;
+using KaraokePro.Core.Library;
+using KaraokePro.Core.Microphones;
+using KaraokePro.Core.Performances;
+using KaraokePro.Core.Settings;
 using KaraokePro.Server.Security;
+using KaraokePro.Tests;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 
 namespace KaraokePro.Server.Tests;
@@ -129,6 +135,84 @@ public sealed class AccessTests
         using var content = new StringContent("{quebrado", System.Text.Encoding.UTF8, "application/json");
         using var response = await client.Http.PostAsync("/api/session", content);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    /// <summary>Percorre a API inteira com campos faltando, nulos, vazios e fora de qualquer limite.</summary>
+    [Fact]
+    public async Task Nenhum_pedido_estranho_vira_erro_interno()
+    {
+        await using var server = await TestServer.StartAsync();
+        var songs = Samples.Fill(server.Get<SongRepository>());
+        using var admin = await server.PairAsync(DeviceRole.Admin);
+        var people = new List<long>();
+        foreach (var name in new[] { "Ana", "Bia", "Rui" })
+        {
+            people.Add((await admin.PostAsync("/api/participants", new { name })).GetProperty("id").GetInt64());
+        }
+
+        // Os números da rota viram 1: existe um de cada.
+        server.Get<PerformanceRepository>().Add(Samples.Sung(songs[0], (people[0], 90)));
+        await admin.PostAsync("/api/competitions", new { name = "Copa", kind = "league", participants = people });
+        await admin.PostAsync("/api/playlists", new { name = "Festa", songIds = songs });
+        await admin.PostAsync("/api/queue", new { songId = songs[0] });
+        server.Get<SettingsStore>().Update<MicrophoneSettings>(_ => new() { Microphones = [new() { Id = "1", Name = "Um", DeviceId = "usb", DeviceName = "USB" }] });
+
+        var failures = new List<string>();
+        var bodies = 0;
+        var routes = server.Get<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .SelectMany(e => (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? []).Select(method => (
+                Method: method,
+                Path: "/" + Regex.Replace(e.RoutePattern.RawText!.TrimStart('/'), @"\{[^}]+\}", "1"),
+                Body: e.Metadata.GetMetadata<IAcceptsMetadata>()?.RequestType)))
+            .Where(r => r.Path.StartsWith("/api/", StringComparison.Ordinal) && r is not { Method: "DELETE", Path: "/api/session" })
+            .OrderBy(r => r.Method == "DELETE");
+        foreach (var (method, path, declared) in routes)
+        {
+            // Nestas, o corpo é livre: vale o que cada seção guarda.
+            var body = declared != typeof(System.Text.Json.Nodes.JsonObject) ? declared
+                : path.StartsWith("/api/microphones/", StringComparison.Ordinal) ? typeof(MicrophoneProfile)
+                : Sections.Single(s => path == $"/api/settings/{s.GetProperty("SectionName")!.GetValue(null)}");
+            foreach (var text in body is null ? [null] : Strange(body))
+            {
+                using var request = new HttpRequestMessage(new HttpMethod(method), path) { Content = text is null ? null : new StringContent(text, System.Text.Encoding.UTF8, "application/json") };
+                using var response = await admin.Http.SendAsync(request);
+                bodies += text is null ? 0 : 1;
+                if ((int)response.StatusCode >= 500)
+                {
+                    failures.Add($"{method} {path} {text}");
+                }
+            }
+        }
+
+        Assert.True(failures.Count == 0, string.Join("\n", failures.Select(f => f[..Math.Min(f.Length, 200)])));
+        Assert.InRange(bodies, 150, 1000);
+    }
+
+    private static IEnumerable<Type> Sections => new[] { typeof(StageSettings), typeof(Scoring.ScoringSettings) }.SelectMany(t => t.Assembly.GetTypes())
+        .Where(t => t.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(ISettingsSection<>)));
+
+    private static IEnumerable<string?> Strange(Type body)
+    {
+        yield return "null";
+        yield return "[]";
+        yield return "{}";
+        var fields = body.GetProperties().Select(p => (Name: System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(p.Name), p.PropertyType)).ToList();
+        for (var variant = 0; variant < 4; variant++)
+        {
+            yield return "{" + string.Join(',', fields.Select(f => $"\"{f.Name}\":{Value(f.PropertyType, variant)}")) + "}";
+        }
+
+        static string Value(Type type, int variant) => (Nullable.GetUnderlyingType(type) ?? type) switch
+        {
+            _ when variant == 0 => "null",
+            var t when t == typeof(string) => variant switch { 1 => "\"\"", 2 => "\"  \\u0000\\n \"", _ => $"\"{new string('ã', 5000)}\"" },
+            var t when t == typeof(bool) => variant == 1 ? "false" : "true",
+            var t when t == typeof(double) => variant switch { 1 => "-1", 2 => "1e308", _ => "0.5" },
+            { IsPrimitive: true } => variant switch { 1 => "0", 2 => "-1", _ => "2147483647" },
+            { IsEnum: true } => variant.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            { IsGenericType: true } t when t.GetInterfaces().Contains(typeof(System.Collections.IEnumerable)) => variant switch { 1 => "[]", 2 => "[null]", _ => $"[{Value(t.GetGenericArguments()[0], 3)}]" },
+            var t => "{" + string.Join(',', t.GetProperties().Where(p => p.CanWrite).Select(p => $"\"{System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(p.Name)}\":{Value(p.PropertyType, variant)}")) + "}",
+        };
     }
 
     [Fact]

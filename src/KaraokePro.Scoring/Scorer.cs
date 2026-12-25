@@ -18,7 +18,7 @@ public static class Scorer
     /// <param name="untilMs">Até que ponto da música avaliar. Sem limite, vale a música inteira.</param>
     /// <returns>Um resultado por voz, na mesma ordem.</returns>
     public static IReadOnlyList<ScoreCard> Score(Analysis analysis, double untilMs = double.PositiveInfinity)
-        => [.. analysis.Voices.Select((voice, i) => Score(analysis, voice, analysis.Voices.Count == 2 ? analysis.Voices[1 - i] : null, untilMs))];
+        => [.. analysis.Voices.Select((voice, i) => Score(analysis, voice, analysis.HeardWith(i), untilMs))];
 
     /// <summary>A nota de um dueto: a média das duas, na proporção da melodia que coube a cada uma.</summary>
     public static double? Combine(IReadOnlyList<ScoreCard> cards)

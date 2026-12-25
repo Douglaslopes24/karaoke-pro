@@ -9,14 +9,15 @@ public sealed class DuplicateParticipantException(string name) : Exception($"Já
 
 public sealed class ParticipantRepository(Database database)
 {
-    private const string Columns = "id, name, color, avatar, created_by";
+    /// <summary>Colunas de um participante numa consulta que chama a tabela de "p"; <see cref="Read"/> as lê.</summary>
+    internal const string Columns = "p.id, p.name, p.color, p.avatar, p.created_by";
 
     public event Action? Changed;
 
-    public IReadOnlyList<Participant> List() => database.Read(c => c.Query($"SELECT {Columns} FROM participants WHERE archived = 0 ORDER BY sort_key", Map));
+    public IReadOnlyList<Participant> List() => database.Read(c => c.Query($"SELECT {Columns} FROM participants p WHERE archived = 0 ORDER BY sort_key", r => Read(r)));
 
     /// <summary>Inclui os removidos: o histórico ainda aponta para eles.</summary>
-    public Participant? Find(long id) => database.Read(c => c.QueryFirst($"SELECT {Columns} FROM participants WHERE id = $id", Map, ("$id", id)));
+    public Participant? Find(long id) => database.Read(c => c.QueryFirst($"SELECT {Columns} FROM participants p WHERE id = $id", r => Read(r), ("$id", id)));
 
     public Participant Add(string name, string createdBy, int? color = null)
     {
@@ -102,5 +103,7 @@ public sealed class ParticipantRepository(Database database)
         return clean.Length <= Participant.MaxName ? clean : clean[..Participant.MaxName].TrimEnd();
     }
 
-    private static Participant Map(SqliteDataReader r) => new(r.GetInt64(0), r.GetString(1), r.GetInt32(2), r.Text(3), r.GetString(4));
+    /// <param name="first">Em que coluna as deste participante começam.</param>
+    internal static Participant Read(SqliteDataReader r, int first = 0)
+        => new(r.GetInt64(first), r.GetString(first + 1), r.GetInt32(first + 2), r.Text(first + 3), r.GetString(first + 4));
 }

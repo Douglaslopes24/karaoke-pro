@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 using KaraokePro.Core.Music;
 using KaraokePro.Core.Performances;
@@ -287,6 +288,32 @@ public sealed class ScorerTests
         Assert.Throws<InvalidDataException>(() => AnalysisFile.Read([]));
         Assert.Throws<InvalidDataException>(() => AnalysisFile.Read([9, 1, 2, 3]));
         Assert.Throws<InvalidDataException>(() => AnalysisFile.Read(file[..(file.Length / 2)]));
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public void Analises_guardadas_por_versoes_antigas_continuam_abrindo(byte format, int missing)
+    {
+        // Os arquivos antigos só não tinham o que foi acrescentado no fim: a letra e, depois, se foi um de cada vez.
+        var analysis = new Analysis([new AnalyzedVoice(Songs.LaneOf(_song), new Singer { Unsure = 45 }.Sing(_song.Notes), true)], 0, new ScoringSettings());
+        using var content = new MemoryStream();
+        using (var packed = new BrotliStream(new MemoryStream(AnalysisFile.Write(analysis)[1..]), CompressionMode.Decompress))
+        {
+            packed.CopyTo(content);
+        }
+
+        using var old = new MemoryStream();
+        old.WriteByte(format);
+        using (var packed = new BrotliStream(old, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            packed.Write(content.ToArray().AsSpan(..^missing));
+        }
+
+        var restored = AnalysisFile.Read(old.ToArray());
+        Assert.False(restored.InTurns);
+        Assert.Empty(restored.Verses);
+        Assert.Equal(JsonSerializer.Serialize(Scorer.Score(analysis)), JsonSerializer.Serialize(Scorer.Score(restored)));
     }
 
     private static VoiceTrack Without(VoiceTrack track, double fromMs, double toMs, SampleFlags after)

@@ -87,18 +87,24 @@ public abstract class SimulatedRoom : IAsyncLifetime
     protected async Task AdvanceAsync(double ms)
     {
         const double StepMs = 200;
-        var microphones = Server.Get<MicrophoneBank>();
         for (var left = ms; left > 0; left -= StepMs)
         {
-            Sound.Advance(Math.Min(StepMs, left));
-            while (microphones.Microphones.Any(m => m.WaitingBlocks > 0))
-            {
-                await Task.Delay(1);
-            }
+            await StepAsync(Math.Min(StepMs, left));
         }
 
         // Os medidores e a nota são lidos no tempo real.
         await Task.Delay(120);
+    }
+
+    /// <summary>Um passo curto, que só termina quando as vozes dele foram analisadas.</summary>
+    protected async Task StepAsync(double ms)
+    {
+        var microphones = Server.Get<MicrophoneBank>();
+        Sound.Advance(ms);
+        while (microphones.Microphones.Any(m => m.WaitingBlocks > 0))
+        {
+            await Task.Delay(1);
+        }
     }
 
     protected async Task<T> WhileAdvancingAsync<T>(Task<T> request)
@@ -116,7 +122,7 @@ public abstract class SimulatedRoom : IAsyncLifetime
     {
         for (var i = 0; i < 1500 && Stage.Phase != phase; i++)
         {
-            Sound.Advance(100);
+            await StepAsync(100);
             await Task.Delay(5);
         }
 

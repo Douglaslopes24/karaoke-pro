@@ -37,6 +37,9 @@ public sealed record StageState
 
     public QueueItem? Item { get; init; }
 
+    /// <summary>No duelo um de cada vez, a posição de quem canta agora; nulo quando não há vez.</summary>
+    public int? Turn { get; init; }
+
     public int DurationMs { get; init; }
 
     public StagePosition? Position { get; init; }
@@ -62,14 +65,21 @@ public enum Outcome
     /// <summary>Não vai haver nota, e quem cantou merece saber por quê.</summary>
     Explanation,
     Score,
+
+    /// <summary>No duelo um de cada vez, o primeiro acabou: falta o segundo.</summary>
+    NextTurn,
 }
 
 /// <summary>Quem avalia as apresentações. O palco só avisa que uma acabou; a conta é feita fora dele.</summary>
 public interface IPerformanceJudge
 {
+    /// <summary>Este duelo só tem duas notas se cada pessoa cantar na sua vez?</summary>
+    bool NeedsTurns(QueueItem item);
+
     /// <param name="hasEnded">Tocou até o fim; se não, parou em <paramref name="positionMs"/>.</param>
     /// <param name="wasPlayed">Tocou o bastante para contar como cantada.</param>
-    Outcome Close(long take, double positionMs, bool hasEnded, bool wasPlayed);
+    /// <param name="canGoOn">Se ainda faltar alguém cantar, o palco vai chamar.</param>
+    Outcome Close(long take, double positionMs, bool hasEnded, bool wasPlayed, bool canGoOn);
 }
 
 /// <summary>O comando não faz sentido agora; a mensagem é para quem usa.</summary>
@@ -88,6 +98,9 @@ public sealed class StageService : BackgroundService
 
     /// <summary>Ler por que não houve nota leva menos tempo que ver o resultado.</summary>
     private const int LongestExplanationSeconds = 8;
+
+    /// <summary>O microfone precisa trocar de mão, mesmo que a festa não faça pausa entre as músicas.</summary>
+    private const int HandOverSeconds = 6;
 
     private readonly QueueRepository _queue;
     private readonly SongRepository _songs;
@@ -367,6 +380,11 @@ public sealed class StageService : BackgroundService
                 Continue();
                 break;
 
+            case StagePhase.Announcing when _state is { Turn: not 1, Item: { } item } && FirstTurn(item) is var turn && turn != _state.Turn:
+                // Um microfone foi ligado, ou caiu, antes de o duelo começar.
+                Set(_state with { Turn = turn });
+                break;
+
             case StagePhase.Announcing when !_state.Loading && _state.ContinuesAt <= now:
                 _player.Play();
                 Set(_state with { Phase = StagePhase.Playing, ContinuesAt = null });
@@ -380,7 +398,7 @@ public sealed class StageService : BackgroundService
                 // A placa de som tem relógio próprio: quando ele se afasta do que foi publicado, avisa.
                 if (Drift() > PublishDriftMs)
                 {
-                    StateChanged?.Invoke();
+                    Notify();
                 }
 
                 break;
@@ -395,7 +413,14 @@ public sealed class StageService : BackgroundService
     private void EndSong(bool hasEnded)
     {
         var item = _state.Item;
-        var seconds = LeaveStage(hasEnded) switch
+        var outcome = LeaveStage(hasEnded, canGoOn: true);
+        if (outcome == Outcome.NextTurn)
+        {
+            Call(item!, 1);
+            return;
+        }
+
+        var seconds = outcome switch
         {
             Outcome.Score => _settings.Get<StageSettings>().ResultsSeconds,
             Outcome.Explanation => Math.Min(_settings.Get<StageSettings>().ResultsSeconds, LongestExplanationSeconds),
@@ -429,7 +454,7 @@ public sealed class StageService : BackgroundService
     {
         if (_state.Phase is not (StagePhase.Idle or StagePhase.Results))
         {
-            LeaveStage(hasEnded: false);
+            LeaveStage(hasEnded: false, canGoOn: false);
         }
 
         _nextAt = null;
@@ -441,6 +466,12 @@ public sealed class StageService : BackgroundService
                 : "Os arquivos das músicas da fila não foram encontrados no computador.");
         }
 
+        Call(item, FirstTurn(item));
+    }
+
+    /// <summary>Põe na tela quem vai cantar e abre a música.</summary>
+    private void Call(QueueItem item, int? turn)
+    {
         _take++;
         _media = _songs.Media(item.Song.Id);
         var pause = _settings.Get<StageSettings>().AnnounceSeconds;
@@ -449,13 +480,18 @@ public sealed class StageService : BackgroundService
             Phase = StagePhase.Announcing,
             Take = _take,
             Item = item,
+            Turn = turn,
             DurationMs = _media?.DurationMs ?? item.Song.DurationMs,
-            ContinuesAt = _clock.NowMs + (pause * 1000),
+            ContinuesAt = _clock.NowMs + (Math.Max(pause, turn == 1 ? HandOverSeconds : 0) * 1000),
             Loading = true,
         });
         _log.LogInformation("No palco: {Title}, de {Artist}", item.Song.Title, item.Song.Artist);
         _ = LoadAsync(_take, _media);
     }
+
+    /// <summary>Zero se este duelo é um de cada vez, porque pediram ou porque só assim há duas notas.</summary>
+    private int? FirstTurn(QueueItem item)
+        => item is { Mode: SingingMode.Duel, Singers.Count: 2 } && (item.Duet == DuetKind.Turns || AskJudge(judge => judge.NeedsTurns(item), false)) ? 0 : null;
 
     /// <summary>Abre a música fora da linha dos comandos: o palco continua respondendo enquanto isso.</summary>
     private async Task LoadAsync(long take, SongMedia? media)
@@ -538,16 +574,18 @@ public sealed class StageService : BackgroundService
     }
 
     /// <summary>Tira a música do palco e entrega a apresentação a quem avalia.</summary>
-    private Outcome LeaveStage(bool hasEnded)
+    /// <param name="canGoOn">Num duelo um de cada vez, chamar o segundo se o primeiro cantou até o fim.</param>
+    private Outcome LeaveStage(bool hasEnded, bool canGoOn)
     {
         var outcome = Outcome.Nothing;
         if (_state.Item is { } item)
         {
             var position = _player.PositionAt(_clock.NowMs).Ms;
             var wasPlayed = hasEnded || position > _state.DurationMs * 0.5;
-            outcome = Judge?.Close(_take, position, hasEnded, wasPlayed) ?? Outcome.Nothing;
-            if (wasPlayed)
+            outcome = AskJudge(judge => judge.Close(_take, position, hasEnded, wasPlayed, canGoOn), Outcome.Nothing);
+            if ((wasPlayed || _state.Turn == 1) && outcome != Outcome.NextTurn)
             {
+                // Quem canta na segunda vez pode desistir logo: a música já tocou inteira para a primeira pessoa.
                 _songs.CountPlay(item.Song.Id, DateTimeOffset.UtcNow);
             }
 
@@ -565,7 +603,11 @@ public sealed class StageService : BackgroundService
 
         Unload();
         _state = new StageState { Phase = StagePhase.Idle, Take = _take };
-        _queue.FinishOnStage();
+        if (outcome != Outcome.NextTurn)
+        {
+            _queue.FinishOnStage();
+        }
+
         return outcome;
     }
 
@@ -617,7 +659,7 @@ public sealed class StageService : BackgroundService
                 _player.Play();
             }
 
-            StateChanged?.Invoke();
+            Notify();
             return Task.CompletedTask;
         });
     }
@@ -701,7 +743,36 @@ public sealed class StageService : BackgroundService
     {
         _state = state;
         _shown = state;
-        StateChanged?.Invoke();
+        Notify();
+    }
+
+    /// <summary>Quem acompanha o palco pode falhar. A festa, não.</summary>
+    private void Notify()
+    {
+        foreach (var follow in StateChanged?.GetInvocationList().Cast<Action>() ?? [])
+        {
+            try
+            {
+                follow();
+            }
+            catch (Exception error)
+            {
+                _log.LogError(error, "Falha ao acompanhar o palco");
+            }
+        }
+    }
+
+    private T AskJudge<T>(Func<IPerformanceJudge, T> question, T otherwise)
+    {
+        try
+        {
+            return Judge is { } judge ? question(judge) : otherwise;
+        }
+        catch (Exception error)
+        {
+            _log.LogError(error, "Falha na avaliação");
+            return otherwise;
+        }
     }
 
     private void Post(Func<Task> command) => _commands.Writer.TryWrite(command);

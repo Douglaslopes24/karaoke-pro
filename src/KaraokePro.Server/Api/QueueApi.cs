@@ -6,7 +6,7 @@ using KaraokePro.Server.Security;
 
 namespace KaraokePro.Server.Api;
 
-public sealed record QueueBody(long SongId, SingingMode? Mode, DuetKind? Duet, IReadOnlyList<SingerRequest>? Singers, bool? Next);
+public sealed record QueueBody(long SongId, SingingMode? Mode, DuetKind? Duet, IReadOnlyList<SingerRequest>? Singers, bool? Next, long? CompetitionId);
 
 public sealed record MoveBody(long? BeforeId);
 
@@ -77,7 +77,7 @@ internal static class QueueApi
         app.MapPost("/api/playlists", (PlaylistBody body, PlaylistRepository playlists) => Create(playlists, body.Name, body.SongIds ?? [])).RequireRole(DeviceRole.Operator);
 
         app.MapPut("/api/playlists/{id:long}", (long id, SaveQueueBody body, PlaylistRepository playlists)
-            => playlists.Rename(id, body.Name) ? Results.NoContent() : ApiErrors.NotFound("Essa lista não existe mais.")).RequireRole(DeviceRole.Operator);
+            => Named(() => playlists.Rename(id, body.Name) ? Results.NoContent() : ApiErrors.NotFound("Essa lista não existe mais."))).RequireRole(DeviceRole.Operator);
 
         app.MapPut("/api/playlists/{id:long}/songs", (long id, PlaylistSongsBody body, PlaylistRepository playlists)
             => playlists.SetSongs(id, body.SongIds) ? Results.NoContent() : ApiErrors.NotFound("Essa lista não existe mais.")).RequireRole(DeviceRole.Operator);
@@ -117,7 +117,7 @@ internal static class QueueApi
         // Um microfone que não existe mais vira "o que estiver livre".
         var microphones = settings.Get<MicrophoneSettings>().Microphones;
         IReadOnlyList<SingerRequest> singers = [.. (body.Singers ?? []).Select(s => microphones.Any(m => m.Id == s.MicrophoneId) ? s : s with { MicrophoneId = null })];
-        return new QueueRequest(body.SongId, body.Mode ?? (singers.Count == 2 ? SingingMode.Duet : singers.Count > 2 ? SingingMode.Group : SingingMode.Solo), body.Duet, singers);
+        return new QueueRequest(body.SongId, body.Mode ?? (singers.Count == 2 ? SingingMode.Duet : singers.Count > 2 ? SingingMode.Group : SingingMode.Solo), body.Duet, singers, body.CompetitionId);
     }
 
     private static IResult? Authorize(QueueRepository queue, long id, HttpContext context)
@@ -135,10 +135,13 @@ internal static class QueueApi
     }
 
     private static IResult Create(PlaylistRepository playlists, string name, IReadOnlyList<long> songIds)
+        => Named(() => Results.Json(new { id = playlists.Create(name, songIds) }, SettingsStore.Json));
+
+    private static IResult Named(Func<IResult> action)
     {
         try
         {
-            return Results.Json(new { id = playlists.Create(name, songIds) }, SettingsStore.Json);
+            return action();
         }
         catch (ArgumentException error)
         {

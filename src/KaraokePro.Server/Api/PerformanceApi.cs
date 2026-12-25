@@ -6,7 +6,10 @@ using KaraokePro.Server.Security;
 
 namespace KaraokePro.Server.Api;
 
-/// <summary>As apresentações, a comparação de cada uma com a melodia e a conferência da nota.</summary>
+/// <param name="Participants">Na ordem em que cantaram, a mesma quantidade de pessoas.</param>
+public sealed record SungByBody(IReadOnlyList<long>? Participants);
+
+/// <summary>As apresentações, a comparação de cada uma com a melodia, a conferência da nota e o ranking.</summary>
 internal static class PerformanceApi
 {
     public static void Map(IEndpointRouteBuilder app)
@@ -19,6 +22,27 @@ internal static class PerformanceApi
 
         app.MapGet("/api/performances/{id:long}", (long id, PerformanceRepository performances)
             => performances.Find(id) is { } performance ? Results.Ok(performance) : NotFound()).RequireRole(DeviceRole.Guest, allowDisplay: true);
+
+        app.MapDelete("/api/performances/{id:long}", (long id, PerformanceRepository performances)
+            => performances.Delete(id) ? Results.NoContent() : NotFound()).RequireRole(DeviceRole.Operator);
+
+        app.MapPut("/api/performances/{id:long}/singers", (long id, SungByBody body, PerformanceRepository performances) =>
+        {
+            try
+            {
+                return performances.SetSingers(id, body.Participants ?? []) is { } performance ? Results.Ok(performance) : NotFound();
+            }
+            catch (PerformanceException error)
+            {
+                return ApiErrors.Conflict(error.Message);
+            }
+        }).RequireRole(DeviceRole.Operator);
+
+        app.MapGet("/api/ranking", (ScoreboardRepository scoreboard, TimeProvider time, Choice<RankingPeriod>? period, Choice<RankingOrder>? by) =>
+        {
+            var since = (period?.Value ?? RankingPeriod.Night).Since(time.GetLocalNow());
+            return new { since, singers = scoreboard.Ranking(by?.Value ?? RankingOrder.Best, since) };
+        }).RequireRole(DeviceRole.Guest, allowDisplay: true);
 
         app.MapGet("/api/performances/{id:long}/analysis", (long id, PerformanceRepository performances) =>
         {

@@ -14,8 +14,11 @@ internal sealed record EvaluatedVoice(string MicrophoneId, Microphone? Microphon
     public bool IsDelayMeasured { get; set; }
 }
 
-/// <summary>Uma apresentação do anúncio ao resultado: o que cada microfone deveria ouvir e o que ouviu.</summary>
-internal sealed class Evaluation(long take, QueueItem item, Melody? melody, Lyrics lyrics, double tuningCents, double? restartedAtMs)
+/// <summary>
+/// Uma apresentação do anúncio ao resultado: o que cada microfone deveria ouvir e o que ouviu. No duelo um de
+/// cada vez há uma para cada pessoa, e a da segunda traz a da primeira.
+/// </summary>
+internal sealed class Evaluation(long take, QueueItem item, Melody? melody, Lyrics lyrics, double tuningCents, double? restartedAtMs, Evaluation? first)
 {
     /// <summary>Depois da última nota, o que ainda pode chegar dela com um microfone Bluetooth sem o atraso medido.</summary>
     private const double TailMs = 600;
@@ -34,6 +37,15 @@ internal sealed class Evaluation(long take, QueueItem item, Melody? melody, Lyri
 
     public QueueItem Item => item;
 
+    /// <summary>A posição de quem canta nesta vez; nulo quando todos cantam juntos.</summary>
+    public int? Turn { get; set; }
+
+    /// <summary>A de quem já cantou, quando se canta um de cada vez.</summary>
+    public Evaluation? First => first;
+
+    /// <summary>As que formam a apresentação, na ordem dos cantores; quase sempre só esta.</summary>
+    public IReadOnlyList<Evaluation> Turns => first is null ? [this] : [first, this];
+
     public double TuningCents { get; set; } = tuningCents;
 
     public bool HasReference => melody is not null;
@@ -48,6 +60,12 @@ internal sealed class Evaluation(long take, QueueItem item, Melody? melody, Lyri
 
     /// <summary>A conta falhou no meio da música. Ela só é tentada de novo no fim.</summary>
     public bool HasFailed { get; set; }
+
+    /// <summary>As regras com que a nota de quem cantou primeiro foi fechada.</summary>
+    public ScoringSettings? ClosedBy { get; set; }
+
+    /// <summary>A maior nota da casa nesta música, antes desta apresentação.</summary>
+    public SongMark? Record { get; init; }
 
     /// <summary>Até que ponto da música alguém já foi ouvido.</summary>
     public double UntilMs => Voices.Count == 0 ? double.NegativeInfinity : Voices.Max(v => v.Recorder.Heard.UntilMs);
