@@ -1,4 +1,4 @@
-import type { ComponentChildren, TargetedKeyboardEvent } from 'preact';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { X } from 'lucide-preact';
@@ -83,46 +83,49 @@ interface SheetProps {
   class?: string;
 }
 
+/** Janelas abertas, a de cima por último. */
+const openSheets: HTMLElement[] = [];
+
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]';
 
 /** Janela sobre a tela. Prende o foco, fecha com Esc e devolve o foco a quem a abriu. */
 export function Sheet({ title, onClose, footer, children, class: extra }: SheetProps) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const close = useRef(onClose);
+  close.current = onClose;
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
+    const box = panel.current!;
     // Um campo com autofocus dentro da janela tem preferência.
-    (panel.current?.querySelector<HTMLElement>('[autofocus]') ?? panel.current)?.focus();
-    return () => opener?.focus?.();
+    (box.querySelector<HTMLElement>('[autofocus]') ?? box).focus();
+    openSheets.push(box);
+
+    // Ouve o documento: o botão que tinha o foco pode ter saído da tela, e a tecla iria para o nada.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (openSheets[openSheets.length - 1] !== box) {
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        event.stopImmediatePropagation();
+        close.current();
+      } else if (event.key === 'Tab') {
+        keepFocus(event, box);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      openSheets.splice(openSheets.indexOf(box), 1);
+      opener?.focus?.();
+    };
   }, []);
-
-  const onKeyDown = (event: TargetedKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      onClose();
-      return;
-    }
-
-    if (event.key !== 'Tab' || !panel.current) {
-      return;
-    }
-
-    const items = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) {
-      event.preventDefault();
-      last?.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first?.focus();
-    }
-  };
 
   return (
     <div class="overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
-      <div class={`sheet ${extra ?? ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={panel} onKeyDown={onKeyDown}>
+      <div class={`sheet ${extra ?? ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={panel}>
         <header>
           <h2 id={titleId}>{title}</h2>
           <button type="button" class="icon-button" aria-label="Fechar" onClick={onClose}>
@@ -134,6 +137,21 @@ export function Sheet({ title, onClose, footer, children, class: extra }: SheetP
       </div>
     </div>
   );
+}
+
+/** Tab dá a volta dentro da janela. */
+function keepFocus(event: KeyboardEvent, box: HTMLElement): void {
+  const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const first = items[0];
+  const last = items[items.length - 1];
+  const isOutside = !box.contains(document.activeElement);
+  if (event.shiftKey && (isOutside || document.activeElement === first || document.activeElement === box)) {
+    event.preventDefault();
+    last?.focus();
+  } else if (!event.shiftKey && (isOutside || document.activeElement === last)) {
+    event.preventDefault();
+    first?.focus();
+  }
 }
 
 interface ConfirmRequest {
