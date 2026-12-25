@@ -1,0 +1,106 @@
+using System.Text.RegularExpressions;
+using KaraokePro.Core.Data;
+using KaraokePro.Core.Devices;
+using KaraokePro.Core.Library;
+using KaraokePro.Server.Security;
+
+namespace KaraokePro.Server.Api;
+
+/// <summary>Catálogo: busca, artistas, gêneros, favoritas e imagens.</summary>
+internal static partial class LibraryApi
+{
+    private const int HomeShelf = 14;
+
+    public static void Map(IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/songs", (
+            SongRepository songs, string? q, long? artist, string? genre, string? letter, MediaKind? media,
+            bool? scored, bool? favorites, long? favoritesOf, bool? unavailable, SongSort? sort, int? offset, int? limit) => songs.Search(new SongQuery
+            {
+                Text = q,
+                ArtistId = artist,
+                Genre = genre,
+                Letter = letter,
+                Media = media,
+                OnlyScored = scored == true,
+                OnlyFavorites = favorites == true,
+                FavoritesOf = favoritesOf,
+                IncludeUnavailable = unavailable == true,
+                Sort = sort ?? (string.IsNullOrWhiteSpace(q) ? SongSort.Title : SongSort.Relevance),
+                Offset = offset ?? 0,
+                Limit = limit ?? 60,
+            })).RequireRole(DeviceRole.Guest);
+
+        app.MapGet("/api/songs/{id:long}", (long id, SongRepository songs) =>
+        {
+            var song = songs.Find(id);
+            if (song is null)
+            {
+                return ApiErrors.NotFound("Essa música não está mais na biblioteca.");
+            }
+
+            var reference = songs.Reference(id);
+            return Results.Json(new { song, reference = reference is null ? null : new { reference.Source, reference.Parts, reference.NoteCount, reference.Problem } }, KaraokePro.Core.Settings.SettingsStore.Json);
+        }).RequireRole(DeviceRole.Guest);
+
+        app.MapPut("/api/songs/{id:long}/favorite", (long id, long? participant, SongRepository songs) =>
+        {
+            songs.SetFavorite(id, participant, true);
+            return Results.NoContent();
+        }).RequireRole(DeviceRole.Guest);
+
+        app.MapDelete("/api/songs/{id:long}/favorite", (long id, long? participant, SongRepository songs) =>
+        {
+            songs.SetFavorite(id, participant, false);
+            return Results.NoContent();
+        }).RequireRole(DeviceRole.Guest);
+
+        app.MapGet("/api/artists", (SongRepository songs, string? q, string? letter, int? offset, int? limit)
+            => songs.Artists(q, letter, offset ?? 0, limit ?? 100)).RequireRole(DeviceRole.Guest);
+
+        app.MapGet("/api/artists/{id:long}", (long id, SongRepository songs)
+            => songs.FindArtist(id) is { } artist ? Results.Json(artist, KaraokePro.Core.Settings.SettingsStore.Json) : ApiErrors.NotFound("Artista não encontrado.")).RequireRole(DeviceRole.Guest);
+
+        app.MapGet("/api/genres", (SongRepository songs) => songs.Genres()).RequireRole(DeviceRole.Guest);
+
+        app.MapGet("/api/home", (SongRepository songs) => new
+        {
+            total = songs.Count(),
+            popular = songs.Search(new SongQuery { Sort = SongSort.Popular, Limit = HomeShelf }).Items.Where(s => s.PlayCount > 0),
+            recent = songs.Search(new SongQuery { Sort = SongSort.Recent, Limit = HomeShelf }).Items.Where(s => s.PlayCount > 0),
+            added = songs.Search(new SongQuery { Sort = SongSort.Added, Limit = HomeShelf }).Items,
+            favorites = songs.Search(new SongQuery { OnlyFavorites = true, Sort = SongSort.Popular, Limit = HomeShelf }).Items,
+            genres = songs.Genres().Take(12),
+        }).RequireRole(DeviceRole.Guest);
+
+        app.MapGet("/media/covers/{file}", (string file, HttpContext context, DataFolder data) => Image(context, data.Covers, file)).RequireRole(DeviceRole.Guest, allowDisplay: true);
+
+        app.MapGet("/media/avatars/{file}", (string file, HttpContext context, DataFolder data) => Image(context, data.Avatars, file)).RequireRole(DeviceRole.Guest, allowDisplay: true);
+    }
+
+    /// <summary>O nome do arquivo muda quando a imagem muda, então ela pode ficar no aparelho para sempre.</summary>
+    private static IResult Image(HttpContext context, string folder, string file)
+    {
+        if (!ImageName().IsMatch(file))
+        {
+            return Results.NotFound();
+        }
+
+        var path = Path.Combine(folder, file);
+        if (!File.Exists(path))
+        {
+            return Results.NotFound();
+        }
+
+        context.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+        return Results.File(path, Path.GetExtension(file) switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            _ => "image/jpeg",
+        });
+    }
+
+    [GeneratedRegex(@"^[a-z0-9]{8,64}\.(jpg|png|webp)$")]
+    private static partial Regex ImageName();
+}

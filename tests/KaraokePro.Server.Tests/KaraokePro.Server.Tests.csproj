@@ -14,4 +14,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../KaraokePro.Core.Tests/Samples.cs" Link="Samples.cs" />
+  </ItemGroup>
 </Project>

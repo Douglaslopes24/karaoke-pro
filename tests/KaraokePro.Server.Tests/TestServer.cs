@@ -64,15 +64,8 @@ public sealed class TestServer : IAsyncDisposable
         await Server.DisposeAsync();
         if (_ownsFolder)
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-            try
-            {
-                Directory.Delete(Folder, recursive: true);
-            }
-            catch (IOException)
-            {
-                // O arquivo ainda pode estar preso por um instante no Windows.
-            }
+            // Se algo ficar aberto, a exclusão falha no Windows e o teste acusa.
+            Directory.Delete(Folder, recursive: true);
         }
     }
 }

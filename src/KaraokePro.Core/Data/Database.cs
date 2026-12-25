@@ -9,7 +9,7 @@ namespace KaraokePro.Core.Data;
 /// Banco SQLite do servidor. Abre conexões do pool, aplica as migrações embutidas e guarda
 /// uma cópia do arquivo antes de alterar a estrutura de um banco que já tem dados.
 /// </summary>
-public sealed class Database
+public sealed class Database : IDisposable
 {
     private const string MigrationPrefix = "Migrations/";
     private const int BackupsToKeep = 5;
@@ -142,6 +142,13 @@ public sealed class Database
         }
 
         return target;
+    }
+
+    /// <summary>Fecha as conexões guardadas. O SQLite junta o diário ao arquivo principal e solta os dois.</summary>
+    public void Dispose()
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        SqliteConnection.ClearPool(connection);
     }
 
     internal static IReadOnlyList<Migration> LoadMigrations()

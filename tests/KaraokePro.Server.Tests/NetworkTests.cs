@@ -143,12 +143,13 @@ public sealed class NetworkTests
     {
         private readonly string _folder = Directory.CreateTempSubdirectory("karaokepro-mdns-").FullName;
         private readonly ServerAddresses _addresses = new() { HttpPort = 8080 };
+        private readonly Database _database;
 
         public MdnsSetup()
         {
-            var database = new Database(Path.Combine(_folder, "t.db"));
-            database.Migrate();
-            Responder = new MdnsResponder(_addresses, new SettingsStore(database), NullLogger<MdnsResponder>.Instance);
+            _database = new Database(Path.Combine(_folder, "t.db"));
+            _database.Migrate();
+            Responder = new MdnsResponder(_addresses, new SettingsStore(_database), NullLogger<MdnsResponder>.Instance);
         }
 
         public MdnsResponder Responder { get; }
@@ -157,7 +158,7 @@ public sealed class NetworkTests
         {
             Responder.Dispose();
             _addresses.Dispose();
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            _database.Dispose();
             Directory.Delete(_folder, recursive: true);
         }
     }

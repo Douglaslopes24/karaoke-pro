@@ -1,6 +1,9 @@
 using System.Text.Json;
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
+using KaraokePro.Core.Library;
+using KaraokePro.Core.People;
+using KaraokePro.Core.Queue;
 using KaraokePro.Core.Settings;
 using KaraokePro.Core.Time;
 using KaraokePro.Server.Api;
@@ -91,6 +94,7 @@ public sealed class KaraokeServer : IAsyncDisposable
 
         var log = app.Services.GetRequiredService<ILogger<KaraokeServer>>();
         app.Services.GetRequiredService<ServerTopics>();
+        app.Services.GetRequiredService<CatalogTopics>();
         await app.StartAsync(cancellation);
         log.LogInformation("Karaokê Pro {Version} no ar em {Url}", app.Services.GetRequiredService<ServerIdentity>().Version, addresses.PrimaryUrl);
         if (options.HttpPort is null && addresses.HttpPort != serverSettings.HttpPort)
@@ -126,7 +130,9 @@ public sealed class KaraokeServer : IAsyncDisposable
             // Conexões presas não impedem o encerramento.
         }
 
+        var database = Services.GetRequiredService<Database>();
         await _app.DisposeAsync();
+        database.Dispose();
         // Por último, para registrar também o encerramento e soltar o arquivo.
         _fileLog.Dispose();
     }
@@ -141,7 +147,13 @@ public sealed class KaraokeServer : IAsyncDisposable
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IMonotonicClock>(SystemMonotonicClock.Instance);
         services.AddSingleton<ServerIdentity>();
+        services.AddSingleton(new DataFolder(options.DataDirectory));
         services.AddSingleton<DeviceRepository>();
+        services.AddSingleton<SongRepository>();
+        services.AddSingleton<ParticipantRepository>();
+        services.AddSingleton<QueueRepository>();
+        services.AddSingleton<PlaylistRepository>();
+        services.AddSingleton<CatalogTopics>();
         services.AddSingleton<DeviceDirectory>();
         services.AddSingleton<PairingService>();
         services.AddSingleton<RealtimeHub>();
@@ -193,6 +205,9 @@ public sealed class KaraokeServer : IAsyncDisposable
         PairingApi.Map(app);
         SystemApi.Map(app);
         ShellApi.Map(app);
+        LibraryApi.Map(app);
+        PeopleApi.Map(app);
+        QueueApi.Map(app);
         app.Map("/ws", async (HttpContext context, RealtimeHub hub, IHostApplicationLifetime lifetime) =>
         {
             if (!context.WebSockets.IsWebSocketRequest)

@@ -8,13 +8,14 @@ public sealed class ShutdownTests
         var folder = Directory.CreateTempSubdirectory("karaokepro-fim-").FullName;
         var server = await TestServer.StartAsync(folder);
         await server.DisposeAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
 
-        var log = Assert.Single(Directory.GetFiles(Path.Combine(folder, "registros")));
-        // Abrir sem compartilhar só funciona se ninguém mais estiver com o arquivo.
-        using (var file = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.None))
+        // Sem diário pendente: o arquivo do banco sozinho já é uma cópia completa.
+        Assert.Equal(["karaokepro.db"], Directory.GetFiles(folder, "karaokepro.db*").Select(Path.GetFileName));
+        foreach (var file in new[] { Path.Combine(folder, "karaokepro.db"), Assert.Single(Directory.GetFiles(Path.Combine(folder, "registros"))) })
         {
-            Assert.True(file.Length > 0);
+            // Abrir sem compartilhar só funciona se ninguém mais estiver com o arquivo.
+            using var exclusive = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            Assert.True(exclusive.Length > 0);
         }
 
         Directory.Delete(folder, recursive: true);
