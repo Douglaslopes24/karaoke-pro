@@ -10,7 +10,7 @@ import { askText, run, Sheet, toast } from '@/ui/controls';
 import { Poster } from '@/ui/visuals';
 import { arrange, type Lineup } from '@/lineup';
 import { opened } from '../state';
-import { SingerPicker } from './Singers';
+import { MicrophonePicker, SingerPicker } from './Singers';
 import { FavoriteButton } from './SongViews';
 
 const REMEMBER = 'karaoke.ultimos-cantores';
@@ -24,6 +24,7 @@ export function SongSheet() {
   const [lineup, setLineup] = useState<Lineup>(() =>
     item ? { people: item.singers.map((s) => s.participant.id), mode: item.mode, duet: item.duet } : arrange(remembered(), { people: [], mode: 'solo', duet: null }, song.parts),
   );
+  const [microphones, setMicrophones] = useState<Record<number, string | null>>(() => Object.fromEntries(item?.singers.map((s) => [s.participant.id, s.microphoneId]) ?? []));
   const [busy, setBusy] = useState(false);
   const close = () => {
     opened.value = null;
@@ -42,7 +43,7 @@ export function SongSheet() {
 
   const send = async (next: boolean) => {
     setBusy(true);
-    const body = { songId: song.id, mode: chosen.mode, duet: chosen.duet, singers: chosen.people.map((participantId) => ({ participantId })), next };
+    const body = { songId: song.id, mode: chosen.mode, duet: chosen.duet, singers: chosen.people.map((participantId) => ({ participantId, microphoneId: microphones[participantId] ?? null })), next };
     const done = await run(() => (item ? api.put(`/api/queue/${item.id}`, body) : api.post('/api/queue', body)), item ? 'Fila atualizada' : next ? 'É a próxima!' : 'Entrou na fila');
     setBusy(false);
     if (done) {
@@ -102,6 +103,7 @@ export function SongSheet() {
         </div>
       </div>
       <SingerPicker lineup={chosen} parts={song.parts} onChange={setLineup} />
+      <MicrophonePicker lineup={chosen} chosen={microphones} onChange={(change) => setMicrophones({ ...microphones, ...change })} />
     </Sheet>
   );
 }

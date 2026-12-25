@@ -4,6 +4,7 @@ using KaraokePro.Audio.Devices;
 using KaraokePro.Audio.Playback;
 using KaraokePro.Audio.Voice;
 using KaraokePro.Core.Time;
+using KaraokePro.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit.Abstractions;
 

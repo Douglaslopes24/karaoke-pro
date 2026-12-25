@@ -1,0 +1,297 @@
+/* Peças da mesa de som, iguais no painel do PC e no tablet: luzes, módulos e medidores. */
+.led {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #3b464c;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.4);
+}
+
+.led.on {
+  background: var(--good);
+  box-shadow: 0 0 8px rgb(91 214 138 / 0.7);
+}
+
+.led.warn {
+  background: var(--warn);
+  box-shadow: 0 0 8px rgb(255 176 32 / 0.6);
+}
+
+.led.bad {
+  background: var(--bad);
+  box-shadow: 0 0 8px rgb(255 106 94 / 0.7);
+}
+
+.module {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+
+.module > .button {
+  justify-self: start;
+}
+
+.notice {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgb(255 176 32 / 0.12);
+  color: #ffd38a;
+}
+
+.notice.bad {
+  background: rgb(255 106 94 / 0.14);
+  color: #ffb1aa;
+}
+
+.inline-input {
+  width: 100%;
+  padding: 3px 8px;
+  margin-left: -9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  font-weight: 650;
+}
+
+.inline-input:hover {
+  border-color: var(--line);
+}
+
+.inline-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg);
+}
+
+/* Cada microfone é uma tira da mesa */
+.channel {
+  container-type: inline-size;
+}
+
+.channel > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.channel > header .inline-input {
+  margin-left: -4px;
+  font: 800 1.7rem/1.2 var(--display);
+}
+
+.channel > header .icon-button {
+  color: var(--text-3);
+}
+
+.channel-check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 26px;
+}
+
+.channel-meter {
+  display: flex;
+  gap: 8px;
+}
+
+.channel-meter ol {
+  position: relative;
+  width: 30px;
+  margin: 17px 0 0;
+}
+
+.channel-meter li {
+  position: absolute;
+  bottom: calc(var(--at) * 100%);
+  color: var(--text-3);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transform: translateY(50%);
+}
+
+.channel-voice {
+  display: grid;
+  gap: 14px;
+  align-content: space-between;
+}
+
+.ladder {
+  display: grid;
+  grid-template-rows: 10px minmax(0, 1fr);
+  gap: 7px;
+  width: 26px;
+  height: 236px;
+}
+
+.ladder-clip {
+  border-radius: 3px;
+  background: rgb(255 106 94 / 0.2);
+}
+
+.ladder-clip.on {
+  background: var(--bad);
+  box-shadow: 0 0 12px rgb(255 106 94 / 0.9);
+}
+
+.ladder-lights {
+  /* As faixas do veredito: fraco até -26 dB, bom, forte a partir de -9 dB e demais acima de -3 dB. */
+  --lights: linear-gradient(to top, #2f9e5d 56.7%, var(--good) 0 85%, var(--warn) 0 95%, var(--bad) 0);
+  --cells: repeating-linear-gradient(to top, #000 0 6px, transparent 6px 8px);
+  position: relative;
+  -webkit-mask-image: var(--cells);
+  mask-image: var(--cells);
+}
+
+.ladder-lights::before,
+.ladder-lights i,
+.ladder-lights b {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--lights);
+}
+
+.ladder-lights::before {
+  opacity: 0.14;
+}
+
+.ladder-lights i {
+  clip-path: inset(calc((1 - var(--level)) * 100%) 0 0 0);
+  transition: clip-path 70ms linear;
+}
+
+.ladder-lights b {
+  clip-path: inset(calc((1 - var(--peak)) * 100%) 0 calc(var(--peak) * 100% - 8px) 0);
+}
+
+.tuner {
+  display: grid;
+  gap: 8px;
+  color: var(--text-3);
+}
+
+.tuner strong {
+  font: 850 3.3rem/0.95 var(--display);
+}
+
+.tuner.on strong {
+  color: var(--text);
+}
+
+.tuner.unused strong {
+  opacity: 0.4;
+}
+
+.tuner-scale {
+  position: relative;
+  height: 18px;
+  background:
+    linear-gradient(var(--text-3), var(--text-3)) 50% 0 / 2px 100% no-repeat,
+    repeating-linear-gradient(90deg, var(--line-strong) 0 1px, transparent 1px 10%) 0 100% / calc(100% + 1px) 7px no-repeat;
+}
+
+/* O ponteiro anda na largura da escala: -50 a 50 centésimos. */
+.tuner-scale i {
+  position: absolute;
+  inset: 0;
+  opacity: 0.25;
+  transition: transform 90ms linear;
+}
+
+.tuner-scale i::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 calc(50% - 3px);
+  width: 6px;
+  border-radius: 3px;
+  background: var(--warn);
+}
+
+.tuner.on .tuner-scale i {
+  opacity: 1;
+}
+
+.tuner-scale i.centered::before {
+  background: var(--good);
+}
+
+.verdict {
+  justify-self: start;
+  padding: 5px 10px;
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.verdict.good {
+  background: rgb(91 214 138 / 0.14);
+  color: #7fe3a6;
+}
+
+.verdict.weak,
+.verdict.loud,
+.verdict.noisy {
+  background: rgb(255 176 32 / 0.15);
+  color: #ffcb75;
+}
+
+.verdict.clipping {
+  background: rgb(255 106 94 / 0.18);
+  color: #ffb1aa;
+}
+
+.channel-delay {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+
+.channel-delay strong,
+.channel-delay .hint {
+  display: block;
+}
+
+.channel-delay .button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.channel-progress {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  background: linear-gradient(90deg, var(--yellow), var(--orange), var(--pink));
+  transform-origin: left;
+  animation: measure 5.4s linear both;
+}
+
+@keyframes measure {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@container (max-width: 330px) {
+  .channel-check {
+    gap: 14px;
+  }
+
+  .tuner strong {
+    font-size: 2.4rem;
+  }
+}

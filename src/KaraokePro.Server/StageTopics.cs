@@ -18,7 +18,7 @@ public sealed class StageTopics
     private readonly LibraryService _library;
     private readonly IAudioBackend _backend;
 
-    public StageTopics(RealtimeHub hub, StageService stage, SongPlayer player, AudioOutput output, GuideVolume guide, IAudioBackend backend, LibraryService library, VideoStore videos, SettingsStore settings)
+    public StageTopics(RealtimeHub hub, StageService stage, AudioOutput output, GuideVolume guide, IAudioBackend backend, LibraryService library, VideoStore videos, SettingsStore settings)
     {
         _settings = settings;
         _output = output;
@@ -57,7 +57,6 @@ public sealed class StageTopics
             }
         };
 
-        output.Attach(player);
         Apply();
     }
 
@@ -86,7 +85,7 @@ public sealed class StageTopics
         hasSoundFont = _library.HasSoundFont,
     };
 
-    public object AudioDevices() => new { outputs = _backend.Devices(AudioDirection.Output) };
+    public object AudioDevices() => new { outputs = _backend.Devices(AudioDirection.Output), inputs = _backend.Devices(AudioDirection.Input) };
 
     internal static OutputChoice ToChoice(SoundSettings s) => new(s.OutputDevice, s.OutputName, s.Exclusive, s.BufferMs, s.OutputDelayMs);
 

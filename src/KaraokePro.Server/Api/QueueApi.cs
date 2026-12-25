@@ -1,4 +1,5 @@
 using KaraokePro.Core.Devices;
+using KaraokePro.Core.Microphones;
 using KaraokePro.Core.Queue;
 using KaraokePro.Core.Settings;
 using KaraokePro.Server.Security;
@@ -24,7 +25,7 @@ internal static class QueueApi
     {
         app.MapGet("/api/queue", (CatalogTopics topics) => topics.Queue()).RequireRole(DeviceRole.Guest);
 
-        app.MapPost("/api/queue", (QueueBody body, HttpContext context, QueueRepository queue) =>
+        app.MapPost("/api/queue", (QueueBody body, HttpContext context, QueueRepository queue, SettingsStore settings) =>
         {
             var device = context.RequireDevice();
             if (body.Next == true && device.Role < DeviceRole.Operator)
@@ -32,11 +33,11 @@ internal static class QueueApi
                 return ApiErrors.Forbidden("Só um operador pode passar uma música na frente.");
             }
 
-            return Guarded(() => queue.Add(ToRequest(body), device.Id, device.Name, body.Next == true));
+            return Guarded(() => queue.Add(ToRequest(body, settings), device.Id, device.Name, body.Next == true));
         }).RequireRole(DeviceRole.Guest);
 
-        app.MapPut("/api/queue/{id:long}", (long id, QueueBody body, HttpContext context, QueueRepository queue)
-            => Authorize(queue, id, context) ?? Guarded(() => queue.Update(id, ToRequest(body)))).RequireRole(DeviceRole.Guest);
+        app.MapPut("/api/queue/{id:long}", (long id, QueueBody body, HttpContext context, QueueRepository queue, SettingsStore settings)
+            => Authorize(queue, id, context) ?? Guarded(() => queue.Update(id, ToRequest(body, settings)))).RequireRole(DeviceRole.Guest);
 
         app.MapDelete("/api/queue/{id:long}", (long id, HttpContext context, QueueRepository queue) =>
         {
@@ -111,9 +112,11 @@ internal static class QueueApi
         }).RequireRole(DeviceRole.Operator);
     }
 
-    private static QueueRequest ToRequest(QueueBody body)
+    private static QueueRequest ToRequest(QueueBody body, SettingsStore settings)
     {
-        var singers = body.Singers ?? [];
+        // Um microfone que não existe mais vira "o que estiver livre".
+        var microphones = settings.Get<MicrophoneSettings>().Microphones;
+        IReadOnlyList<SingerRequest> singers = [.. (body.Singers ?? []).Select(s => microphones.Any(m => m.Id == s.MicrophoneId) ? s : s with { MicrophoneId = null })];
         return new QueueRequest(body.SongId, body.Mode ?? (singers.Count == 2 ? SingingMode.Duet : singers.Count > 2 ? SingingMode.Group : SingingMode.Solo), body.Duet, singers);
     }
 

@@ -28,6 +28,9 @@ public sealed class RealtimeHub(IMonotonicClock clock, ILogger<RealtimeHub> log)
 
     public event Action? PresenceChanged;
 
+    /// <summary>Alguém passou a ouvir, ou deixou de ouvir, algum tópico.</summary>
+    public event Action? AudienceChanged;
+
     public int ConnectionCount => _clients.Count;
 
     public bool IsOnline(string deviceId) => _clients.Values.Any(c => c.Device.Id == deviceId);
@@ -128,6 +131,7 @@ public sealed class RealtimeHub(IMonotonicClock clock, ILogger<RealtimeHub> log)
             client.Dispose();
             log.LogInformation("{Device} desconectou", device.Name);
             PresenceChanged?.Invoke();
+            AudienceChanged?.Invoke();
         }
     }
 
@@ -190,6 +194,7 @@ public sealed class RealtimeHub(IMonotonicClock clock, ILogger<RealtimeHub> log)
                         Subscribe(client, name.GetString() ?? "");
                     }
 
+                    AudienceChanged?.Invoke();
                     break;
 
                 case "unsubscribe":
@@ -198,6 +203,7 @@ public sealed class RealtimeHub(IMonotonicClock clock, ILogger<RealtimeHub> log)
                         client.Unsubscribe(name.GetString() ?? "");
                     }
 
+                    AudienceChanged?.Invoke();
                     break;
             }
         }

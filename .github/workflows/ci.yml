@@ -98,6 +98,7 @@ jobs:
           npm ci --prefix src/web
           npm run build --prefix src/web
           dotnet build src/KaraokePro.Console --configuration Release
+          dotnet build ferramentas/Ensaio --configuration Release
 
       # O Edge do computador do CI é o mesmo motor que abre as telas no programa.
       - name: Tablet, celular e televisão

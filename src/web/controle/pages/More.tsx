@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { ChevronRight, Heart, ListMusic, LogOut, MicVocal } from 'lucide-preact';
+import { AudioLines, ChevronRight, Heart, ListMusic, LogOut, MicVocal } from 'lucide-preact';
 import { realtime } from '@/realtime';
 import { navigate } from '@/router';
 import { isOperator, leave, renameDevice, session } from '@/session';
@@ -42,7 +42,12 @@ export function MorePage() {
           </li>
         ))}
       </ul>
-      {isOperator.value && <PartySettings />}
+      {isOperator.value && (
+        <>
+          <PartySettings />
+          <Microphones />
+        </>
+      )}
       <section class="block">
         <h2>Este aparelho</h2>
         <form
@@ -78,5 +83,36 @@ export function MorePage() {
         </p>
       )}
     </div>
+  );
+}
+
+function Microphones() {
+  const microphones = realtime.topic('microphones').value?.microphones ?? [];
+  const people = realtime.topic('participants').value ?? [];
+  return (
+    <section class="block">
+      <h2>Microfones</h2>
+      {microphones.length === 0 ? (
+        <p class="hint">Nenhum ligado. No computador, abra o painel em Microfones e escolha a entrada.</p>
+      ) : (
+        <>
+          <ul class="microphones">
+            {microphones.map((m) => {
+              const owner = people.find((p) => p.id === m.participantId);
+              return (
+                <li key={m.id}>
+                  <span class={m.state === 'missing' || m.state === 'failed' ? 'led bad' : m.problem ? 'led warn' : 'led on'} />
+                  <strong>{m.name}</strong>
+                  <span class="hint ellipsis">{m.problem ?? (owner ? `de ${owner.name}` : m.deviceName)}</span>
+                </li>
+              );
+            })}
+          </ul>
+          <button type="button" class="button" onClick={() => navigate('/mais/microfones')}>
+            <AudioLines size={20} /> Passar o som
+          </button>
+        </>
+      )}
+    </section>
   );
 }

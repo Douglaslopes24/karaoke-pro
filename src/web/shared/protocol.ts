@@ -230,6 +230,55 @@ export interface AudioDevice {
   isDefault: boolean;
 }
 
+export interface Microphone {
+  id: string;
+  name: string;
+  deviceId: string;
+  deviceName: string;
+  connection: AudioConnection | null;
+  /** A partir de zero. */
+  channel: number;
+  /** Zero ou nulo: só se sabe depois de abrir. */
+  channels: number | null;
+  sampleRate: number | null;
+  exclusive: boolean;
+  gainDb: number;
+  /** A voz sai também nas caixas. */
+  monitor: boolean;
+  volume: number;
+  participantId: number | null;
+  state: 'idle' | 'listening' | 'missing' | 'failed';
+  problem: string | null;
+  /** Atraso da entrada, segundo o driver. */
+  latencyMs: number | null;
+  /** Atraso medido com bipes na saída em uso, da caixa até o microfone. */
+  delay: { ms: number; spreadMs: number; outputName: string; measuredAt: string } | null;
+}
+
+export interface MicrophonesState {
+  microphones: Microphone[];
+  /** Com qual canta cada um dos que estão no palco, na ordem deles. */
+  onStage: { take: number; microphones: (string | null)[] } | null;
+  calibrating: string | null;
+}
+
+/** O que um microfone ouve agora. Níveis em decibéis abaixo do máximo. */
+export interface Meter {
+  id: string;
+  peakDb: number;
+  levelDb: number;
+  noiseDb: number;
+  clipped: boolean;
+  voice: boolean;
+  /** Em semitons, com a parte quebrada: 57,1 é um lá 3 um pouco alto. */
+  note: number | null;
+  noteName: string | null;
+  /** Quanto a nota sustentada balança, em centésimos de semitom. */
+  wobble: number | null;
+  /** Parte de um núcleo do PC que a análise usa. */
+  load: number;
+}
+
 export type NameOrder = 'auto' | 'artistFirst' | 'titleFirst';
 
 export interface ImportState {
@@ -259,5 +308,7 @@ export interface Topics {
   sound: SoundState;
   screen: ScreenSettings;
   import: ImportState;
-  'audio-devices': { outputs: AudioDevice[] };
+  'audio-devices': { outputs: AudioDevice[]; inputs: AudioDevice[] };
+  microphones: MicrophonesState;
+  meters: Meter[] | null;
 }

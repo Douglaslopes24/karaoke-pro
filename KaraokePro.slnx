@@ -8,6 +8,7 @@
   </Folder>
   <Folder Name="/ferramentas/">
     <Project Path="ferramentas/Demonstracao/Demonstracao.csproj" />
+    <Project Path="ferramentas/Ensaio/Ensaio.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/KaraokePro.Core.Tests/KaraokePro.Core.Tests.csproj" />

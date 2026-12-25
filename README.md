@@ -20,7 +20,7 @@ O projeto é construído em etapas; cada uma só entra na `main` depois de compi
 | 2. Controle no tablet e celular | pronta |
 | 3. Biblioteca e reprodução musical | pronta |
 | 4. Tela da televisão e letras sincronizadas | pronta |
-| 5. Captura e processamento de voz | a fazer |
+| 5. Captura e processamento de voz | pronta |
 | 6. Pontuação vocal | a fazer |
 | 7. Participantes, rankings e histórico | a fazer |
 | 8. Efeitos de áudio e configurações | a fazer |
@@ -52,12 +52,12 @@ Os testes no navegador, com tablet, celular e televisão, estão em [testes](doc
 | Projeto | Responsabilidade |
 | --- | --- |
 | `src/KaraokePro.Core` | banco SQLite, biblioteca, formatos musicais, fila, participantes, configurações, relógio |
-| `src/KaraokePro.Audio` | dispositivos de som, reprodução, sintetizador, medição de volume |
+| `src/KaraokePro.Audio` | dispositivos de som, reprodução, sintetizador, captura e análise da voz |
 | `src/KaraokePro.Server` | API HTTP, WebSocket, pareamento, permissões, descoberta na rede, palco |
 | `src/KaraokePro.Desktop` | janelas do Windows, bandeja, segundo monitor, início automático |
 | `src/KaraokePro.Console` | o mesmo servidor sem janelas |
 | `src/web` | as três telas, em Preact e TypeScript |
-| `ferramentas` | músicas de demonstração e componentes de terceiros |
+| `ferramentas` | músicas de demonstração, sala de ensaio com microfones simulados, componentes de terceiros |
 | `tests` | testes automatizados |
 
 Documentação técnica: [arquitetura](docs/arquitetura.md), [rede e segurança](docs/rede.md),

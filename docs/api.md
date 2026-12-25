@@ -95,6 +95,19 @@ em `camelCase`. Cada linha diz o papel mínimo; um teste confere esta página co
 | `PUT /api/sound/volume` | operador | `{ music, guide }`, de 0 a 100 |
 | `POST /api/sound/test` | administrador | toca um som de teste |
 
+## Microfones
+
+O tópico [`microphones`](rede.md#tópicos) traz o cadastro, o estado de cada um e quem canta com qual.
+Os medidores ao vivo vêm no tópico `meters`, só enquanto alguém assina.
+
+| Rota | Papel | O que faz |
+| --- | --- | --- |
+| `GET /api/microphones` | convidado, TV | o mesmo que o tópico |
+| `POST /api/microphones` | administrador | cadastra um canal de uma entrada: `{ deviceId, channel, name }`, canal a partir de zero |
+| `PATCH /api/microphones/{id}` | operador | só os campos que mudam: `name`, `gainDb`, `monitor`, `volume`, `participantId`; `deviceId`, `channel` e `exclusive`, só administrador |
+| `DELETE /api/microphones/{id}` | administrador | retira |
+| `POST /api/microphones/{id}/calibration` | operador | toca bipes por uns 5 segundos e devolve `{ outputId, outputName, totalMs, spreadMs, measuredAt }`; 409 com o motivo quando não dá |
+
 ## Televisão
 
 | Rota | Papel | O que faz |

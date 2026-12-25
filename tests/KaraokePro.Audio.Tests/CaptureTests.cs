@@ -1,6 +1,7 @@
 using KaraokePro.Audio.Capture;
 using KaraokePro.Audio.Devices;
 using KaraokePro.Audio.Voice;
+using KaraokePro.Tests;
 
 namespace KaraokePro.Audio.Tests;
 

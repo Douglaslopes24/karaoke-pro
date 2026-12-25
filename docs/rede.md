@@ -76,7 +76,9 @@ aparelho e a do servidor: o cliente fica com a medida de menor ida e volta do ú
 | `stage` | todos | fase, música, cantores, posição; eventos `song-failed` e `sheet-changed` |
 | `sound` | todos | volumes, saída em uso, atraso, problema |
 | `screen` | todos | tamanho da letra, margem, adiantamento da imagem |
-| `import`, `audio-devices` | administrador | leitura das pastas; dispositivos de som |
+| `microphones` | todos | microfones cadastrados, estado, quem canta com qual, medição em andamento |
+| `meters` | operador | nível, voz e nota de cada microfone, 20 vezes por segundo; assinar mantém os microfones abertos |
+| `import`, `audio-devices` | administrador | leitura das pastas; saídas e entradas de som |
 | `shell` | administrador | monitores e janela da televisão deste computador |
 
 As rotas HTTP estão em [API](api.md).

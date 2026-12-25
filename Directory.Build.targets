@@ -1,0 +1,6 @@
+<Project>
+  <!-- FFmpeg e instrumentos, baixados por ferramentas/componentes.ps1, ficam ao lado dos programas que tocam música. -->
+  <ItemGroup Condition="'$(NeedsComponents)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)componentes/**" Link="%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

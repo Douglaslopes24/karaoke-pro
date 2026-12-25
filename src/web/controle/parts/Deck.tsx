@@ -10,12 +10,14 @@ import { countdown, positionAt, useServerClock } from '@/stage';
 import { confirm, run, Sheet, Slider, toast } from '@/ui/controls';
 import { Avatar, Poster } from '@/ui/visuals';
 import { lineupText } from '@/lineup';
+import { silentMicrophone } from '@/microphones';
 import { wide } from '../state';
-import { GuideVolume, MusicVolume } from './Volume';
+import { GuideVolume, MusicVolume, VoiceVolume } from './Volume';
 
 const stageTopic = realtime.topic('stage');
 const queueTopic = realtime.topic('queue');
 const soundTopic = realtime.topic('sound');
+const microphonesTopic = realtime.topic('microphones');
 
 realtime.on('song-failed', (data) => {
   const { title, message } = data as { title: string; message: string };
@@ -36,7 +38,8 @@ export function Deck() {
     return null;
   }
 
-  const problem = soundTopic.value?.problem;
+  const silent = silentMicrophone(microphonesTopic.value);
+  const problem = soundTopic.value?.problem ?? (silent && `${silent.name} sem som: ${silent.problem}`);
   return (
     <section class={wide.value ? 'deck wide' : 'deck'} aria-label="No palco">
       {problem && (
@@ -214,6 +217,14 @@ function StageSheet({ stage, item, now }: { stage: StageState; item: QueueItem; 
                 <GuideVolume />
               </div>
             )}
+            {microphonesTopic.value?.microphones
+              .filter((m) => m.monitor)
+              .map((m) => (
+                <div key={m.id}>
+                  <span class="hint">Voz no {m.name}</span>
+                  <VoiceVolume microphone={m} />
+                </div>
+              ))}
           </div>
           {stage.phase !== 'idle' && (
             <button type="button" class="button small quiet" onClick={() => void stop()}>

@@ -97,6 +97,61 @@ export function SingerPicker({ lineup, parts, onChange }: SingerPickerProps) {
   );
 }
 
+interface MicrophonePickerProps {
+  lineup: Lineup;
+  chosen: Record<number, string | null>;
+  onChange: (change: Record<number, string | null>) => void;
+}
+
+/** Com qual microfone cada um canta. Só aparece quando há mais de um para escolher. */
+export function MicrophonePicker({ lineup, chosen, onChange }: MicrophonePickerProps) {
+  const microphones = realtime.topic('microphones').value?.microphones ?? [];
+  const everyone = realtime.topic('participants').value ?? [];
+  const people = lineup.people.map((id) => everyone.find((p) => p.id === id)).filter((p) => p !== undefined);
+  if (microphones.length < 2 || people.length === 0) {
+    return null;
+  }
+
+  // Um grupo canta todo no mesmo microfone.
+  const rows = lineup.mode === 'group' ? [people] : people.map((person) => [person]);
+  return (
+    <div class="microphone-picker">
+      <h3>Com qual microfone?</h3>
+      {rows.map((row) => {
+        const own = microphones.find((m) => row.some((p) => p.id === m.participantId));
+        const name = row.length > 1 ? 'o grupo' : row[0]!.name;
+        return (
+          <label key={row[0]!.id}>
+            <span class="microphone-people">
+              {row.slice(0, 4).map((person) => (
+                <Avatar key={person.id} person={person} size={32} />
+              ))}
+            </span>
+            {row.length === 1 && <span class="ellipsis">{name}</span>}
+            <select
+              class="select"
+              aria-label={`Microfone para ${name}`}
+              value={chosen[row[0]!.id] ?? ''}
+              onChange={(event) => {
+                const value = event.currentTarget.value || null;
+                onChange(Object.fromEntries(row.map((p) => [p.id, value])));
+              }}
+            >
+              <option value="">{own ? `O de sempre: ${own.name}` : 'O que estiver livre'}</option>
+              {microphones.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                  {m.state === 'missing' || m.state === 'failed' ? ' (desligado)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
 interface ChoiceProps<T extends string> {
   label: string;
   value: T;

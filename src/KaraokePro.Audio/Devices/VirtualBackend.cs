@@ -287,8 +287,13 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
 
     public sealed class VirtualOutput : VirtualStream
     {
+        // Cinco segundos e meio do que soou, para os microfones simulados que ouvem a caixa.
+        private const int Remembered = 1 << 18;
+
         private readonly RenderCallback _render;
         private readonly List<float>? _recording;
+        private readonly float[] _recent = new float[Remembered];
+        private long _played;
 
         internal VirtualOutput(VirtualBackend owner, AudioDevice device, OutputRequest request, RenderCallback render, Action<AudioDeviceException> failed, IMonotonicClock clock)
             : base(owner, device, failed, clock)
@@ -315,14 +320,12 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
 
         private protected override int Ahead => 1;
 
-        /// <summary>O que se ouvia na caixa num instante, com os dois lados somados.</summary>
+        /// <summary>O que se ouvia na caixa num instante dos últimos segundos, com os dois lados somados.</summary>
         public double HeardAt(double timeMs)
         {
-            lock (_recording!)
-            {
-                var frame = (int)Math.Round((timeMs - RecordingStartMs) * AudioFormat.FramesPerMs);
-                return frame >= 0 && frame < _recording.Count / 2 ? (_recording[frame * 2] + _recording[(frame * 2) + 1]) / 2 : 0;
-            }
+            var frame = (long)Math.Round((timeMs - RecordingStartMs) * AudioFormat.FramesPerMs);
+            var played = Volatile.Read(ref _played);
+            return frame >= 0 && frame < played && frame >= played - Remembered ? _recent[frame & (Remembered - 1)] : 0;
         }
 
         private protected override void Handle()
@@ -330,6 +333,12 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
             Span<float> block = stackalloc float[(int)(BlockMs * AudioFormat.FramesPerMs) * 2];
             block.Clear();
             _render(block, RecordingStartMs + (Blocks * BlockMs));
+            for (var i = 0; i < block.Length / 2; i++)
+            {
+                _recent[(_played + i) & (Remembered - 1)] = (block[i * 2] + block[(i * 2) + 1]) / 2;
+            }
+
+            Volatile.Write(ref _played, _played + (block.Length / 2));
             if (_recording is not null)
             {
                 lock (_recording)

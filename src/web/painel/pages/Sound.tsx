@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { BellRing } from 'lucide-preact';
 import { api } from '@/api';
-import type { AudioConnection } from '@/protocol';
+import { CONNECTIONS } from '@/microphones';
 import { realtime } from '@/realtime';
 import { run, Segmented, Slider, Switch } from '@/ui/controls';
 import { useLive } from '@/ui/live';
@@ -15,8 +15,6 @@ interface SoundSettings {
   outputDelayMs: number;
   evenVolume: boolean;
 }
-
-const CONNECTIONS: Record<AudioConnection, string> = { unknown: '', jack: 'P2', usb: 'USB', bluetooth: 'Bluetooth', hdmi: 'HDMI', asio: 'ASIO', virtual: 'virtual' };
 
 const BUFFERS = [
   { value: '15', label: 'Curto' },

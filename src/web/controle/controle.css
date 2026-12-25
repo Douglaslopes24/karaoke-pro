@@ -1040,6 +1040,33 @@
   justify-items: start;
 }
 
+.microphone-picker {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.microphone-picker label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 12px;
+  font-weight: 620;
+}
+
+.microphone-picker .select {
+  grid-column: -2;
+  font-weight: 500;
+}
+
+.microphone-people {
+  display: flex;
+}
+
+.microphone-people .avatar + .avatar {
+  margin-left: -9px;
+}
+
 /* Fila ---------------------------------------------------------------------- */
 .queue-header {
   display: flex;
@@ -1303,6 +1330,39 @@
 
 .block .toolbar {
   margin: 0;
+}
+
+.microphones {
+  display: grid;
+  gap: 10px;
+}
+
+.microphones li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.microphones strong {
+  flex: none;
+  font-weight: 620;
+}
+
+.block > .button {
+  justify-self: start;
+}
+
+/* Passagem de som ------------------------------------------------------------ */
+.channels-intro {
+  margin: -12px 0 18px;
+  color: var(--text-2);
+}
+
+.channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 14px;
 }
 
 .inline-form {

@@ -2,11 +2,12 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Heart, House, ListMusic, MicVocal, MoreHorizontal, Music2, Rows3, Users, WifiOff } from 'lucide-preact';
 import { realtime } from '@/realtime';
 import { match, navigate, path } from '@/router';
-import { session, sessionError } from '@/session';
+import { isOperator, session, sessionError } from '@/session';
 import { Overlays } from '@/ui/controls';
 import { Logo } from '@/ui/visuals';
 import { ArtistPage, ArtistsPage, FavoritesPage, GenrePage, SongsPage } from './pages/Catalog';
 import { HomePage } from './pages/Home';
+import { MicrophonesPage } from './pages/Microphones';
 import { MorePage } from './pages/More';
 import { PairPage } from './pages/Pair';
 import { PeoplePage } from './pages/People';
@@ -16,9 +17,10 @@ import { QueueList } from './parts/Queue';
 import { SongSheet } from './parts/SongSheet';
 import { opened, wide } from './state';
 
-// Estas três ficam sempre assinadas: trocar de tela não pode piscar nem esperar a rede.
+// Estes ficam sempre assinados: trocar de tela não pode piscar nem esperar a rede.
 const queue = realtime.topic('queue');
 realtime.topic('participants');
+realtime.topic('microphones');
 realtime.topic('playlists');
 
 const TABS = [
@@ -135,6 +137,8 @@ function Page() {
       return <PeoplePage />;
     case '/mais':
       return <MorePage />;
+    case '/mais/microfones':
+      return isOperator.value ? <MicrophonesPage /> : <MorePage />;
     case '/fila':
       return wide.value ? <HomePage /> : <QueuePage />;
     default:

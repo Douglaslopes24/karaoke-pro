@@ -37,6 +37,12 @@ public static class Topics
     /// <summary>Dispositivos de áudio ligados ao PC. Administradores.</summary>
     public const string AudioDevices = "audio-devices";
 
+    /// <summary>Microfones cadastrados, o estado de cada um e quem canta com qual.</summary>
+    public const string Microphones = "microphones";
+
+    /// <summary>Medidores dos microfones, vinte vezes por segundo. Assinar mantém os microfones abertos. Operadores.</summary>
+    public const string Meters = "meters";
+
     /// <summary>Monitores e janela da televisão deste PC. Administradores.</summary>
     public const string Shell = "shell";
 }

@@ -1,5 +1,5 @@
 import type { ComponentType } from 'preact';
-import { LibraryBig, MonitorSmartphone, ServerCog, Tv, Volume2, Wifi } from 'lucide-preact';
+import { LibraryBig, Mic, MonitorSmartphone, ServerCog, Tv, Volume2, Wifi } from 'lucide-preact';
 import { realtime } from '@/realtime';
 import { navigate, path } from '@/router';
 import { isAdmin, session, sessionError } from '@/session';
@@ -8,6 +8,7 @@ import { Logo } from '@/ui/visuals';
 import { ConnectionPage } from './pages/Connection';
 import { DevicesPage } from './pages/Devices';
 import { LibraryPage } from './pages/Library';
+import { MicrophonesPage } from './pages/Microphones';
 import { SoundPage } from './pages/Sound';
 import { SystemPage } from './pages/System';
 import { TelevisionPage } from './pages/Television';
@@ -23,6 +24,7 @@ const SECTIONS: readonly Section[] = [
   { path: '/painel', label: 'Conexão', icon: Wifi, page: ConnectionPage },
   { path: '/painel/aparelhos', label: 'Aparelhos', icon: MonitorSmartphone, page: DevicesPage },
   { path: '/painel/biblioteca', label: 'Biblioteca', icon: LibraryBig, page: LibraryPage },
+  { path: '/painel/microfones', label: 'Microfones', icon: Mic, page: MicrophonesPage },
   { path: '/painel/som', label: 'Som', icon: Volume2, page: SoundPage },
   { path: '/painel/televisao', label: 'Televisão', icon: Tv, page: TelevisionPage },
   { path: '/painel/sistema', label: 'Sistema', icon: ServerCog, page: SystemPage },

@@ -1,6 +1,9 @@
+import { Mic } from 'lucide-preact';
 import { names } from '@/format';
 import { modeText } from '@/lineup';
+import { stageMicrophone } from '@/microphones';
 import type { Participant, QueueItem, StageState } from '@/protocol';
+import { realtime } from '@/realtime';
 import { countdown, useServerClock } from '@/stage';
 import { Avatar, inkFor, inkGradient, Poster, PosterText, type PosterBox } from '@/ui/visuals';
 
@@ -34,17 +37,40 @@ export function Announce({ item, stage, isLeaving }: Props) {
       </div>
       <aside>
         {people.length ? (
-          <div class={`announce-faces of-${Math.min(people.length, NAMED)}`}>
-            {people.slice(0, NAMED).map((person) => (
-              <Avatar key={person.id} person={person} />
-            ))}
-          </div>
+          <Faces people={people} stage={stage} />
         ) : (
           <Poster title={song.title} artist={song.artist} cover={song.cover} />
         )}
         <Countdown stage={stage} />
       </aside>
     </section>
+  );
+}
+
+/** Os rostos, cada um com o microfone que deve pegar. Com um só ligado não há o que dizer. */
+function Faces({ people, stage }: { people: readonly Participant[]; stage: StageState }) {
+  const state = realtime.topic('microphones').value;
+  const hasChoice = (state?.microphones.length ?? 0) > 1 && state?.onStage?.take === stage.take;
+  const microphones = people.map((_, i) => (hasChoice ? stageMicrophone(state, i)?.name : undefined));
+  const isShared = microphones.length > 1 && microphones.every((name) => name === microphones[0]);
+  return (
+    <div class={`announce-faces of-${Math.min(people.length, NAMED)}`}>
+      {people.slice(0, NAMED).map((person, i) => (
+        <figure key={person.id} aria-label={microphones[i] ? `${person.name} com ${microphones[i]}` : person.name}>
+          <Avatar person={person} />
+          {!isShared && microphones[i] && <Pick name={microphones[i]} />}
+        </figure>
+      ))}
+      {isShared && microphones[0] && <Pick name={microphones[0]} />}
+    </div>
+  );
+}
+
+function Pick({ name }: { name: string }) {
+  return (
+    <figcaption class="announce-pick">
+      <Mic /> <span class="ellipsis">{name}</span>
+    </figcaption>
   );
 }
 

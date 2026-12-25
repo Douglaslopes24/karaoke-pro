@@ -4,13 +4,10 @@
     <AssemblyName>karaokepro-servidor</AssemblyName>
     <Description>Executa o servidor sem janelas: desenvolvimento, testes de ponta a ponta e diagnóstico.</Description>
     <ServerGarbageCollection>false</ServerGarbageCollection>
+    <NeedsComponents>true</NeedsComponents>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../KaraokePro.Server/KaraokePro.Server.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <!-- FFmpeg e instrumentos, baixados por ferramentas/componentes.ps1. -->
-    <None Include="../../componentes/**" Link="%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -2,6 +2,7 @@ using System.Numerics;
 using KaraokePro.Audio.Devices;
 using KaraokePro.Audio.Dsp;
 using KaraokePro.Audio.Voice;
+using KaraokePro.Tests;
 
 namespace KaraokePro.Audio.Tests;
 

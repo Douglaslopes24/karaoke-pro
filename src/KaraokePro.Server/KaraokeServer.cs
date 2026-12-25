@@ -1,6 +1,9 @@
+using System.Runtime;
 using System.Text.Json;
+using KaraokePro.Audio.Capture;
 using KaraokePro.Audio.Devices;
 using KaraokePro.Audio.Playback;
+using KaraokePro.Audio.Voice;
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Library;
@@ -14,6 +17,7 @@ using KaraokePro.Server.Api;
 using KaraokePro.Server.Diagnostics;
 using KaraokePro.Server.Discovery;
 using KaraokePro.Server.Library;
+using KaraokePro.Server.Microphones;
 using KaraokePro.Server.Realtime;
 using KaraokePro.Server.Security;
 using KaraokePro.Server.Shell;
@@ -46,6 +50,9 @@ public sealed class KaraokeServer : IAsyncDisposable
 
     public static async Task<KaraokeServer> StartAsync(KaraokeServerOptions options, CancellationToken cancellation = default)
     {
+        // O som não espera: as limpezas de memória que param tudo ficam para quando não houver outro jeito.
+        GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
+
         Directory.CreateDirectory(options.DataDirectory);
         var fileLog = new FileLoggerProvider(Path.Combine(options.DataDirectory, "registros"));
 
@@ -102,6 +109,7 @@ public sealed class KaraokeServer : IAsyncDisposable
         app.Services.GetRequiredService<ServerTopics>();
         app.Services.GetRequiredService<CatalogTopics>();
         app.Services.GetRequiredService<StageTopics>();
+        app.Services.GetRequiredService<MicrophoneService>();
         await app.StartAsync(cancellation);
         log.LogInformation("Karaokê Pro {Version} no ar em {Url}", app.Services.GetRequiredService<ServerIdentity>().Version, addresses.PrimaryUrl);
         if (options.HttpPort is null && addresses.HttpPort != serverSettings.HttpPort)
@@ -122,6 +130,15 @@ public sealed class KaraokeServer : IAsyncDisposable
     public string CreatePanelUrl() => CreateLocalUrl("/painel", "pc-painel", "Painel do PC", DeviceKind.Computer, DeviceRole.Admin);
 
     public string CreateTvUrl() => CreateLocalUrl("/tv", "pc-tv", "Televisão do PC", DeviceKind.Tv, DeviceRole.Display);
+
+    /// <summary>Os endereços e o PIN, para quem roda o servidor sem janela.</summary>
+    public string DescribeAccess() => $"""
+        Controle:  {Addresses.PrimaryUrl}  ou  {Addresses.UrlFor(Addresses.LocalName)}
+        PIN:       {Services.GetRequiredService<PairingService>().Pin}
+        Painel:    {CreatePanelUrl()}
+        Televisão: {CreateTvUrl()}
+        Ctrl+C encerra.
+        """;
 
     public Task WaitForShutdownAsync(CancellationToken cancellation = default) => _app.WaitForShutdownAsync(cancellation);
 
@@ -221,16 +238,30 @@ public sealed class KaraokeServer : IAsyncDisposable
         services.AddHostedService(p => p.GetRequiredService<SongPreparer>());
 
         services.AddSingleton<IAudioBackend>(p => OperatingSystem.IsWindows() && !options.SilentSound
-            ? new WasapiBackend(p.GetRequiredService<IMonotonicClock>(), p.GetRequiredService<ILogger<WasapiBackend>>())
+            ? new CombinedBackend(
+                new WasapiBackend(p.GetRequiredService<IMonotonicClock>(), p.GetRequiredService<ILogger<WasapiBackend>>()),
+                new AsioBackend(p.GetRequiredService<IMonotonicClock>(), p.GetRequiredService<ILogger<AsioBackend>>()),
+                AsioBackend.Owns)
             : SilentBackend(p.GetRequiredService<IMonotonicClock>()));
         services.AddSingleton<SongPlayer>();
-        services.AddSingleton(p => new AudioOutput(
-            p.GetRequiredService<IAudioBackend>(),
-            StageTopics.ToChoice(p.GetRequiredService<SettingsStore>().Get<SoundSettings>()),
-            p.GetRequiredService<ILogger<AudioOutput>>()));
+        services.AddSingleton<EchoReference>();
+        services.AddSingleton<MicrophoneBank>();
+        services.AddSingleton(p =>
+        {
+            var output = new AudioOutput(
+                p.GetRequiredService<IAudioBackend>(),
+                StageTopics.ToChoice(p.GetRequiredService<SettingsStore>().Get<SoundSettings>()),
+                p.GetRequiredService<ILogger<AudioOutput>>());
+            // A ordem importa: o que se desconta dos microfones é a música, antes de as vozes entrarem.
+            output.Attach(p.GetRequiredService<SongPlayer>());
+            output.Attach(p.GetRequiredService<EchoReference>());
+            return output;
+        });
         services.AddSingleton<StageService>();
         services.AddHostedService(p => p.GetRequiredService<StageService>());
         services.AddSingleton<StageTopics>();
+        services.AddSingleton<MicrophoneService>();
+        services.AddHostedService(p => p.GetRequiredService<MicrophoneService>());
     }
 
     private static VirtualBackend SilentBackend(IMonotonicClock clock)
@@ -255,6 +286,7 @@ public sealed class KaraokeServer : IAsyncDisposable
         PeopleApi.Map(app);
         QueueApi.Map(app);
         StageApi.Map(app);
+        MicrophoneApi.Map(app);
         ScreenApi.Map(app);
         SettingsApi.Map(app);
         ImportApi.Map(app);

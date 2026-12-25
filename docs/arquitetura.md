@@ -70,6 +70,10 @@ apertando "pular" ao mesmo tempo pulam uma música só.
    └── fila vazia └──── próxima ◄── resultado
 ```
 
+`MicrophoneService` acompanha o palco e decide quem canta com qual microfone: primeiro o que a pessoa
+pediu, depois o que é dela, depois um sem dono. A escolha fica congelada quando a música começa: quem
+perder o seu no meio espera ele voltar, em vez de cantar no do outro.
+
 A música sai da fila quando sobe ao palco e volta para o começo dela se for interrompida, se o
 programa fechar ou se o computador desligar. Depois de reiniciar, nada toca até alguém pedir.
 

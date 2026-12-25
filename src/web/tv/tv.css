@@ -329,10 +329,15 @@ body {
 }
 
 .announce-faces {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   width: 100%;
+}
+
+.announce-faces figure {
+  position: relative;
 }
 
 .announce-faces .avatar {
@@ -348,18 +353,56 @@ body {
   --face: 27rem;
 }
 
-.announce-faces.of-2 .avatar:first-child {
+.announce-faces.of-2 figure:first-child {
   margin-right: 17rem;
 }
 
-.announce-faces.of-2 .avatar:last-child {
+.announce-faces.of-2 figure:nth-child(2) {
   margin: -7rem 0 0 17rem;
 }
 
 .announce-faces.of-3 .avatar,
 .announce-faces.of-4 .avatar {
   --face: 21rem;
+}
+
+.announce-faces.of-3 figure,
+.announce-faces.of-4 figure {
   margin: 0 -0.4rem -0.8rem;
+}
+
+/* Etiqueta colada no rosto: qual microfone pegar. */
+.announce-pick {
+  position: absolute;
+  bottom: -1.4rem;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 34rem;
+  padding: 0.9rem 1.8rem 1rem 1.4rem;
+  background: var(--black);
+  color: var(--paper);
+  font-size: 2.9rem;
+  font-stretch: 84%;
+  font-weight: 750;
+  line-height: 1.1;
+  white-space: nowrap;
+  transform: translateX(-50%) rotate(-2.5deg);
+}
+
+/* O primeiro rosto fica atrás do segundo: a etiqueta dele sai pela esquerda. */
+.of-2 figure:first-child .announce-pick {
+  right: 45%;
+  left: auto;
+  max-width: 24rem;
+  transform: rotate(-2.5deg);
+}
+
+.announce-pick svg {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
 }
 
 .announce-status {

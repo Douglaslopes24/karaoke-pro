@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Maximize } from 'lucide-preact';
+import { silentMicrophone } from '@/microphones';
 import { realtime } from '@/realtime';
 import { session, sessionError } from '@/session';
 import { Logo } from '@/ui/visuals';
@@ -13,6 +14,8 @@ import { Strip } from './Strip';
 /** Uma queda curta nem aparece: a letra continua, porque a tela calcula o tempo sozinha. */
 const PATIENCE = 3000;
 const POINTER_IDLE = 2500;
+/** Um cabo mexido volta antes disto, e ninguém precisa saber. */
+const CABLE_PATIENCE = 1500;
 /** Tempo de o cartaz da chamada sair da frente. */
 const LEAVING = 650;
 
@@ -21,6 +24,8 @@ export function Tv() {
   const margin = realtime.topic('screen').value?.margin ?? 0;
   const isAwake = usePointer();
   const isLost = useDelayed(realtime.status.value !== 'online', PATIENCE);
+  const silent = silentMicrophone(realtime.topic('microphones').value);
+  const isSilent = useDelayed(!!silent, CABLE_PATIENCE);
   const hasDiagnostics = useToggleKey('d');
   const item = stage?.item;
   const isAnnouncing = stage?.phase === 'announcing';
@@ -48,7 +53,12 @@ export function Tv() {
   return (
     <div class={isAwake ? 'tv awake' : 'tv'} style={{ '--margin-x': `${margin}vw`, '--margin-y': `${margin}vh` }}>
       {scene}
-      {isLost && session.value?.paired && <Strip place="top">Sem contato com o computador. Tentando de novo…</Strip>}
+      {session.value?.paired &&
+        (isLost ? (
+          <Strip place="top">Sem contato com o computador. Tentando de novo…</Strip>
+        ) : (
+          isSilent && <Strip place="top">{silent!.name} sem som. Confira o cabo, a pilha ou o receptor.</Strip>
+        ))}
       {isAwake && innerHeight < screen.height && !document.fullscreenElement && (
         <button type="button" class="button primary fullscreen" onClick={() => void document.documentElement.requestFullscreen()}>
           <Maximize size={20} /> Tela cheia

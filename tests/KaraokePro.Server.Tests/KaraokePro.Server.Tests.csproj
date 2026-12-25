@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../ferramentas/Demonstracao/MidiWriter.cs" Link="MidiWriter.cs" />
+    <Compile Include="../KaraokePro.Audio.Tests/SungVoice.cs" Link="SungVoice.cs" />
     <Compile Include="../KaraokePro.Core.Tests/SampleFiles.cs" Link="SampleFiles.cs" />
     <Compile Include="../KaraokePro.Core.Tests/Samples.cs" Link="Samples.cs" />
   </ItemGroup>

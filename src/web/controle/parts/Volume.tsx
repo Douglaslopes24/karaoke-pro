@@ -1,5 +1,6 @@
-import { Music2, Volume2, VolumeX } from 'lucide-preact';
+import { Mic, Music2, Volume2, VolumeX } from 'lucide-preact';
 import { api } from '@/api';
+import type { Microphone } from '@/protocol';
 import { realtime } from '@/realtime';
 import { run, Slider } from '@/ui/controls';
 import { useLive } from '@/ui/live';
@@ -24,6 +25,17 @@ export function GuideVolume() {
     <label class="volume">
       <Music2 size={20} aria-hidden="true" />
       <Slider label="Melodia guia" value={volume} disabled={!sound} text={`${volume}%`} onInput={setVolume} />
+    </label>
+  );
+}
+
+/** Volume de uma voz que sai pelas caixas do PC. Com mesa de som, quem manda é a mesa. */
+export function VoiceVolume({ microphone }: { microphone: Microphone }) {
+  const [volume, setVolume] = useLive(microphone.volume, (value) => run(() => api.patch(`/api/microphones/${microphone.id}`, { volume: value })));
+  return (
+    <label class="volume">
+      <Mic size={20} aria-hidden="true" />
+      <Slider label={`Volume de ${microphone.name}`} value={volume} text={`${volume}%`} onInput={setVolume} />
     </label>
   );
 }

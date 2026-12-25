@@ -15,18 +15,21 @@ const TV = { viewport: { width: 1280, height: 720 } };
 /** O servidor do karaokê rodando de verdade, com dados só dele. */
 export class Karaoke {
   pin = '';
-  panelUrl = '';
+  private panelUrl = '';
   private process: ChildProcess | null = null;
+  private entered: Promise<Remote> | null = null;
 
   private constructor(
     private readonly folder: string,
     readonly port: number,
+    /** Com os microfones simulados de ferramentas/Ensaio, que cantam a música do palco. */
+    private readonly isRehearsal: boolean,
   ) {}
 
-  static async start(): Promise<Karaoke> {
+  static async start(isRehearsal: boolean): Promise<Karaoke> {
     const folder = await mkdtemp(join(tmpdir(), 'karaokepro-e2e-'));
     await cp(SAMPLES, join(folder, 'musicas'), { recursive: true });
-    const karaoke = new Karaoke(folder, await freePort());
+    const karaoke = new Karaoke(folder, await freePort(), isRehearsal);
     await karaoke.launch();
     return karaoke;
   }
@@ -36,8 +39,9 @@ export class Karaoke {
   }
 
   async launch(): Promise<void> {
-    const args = [findServer(), '--dados', join(this.folder, 'dados'), '--musicas', join(this.folder, 'musicas'), '--web', join(root, 'src/KaraokePro.Server/wwwroot')];
-    const child = spawn('dotnet', [...args, '--porta', String(this.port), '--sem-https', '--sem-descoberta', '--sem-som'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const program = this.isRehearsal ? newest('ferramentas/Ensaio', 'karaokepro-ensaio.dll') : newest('src/KaraokePro.Console', 'karaokepro-servidor.dll');
+    const args = [program, '--dados', join(this.folder, 'dados'), '--musicas', join(this.folder, 'musicas'), '--web', join(root, 'src/KaraokePro.Server/wwwroot')];
+    const child = spawn('dotnet', [...args, '--porta', String(this.port), '--sem-https', '--sem-descoberta', '--sem-som'], { stdio: ['pipe', 'pipe', 'pipe'] });
     this.process = child;
     let output = '';
     const ready = new Promise<void>((done, fail) => {
@@ -54,6 +58,28 @@ export class Karaoke {
     await ready;
     this.pin = /^PIN:\s+(\d+)/m.exec(output)![1]!;
     this.panelUrl = /^Painel:\s+(\S+)/m.exec(output)![1]!;
+  }
+
+  /** O dono do PC. O bilhete do painel vale uma vez só; depois dela, o cookie. */
+  owner(): Promise<Remote> {
+    return (this.entered ??= Remote.enter(this.url, { ticket: new URL(this.panelUrl).searchParams.get('t'), name: 'Painel' }));
+  }
+
+  /** Mexe na sala do ensaio: "cantar 1 +40", "calar 2", "desligar usb"… */
+  async room(command: string): Promise<void> {
+    const { stdin, stdout } = this.process!;
+    const answer = new Promise<void>((done, fail) => {
+      const read = (chunk: Buffer) => {
+        const [, verdict] = new RegExp(`^(Feito|Não entendi): ${command}`, 'm').exec(chunk.toString()) ?? [];
+        if (verdict) {
+          stdout!.off('data', read);
+          verdict === 'Feito' ? done() : fail(new Error(`O ensaio não entendeu "${command}"`));
+        }
+      };
+      stdout!.on('data', read);
+    });
+    stdin!.write(`${command}\n`);
+    await answer;
   }
 
   /** Mata o processo sem aviso, como numa queda de energia. */
@@ -121,13 +147,17 @@ export class Link {
 
 /** Um cliente sem tela, com a mesma permissão de um tablet: confere o que o servidor pensa. */
 export class Remote {
-  private cookie = '';
+  cookie = '';
 
-  constructor(private readonly url: string) {}
+  private constructor(private readonly url: string) {}
 
-  static async pair(karaoke: Karaoke, name = 'Conferência'): Promise<Remote> {
-    const remote = new Remote(karaoke.url);
-    await remote.call('POST', '/api/session', { pin: karaoke.pin, name });
+  static pair(karaoke: Karaoke, name = 'Conferência'): Promise<Remote> {
+    return Remote.enter(karaoke.url, { pin: karaoke.pin, name });
+  }
+
+  static async enter(url: string, credentials: object): Promise<Remote> {
+    const remote = new Remote(url);
+    await remote.call('POST', '/api/session', credentials);
     return remote;
   }
 
@@ -169,7 +199,8 @@ export class Remote {
   async perform(): Promise<void> {
     await this.call('POST', '/api/stage/play');
     await this.call('POST', '/api/stage/play');
-    await expect.poll(async () => (await this.stage()).phase).toBe('playing');
+    // "Tocando" vem um instante antes de o primeiro som sair da placa; até lá a posição está parada.
+    await expect.poll(async () => (await this.stage()).position?.moving).toBe(true);
   }
 
   async clear(): Promise<void> {
@@ -222,7 +253,9 @@ export class Devices {
 
   async panel(): Promise<Page> {
     const page = await this.open(TV);
-    await page.goto(this.karaoke.panelUrl);
+    const [name, value] = (await this.karaoke.owner()).cookie.split('=') as [string, string];
+    await page.context().addCookies([{ name, value, url: this.karaoke.url }]);
+    await page.goto(`${this.karaoke.url}/painel`);
     await expect(page.getByRole('link', { name: 'Televisão' })).toBeVisible();
     return page;
   }
@@ -240,10 +273,11 @@ export class Devices {
   }
 }
 
-export const test = base.extend<{ devices: Devices; remote: Remote }, { karaoke: Karaoke }>({
+export const test = base.extend<{ devices: Devices; remote: Remote }, { isRehearsal: boolean; karaoke: Karaoke }>({
+  isRehearsal: [false, { scope: 'worker', option: true }],
   karaoke: [
-    async ({ browserName: _ }, use) => {
-      const karaoke = await Karaoke.start();
+    async ({ isRehearsal }, use) => {
+      const karaoke = await Karaoke.start(isRehearsal);
       await use(karaoke);
       await karaoke.dispose();
     },
@@ -266,12 +300,12 @@ export const test = base.extend<{ devices: Devices; remote: Remote }, { karaoke:
 export { expect };
 
 /** A compilação mais nova, para não testar por engano uma antiga. */
-function findServer(): string {
-  const [newest] = ['Release', 'Debug']
-    .map((mode) => join(root, `src/KaraokePro.Console/bin/${mode}/net10.0`))
-    .filter((folder) => existsSync(join(folder, 'karaokepro-servidor.dll')))
+function newest(project: string, program: string): string {
+  const [folder] = ['Release', 'Debug']
+    .map((mode) => join(root, project, 'bin', mode, 'net10.0'))
+    .filter((folder) => existsSync(join(folder, program)))
     .sort((a, b) => builtAt(b) - builtAt(a));
-  return newest ? join(newest, 'karaokepro-servidor.dll') : fail('Compile antes: dotnet build src/KaraokePro.Console');
+  return folder ? join(folder, program) : fail(`Compile antes: dotnet build ${project}`);
 }
 
 const builtAt = (folder: string) => statSync(join(folder, 'KaraokePro.Server.dll')).mtimeMs;

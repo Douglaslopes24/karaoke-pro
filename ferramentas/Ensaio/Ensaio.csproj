@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>karaokepro-ensaio</AssemblyName>
+    <RootNamespace>KaraokePro.Tools</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <NeedsComponents>true</NeedsComponents>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/KaraokePro.Server/KaraokePro.Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../tests/KaraokePro.Audio.Tests/SungVoice.cs" Link="SungVoice.cs" />
+  </ItemGroup>
+</Project>
