@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
@@ -6,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Settings;
+using KaraokePro.Server.Library;
 using KaraokePro.Server.Security;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -38,10 +40,29 @@ public sealed class TestServer : IAsyncDisposable
             HttpPort = port,
             EnableHttps = false,
             EnableDiscovery = false,
+            MusicFolder = Path.Combine(data, "musicas"),
+            DemoFolder = null,
+            SilentSound = true,
             ConfigureServices = configure,
         };
         var server = await KaraokeServer.StartAsync(options?.Invoke(baseOptions) ?? baseOptions);
-        return new TestServer(server, data, folder is null);
+        var test = new TestServer(server, data, folder is null);
+        // Músicas postas direto no banco não podem ser dadas como sumidas pela varredura de abertura.
+        await test.UntilAsync(() => test.Get<LibraryService>().State.FinishedAt is not null, "a varredura de abertura");
+        return test;
+    }
+
+    /// <summary>Pasta que a biblioteca acompanha.</summary>
+    public string Music => Path.Combine(Folder, "musicas");
+
+    public async Task UntilAsync(Func<bool> condition, string description, int timeoutMs = 10_000)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.True(watch.ElapsedMilliseconds < timeoutMs, $"Não aconteceu a tempo: {description}.");
+            await Task.Delay(5);
+        }
     }
 
     public T Get<T>()

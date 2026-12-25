@@ -22,6 +22,18 @@ public static class Topics
     /// <summary>Quantidade de músicas e uma versão que muda quando o catálogo muda.</summary>
     public const string Library = "library";
 
+    /// <summary>Quem está no palco, o ponto da música e a contagem para a próxima.</summary>
+    public const string Stage = "stage";
+
+    /// <summary>Volumes e saída de som em uso.</summary>
+    public const string Sound = "sound";
+
+    /// <summary>Pastas da biblioteca e andamento da leitura. Administradores.</summary>
+    public const string Import = "import";
+
+    /// <summary>Dispositivos de áudio ligados ao PC. Administradores.</summary>
+    public const string AudioDevices = "audio-devices";
+
     /// <summary>Monitores e janela da televisão deste PC. Administradores.</summary>
     public const string Shell = "shell";
 }

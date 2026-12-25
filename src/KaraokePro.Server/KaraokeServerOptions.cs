@@ -19,6 +19,15 @@ public sealed record KaraokeServerOptions
 
     public string HostLabel { get; init; } = "karaoke";
 
+    /// <summary>Pasta criada na primeira vez para receber as músicas.</summary>
+    public string MusicFolder { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic, Environment.SpecialFolderOption.DoNotVerify), "Karaokê Pro");
+
+    /// <summary>Cantigas que acompanham o programa. Nulo: nenhuma.</summary>
+    public string? DemoFolder { get; init; } = Path.Combine(AppContext.BaseDirectory, "demonstracao");
+
+    /// <summary>Usa uma saída de som simulada: computadores sem placa de som e testes.</summary>
+    public bool SilentSound { get; init; } = !OperatingSystem.IsWindows();
+
     /// <summary>Ajustes de serviços feitos por quem hospeda (janelas do Windows, testes).</summary>
     public Action<IServiceCollection>? ConfigureServices { get; init; }
 
@@ -29,11 +38,13 @@ public sealed record KaraokeServerOptions
 
     /// <summary>
     /// Lê as opções da linha de comando:
-    /// --dados &lt;pasta&gt;, --porta &lt;n&gt;, --porta-https &lt;n&gt;, --sem-https, --sem-descoberta e --web &lt;pasta&gt;.
+    /// --dados &lt;pasta&gt;, --porta &lt;n&gt;, --porta-https &lt;n&gt;, --sem-https, --sem-descoberta, --sem-som,
+    /// --musicas &lt;pasta&gt; e --web &lt;pasta&gt;.
     /// </summary>
     public static KaraokeServerOptions Parse(string[] args)
     {
-        return new KaraokeServerOptions
+        var defaults = new KaraokeServerOptions { DataDirectory = "" };
+        return defaults with
         {
             DataDirectory = Text("--dados") ?? DefaultDataDirectory,
             WebRoot = Text("--web"),
@@ -41,6 +52,8 @@ public sealed record KaraokeServerOptions
             HttpsPort = Number("--porta-https"),
             EnableHttps = !args.Contains("--sem-https"),
             EnableDiscovery = !args.Contains("--sem-descoberta"),
+            MusicFolder = Text("--musicas") ?? defaults.MusicFolder,
+            SilentSound = defaults.SilentSound || args.Contains("--sem-som"),
         };
 
         string? Text(string name)

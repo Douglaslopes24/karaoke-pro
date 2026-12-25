@@ -1,7 +1,11 @@
 using System.Text.Json;
+using KaraokePro.Audio.Devices;
+using KaraokePro.Audio.Playback;
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Library;
+using KaraokePro.Core.Library.Import;
+using KaraokePro.Core.Media;
 using KaraokePro.Core.People;
 using KaraokePro.Core.Queue;
 using KaraokePro.Core.Settings;
@@ -9,9 +13,11 @@ using KaraokePro.Core.Time;
 using KaraokePro.Server.Api;
 using KaraokePro.Server.Diagnostics;
 using KaraokePro.Server.Discovery;
+using KaraokePro.Server.Library;
 using KaraokePro.Server.Realtime;
 using KaraokePro.Server.Security;
 using KaraokePro.Server.Shell;
+using KaraokePro.Server.Stage;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 namespace KaraokePro.Server;
@@ -95,6 +101,7 @@ public sealed class KaraokeServer : IAsyncDisposable
         var log = app.Services.GetRequiredService<ILogger<KaraokeServer>>();
         app.Services.GetRequiredService<ServerTopics>();
         app.Services.GetRequiredService<CatalogTopics>();
+        app.Services.GetRequiredService<StageTopics>();
         await app.StartAsync(cancellation);
         log.LogInformation("Karaokê Pro {Version} no ar em {Url}", app.Services.GetRequiredService<ServerIdentity>().Version, addresses.PrimaryUrl);
         if (options.HttpPort is null && addresses.HttpPort != serverSettings.HttpPort)
@@ -154,6 +161,7 @@ public sealed class KaraokeServer : IAsyncDisposable
         services.AddSingleton<QueueRepository>();
         services.AddSingleton<PlaylistRepository>();
         services.AddSingleton<CatalogTopics>();
+        ConfigureMusic(services, options);
         services.AddSingleton<DeviceDirectory>();
         services.AddSingleton<PairingService>();
         services.AddSingleton<RealtimeHub>();
@@ -194,6 +202,41 @@ public sealed class KaraokeServer : IAsyncDisposable
         });
     }
 
+    private static void ConfigureMusic(IServiceCollection services, KaraokeServerOptions options)
+    {
+        var program = AppContext.BaseDirectory;
+        services.AddSingleton(MediaTools.Locate(Path.Combine(program, "ffmpeg")));
+        services.AddSingleton(new SoundFontStore(Path.Combine(options.DataDirectory, "instrumentos"), Path.Combine(program, "instrumentos")));
+        services.AddSingleton<GuideVolume>();
+        services.AddSingleton<CoverStore>();
+        services.AddSingleton<SongReader>();
+        services.AddSingleton<LibraryScanner>();
+        services.AddSingleton<LibraryService>();
+        services.AddHostedService(p => p.GetRequiredService<LibraryService>());
+        services.AddSingleton<SongSounds>();
+        services.AddSingleton<SongPreparer>();
+        services.AddHostedService(p => p.GetRequiredService<SongPreparer>());
+
+        services.AddSingleton<IAudioBackend>(p => OperatingSystem.IsWindows() && !options.SilentSound
+            ? new WasapiBackend(p.GetRequiredService<IMonotonicClock>(), p.GetRequiredService<ILogger<WasapiBackend>>())
+            : SilentBackend(p.GetRequiredService<IMonotonicClock>()));
+        services.AddSingleton<SongPlayer>();
+        services.AddSingleton(p => new AudioOutput(
+            p.GetRequiredService<IAudioBackend>(),
+            StageTopics.ToChoice(p.GetRequiredService<SettingsStore>().Get<SoundSettings>()),
+            p.GetRequiredService<ILogger<AudioOutput>>()));
+        services.AddSingleton<StageService>();
+        services.AddHostedService(p => p.GetRequiredService<StageService>());
+        services.AddSingleton<StageTopics>();
+    }
+
+    private static VirtualBackend SilentBackend(IMonotonicClock clock)
+    {
+        var backend = new VirtualBackend(clock);
+        backend.Add("simulada", name: "Saída simulada", isDefault: true);
+        return backend;
+    }
+
     private static void ConfigurePipeline(WebApplication app, string webRoot)
     {
         app.Use(HandleErrors);
@@ -208,6 +251,8 @@ public sealed class KaraokeServer : IAsyncDisposable
         LibraryApi.Map(app);
         PeopleApi.Map(app);
         QueueApi.Map(app);
+        StageApi.Map(app);
+        ImportApi.Map(app);
         app.Map("/ws", async (HttpContext context, RealtimeHub hub, IHostApplicationLifetime lifetime) =>
         {
             if (!context.WebSockets.IsWebSocketRequest)

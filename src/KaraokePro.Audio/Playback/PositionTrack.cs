@@ -16,6 +16,15 @@ public sealed class PositionTrack
     private long _count;
     private int _version;
 
+    /// <summary>Outra música: esquece a anterior e fica parada neste ponto até começar a tocar.</summary>
+    public void Restart(double positionMs)
+    {
+        Interlocked.Increment(ref _version);
+        _blocks[0] = new Block(double.NegativeInfinity, positionMs, 0);
+        _count = 1;
+        Interlocked.Increment(ref _version);
+    }
+
     public void Add(double playsAtMs, double positionMs, double durationMs)
     {
         // Número ímpar: escrita em andamento.

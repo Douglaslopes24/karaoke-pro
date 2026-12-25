@@ -1,0 +1,626 @@
+using System.Threading.Channels;
+using KaraokePro.Audio.Playback;
+using KaraokePro.Core.Library;
+using KaraokePro.Core.Queue;
+using KaraokePro.Core.Settings;
+using KaraokePro.Core.Time;
+using KaraokePro.Server.Library;
+
+namespace KaraokePro.Server.Stage;
+
+public enum StagePhase
+{
+    /// <summary>Ninguém no palco.</summary>
+    Idle,
+
+    /// <summary>A próxima apresentação está na tela, esperando a contagem ou alguém tocar.</summary>
+    Announcing,
+    Playing,
+    Paused,
+
+    /// <summary>A música acabou e o resultado está na tela.</summary>
+    Results,
+}
+
+/// <summary>
+/// Ponto da música num instante do relógio do servidor. Quem recebe calcula o resto:
+/// <c>ms + (agora - at)</c> enquanto <paramref name="Moving"/>.
+/// </summary>
+public sealed record StagePosition(double Ms, double At, bool Moving);
+
+public sealed record StageState
+{
+    public required StagePhase Phase { get; init; }
+
+    /// <summary>Muda a cada apresentação e a cada recomeço da mesma música.</summary>
+    public long Take { get; init; }
+
+    public QueueItem? Item { get; init; }
+
+    public int DurationMs { get; init; }
+
+    public StagePosition? Position { get; init; }
+
+    /// <summary>Quando a contagem acaba, no relógio do servidor. Nulo: espera alguém tocar.</summary>
+    public double? ContinuesAt { get; init; }
+
+    /// <summary>A música ainda está sendo aberta.</summary>
+    public bool Loading { get; init; }
+
+    /// <summary>Por que a última música não tocou.</summary>
+    public string? Problem { get; init; }
+}
+
+/// <summary>O comando não faz sentido agora; a mensagem é para quem usa.</summary>
+public sealed class StageException(string message) : Exception(message);
+
+/// <summary>
+/// Conduz a festa: chama a próxima, conta o tempo, toca, pausa e passa adiante. Todos os comandos
+/// entram numa fila e são atendidos um a um, então dois tablets apertando juntos não se atropelam.
+/// </summary>
+public sealed class StageService : BackgroundService
+{
+    private const int TickMs = 40;
+    private const double PublishDriftMs = 12;
+    private const double ProblemPauseMs = 5000;
+
+    private readonly QueueRepository _queue;
+    private readonly SongRepository _songs;
+    private readonly SettingsStore _settings;
+    private readonly SongPlayer _player;
+    private readonly SongSounds _sounds;
+    private readonly IMonotonicClock _clock;
+    private readonly ILogger<StageService> _log;
+    private readonly Channel<Func<Task>> _commands = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
+
+    // Só a linha dos comandos altera os campos abaixo.
+    private volatile StageState _state = new() { Phase = StagePhase.Idle };
+    private SongMedia? _media;
+    private long _take;
+    private bool _isArmed;
+    private double? _nextAt;
+    private bool _isSeeking;
+    private double? _wantedSeek;
+    private long _reportedUnderruns;
+    private CancellationTokenSource _loading = new();
+    private volatile StagePosition? _published;
+    private Task<bool>? _nextCommand;
+
+    public StageService(QueueRepository queue, SongRepository songs, SettingsStore settings, SongPlayer player, SongSounds sounds, SongPreparer preparer, IMonotonicClock clock, ILogger<StageService> log)
+    {
+        _queue = queue;
+        _songs = songs;
+        _settings = settings;
+        _player = player;
+        _sounds = sounds;
+        _clock = clock;
+        _log = log;
+        queue.Changed += () => Post(OnQueueChanged);
+        preparer.Measured += songId => Post(() => OnMeasured(songId));
+        settings.Changed += section =>
+        {
+            if (section == SoundSettings.SectionName)
+            {
+                Post(() =>
+                {
+                    ApplyVolume();
+                    return Task.CompletedTask;
+                });
+            }
+        };
+    }
+
+    public event Action? StateChanged;
+
+    /// <summary>A música não abriu, com a mensagem pronta para mostrar.</summary>
+    public event Action<QueueItem, string>? SongFailed;
+
+    /// <summary>O estado com a posição de agora.</summary>
+    public StageState State
+    {
+        get
+        {
+            var state = _state;
+            return state with { Position = CurrentPosition(state) };
+        }
+    }
+
+    /// <summary>O mesmo que <see cref="State"/>, guardado como o que os aparelhos sabem: a partir dele se mede o desvio.</summary>
+    public StageState Announce()
+    {
+        var state = State;
+        _published = state.Position;
+        return state;
+    }
+
+    /// <summary>Começa a próxima, encurta a contagem ou retoma, conforme o momento.</summary>
+    public Task PlayAsync() => Ask(() =>
+    {
+        switch (_state.Phase)
+        {
+            case StagePhase.Idle:
+                _isArmed = true;
+                StartNext(null);
+                break;
+            case StagePhase.Announcing:
+                _isArmed = true;
+                Set(_state with { ContinuesAt = _clock.NowMs });
+                break;
+            case StagePhase.Paused:
+                _player.Play();
+                Set(_state with { Phase = StagePhase.Playing });
+                break;
+            case StagePhase.Results:
+                Continue();
+                break;
+        }
+
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Chama uma música específica da fila. A que está tocando termina ali.</summary>
+    public Task StartAsync(long itemId) => Ask(() =>
+    {
+        // Confere antes de tirar do palco quem está cantando.
+        var item = _queue.Find(itemId) ?? throw new StageException("Essa música não está mais na fila.");
+        if (item.Id == _state.Item?.Id)
+        {
+            throw new StageException("Essa música já está no palco.");
+        }
+
+        if (!item.Song.Available)
+        {
+            throw new StageException("O arquivo dessa música não foi encontrado no computador.");
+        }
+
+        _isArmed = true;
+        StartNext(itemId);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Pausa a música, ou segura a contagem até alguém tocar.</summary>
+    public Task PauseAsync() => Ask(() =>
+    {
+        switch (_state.Phase)
+        {
+            case StagePhase.Playing:
+                _player.Pause();
+                Set(_state with { Phase = StagePhase.Paused });
+                break;
+            case StagePhase.Announcing or StagePhase.Results:
+                Set(_state with { ContinuesAt = null });
+                break;
+        }
+
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Encerra a apresentação atual e segue para a próxima.</summary>
+    /// <param name="take">A apresentação que a pessoa via ao pedir: dois tablets pulando juntos pulam uma vez só.</param>
+    public Task SkipAsync(long? take) => Ask(() =>
+    {
+        if (_state.Phase == StagePhase.Idle)
+        {
+            throw new StageException("Não há nenhuma música tocando.");
+        }
+
+        if (take is null || take == _take)
+        {
+            LeaveStage(isComplete: false);
+            Continue();
+        }
+
+        return Task.CompletedTask;
+    });
+
+    public Task RestartAsync() => Ask(() =>
+    {
+        RequireSong();
+        _take++;
+        Set(_state with { Phase = StagePhase.Playing, Take = _take });
+        SeekTo(0);
+        return Task.CompletedTask;
+    });
+
+    public Task SeekAsync(double positionMs) => Ask(() =>
+    {
+        RequireSong();
+        SeekTo(Math.Clamp(positionMs, 0, Math.Max(0, _state.DurationMs - 1000)));
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Interrompe a festa: a música volta a ser a primeira da fila e nada começa sozinho.</summary>
+    public Task InterruptAsync() => Ask(() =>
+    {
+        _isArmed = false;
+        _nextAt = null;
+        if (_state.Phase is StagePhase.Idle)
+        {
+            return Task.CompletedTask;
+        }
+
+        // Depois do resultado a música já saiu da fila; antes dele, volta a ser a primeira.
+        _queue.ReturnOnStage();
+        Unload();
+        Set(new StageState { Phase = StagePhase.Idle, Take = _take });
+        return Task.CompletedTask;
+    });
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        // O servidor caiu no meio de uma música: ela volta a ser a próxima, e só toca quando pedirem.
+        _queue.ReturnOnStage();
+        ApplyVolume();
+        try
+        {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await WaitAsync(stoppingToken);
+                while (_commands.Reader.TryRead(out var command))
+                {
+                    await RunAsync(command);
+                }
+
+                await RunAsync(() =>
+                {
+                    Tick();
+                    return Task.CompletedTask;
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Encerrando: a música no palco fica marcada e volta ao topo na próxima abertura.
+        }
+        finally
+        {
+            Unload();
+        }
+    }
+
+    /// <summary>Espera um comando; com algo no palco, também o passar do tempo.</summary>
+    private async Task WaitAsync(CancellationToken stopping)
+    {
+        _nextCommand ??= _commands.Reader.WaitToReadAsync(stopping).AsTask();
+        if (_state.Phase == StagePhase.Idle && _nextAt is null)
+        {
+            await _nextCommand;
+        }
+        else
+        {
+            await Task.WhenAny(_nextCommand, Task.Delay(TickMs, stopping));
+            stopping.ThrowIfCancellationRequested();
+        }
+
+        if (_nextCommand.IsCompleted)
+        {
+            _nextCommand = null;
+        }
+    }
+
+    private async Task RunAsync(Func<Task> step)
+    {
+        try
+        {
+            await step();
+        }
+        catch (Exception error)
+        {
+            // Um defeito aqui não pode calar o karaokê para sempre.
+            _log.LogError(error, "Falha na condução do palco");
+        }
+    }
+
+    private void Tick()
+    {
+        var now = _clock.NowMs;
+        switch (_state.Phase)
+        {
+            case StagePhase.Idle when _nextAt <= now:
+                Continue();
+                break;
+
+            case StagePhase.Announcing when !_state.Loading && _state.ContinuesAt <= now:
+                _player.Play();
+                Set(_state with { Phase = StagePhase.Playing, ContinuesAt = null });
+                break;
+
+            case StagePhase.Playing when _player.HasEnded:
+                LeaveStage(isComplete: true);
+                Continue();
+                break;
+
+            case StagePhase.Playing or StagePhase.Paused:
+                // A placa de som tem relógio próprio: quando ele se afasta do que foi publicado, avisa.
+                if (Drift() > PublishDriftMs)
+                {
+                    StateChanged?.Invoke();
+                }
+
+                break;
+
+            case StagePhase.Results when _state.ContinuesAt <= now:
+                Continue();
+                break;
+        }
+    }
+
+    /// <summary>Segue para a próxima da fila, ou descansa se ela acabou ou se é para esperar.</summary>
+    private void Continue()
+    {
+        _nextAt = null;
+        if (ShouldGoOn())
+        {
+            StartNext(null);
+        }
+        else
+        {
+            Set(new StageState { Phase = StagePhase.Idle, Take = _take });
+        }
+    }
+
+    private void StartNext(long? itemId)
+    {
+        if (_state.Phase is not (StagePhase.Idle or StagePhase.Results))
+        {
+            LeaveStage(isComplete: false);
+        }
+
+        _nextAt = null;
+        if (_queue.TakeNext(itemId) is not { } item)
+        {
+            Set(new StageState { Phase = StagePhase.Idle, Take = _take });
+            throw new StageException(_queue.Waiting().Count == 0
+                ? "A fila está vazia. Escolha uma música para começar."
+                : "Os arquivos das músicas da fila não foram encontrados no computador.");
+        }
+
+        _take++;
+        _media = _songs.Media(item.Song.Id);
+        var pause = _settings.Get<StageSettings>().AnnounceSeconds;
+        Set(new StageState
+        {
+            Phase = StagePhase.Announcing,
+            Take = _take,
+            Item = item,
+            DurationMs = _media?.DurationMs ?? item.Song.DurationMs,
+            ContinuesAt = _clock.NowMs + (pause * 1000),
+            Loading = true,
+        });
+        _log.LogInformation("No palco: {Title}, de {Artist}", item.Song.Title, item.Song.Artist);
+        _ = LoadAsync(_take, _media);
+    }
+
+    /// <summary>Abre a música fora da linha dos comandos: o palco continua respondendo enquanto isso.</summary>
+    private async Task LoadAsync(long take, SongMedia? media)
+    {
+        _loading.Cancel();
+        _loading = new CancellationTokenSource();
+        var cancellation = _loading.Token;
+        string? problem = null;
+        try
+        {
+            ApplyVolume();
+            await _player.LoadAsync(_sounds.Create(media ?? throw new SongSoundException("Essa música não está mais na biblioteca.")), 0, cancellation);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (SongSoundException error)
+        {
+            problem = error.Message;
+            _log.LogWarning(error, "A música {Id} não abriu", media?.Id);
+        }
+        catch (Exception error)
+        {
+            problem = "A música não abriu. O detalhe está no registro do PC.";
+            _log.LogError(error, "A música {Id} não abriu", media?.Id);
+        }
+
+        Post(() => OnLoaded(take, problem));
+    }
+
+    private Task OnLoaded(long take, string? problem)
+    {
+        if (take != _take || _state.Item is not { } item)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (problem is null)
+        {
+            Set(_state with { Loading = false });
+            return Task.CompletedTask;
+        }
+
+        // Sai da fila para não travar a festa; o aviso fica na tela até a próxima começar.
+        Unload();
+        _queue.FinishOnStage();
+        Set(new StageState { Phase = StagePhase.Idle, Take = _take, Problem = $"{item.Song.Title}: {problem}" });
+        _nextAt = _clock.NowMs + ProblemPauseMs;
+        SongFailed?.Invoke(item, problem);
+        return Task.CompletedTask;
+    }
+
+    private void LeaveStage(bool isComplete)
+    {
+        if (_state.Item is { } item)
+        {
+            var position = _player.PositionAt(_clock.NowMs).Ms;
+            if (isComplete || position > _state.DurationMs * 0.5)
+            {
+                _songs.CountPlay(item.Song.Id, DateTimeOffset.UtcNow);
+            }
+
+            if (_player.Error is { } error)
+            {
+                _log.LogWarning(error, "O áudio de {Title} terminou antes da hora", item.Song.Title);
+            }
+
+            if (_player.Underruns - _reportedUnderruns is > 0 and var missed)
+            {
+                _reportedUnderruns = _player.Underruns;
+                _log.LogWarning("Faltou áudio em {Count} blocos durante {Title}: o disco ou o computador não acompanhou", missed, item.Song.Title);
+            }
+        }
+
+        Unload();
+        _state = new StageState { Phase = StagePhase.Idle, Take = _take };
+        _queue.FinishOnStage();
+    }
+
+    private void Unload()
+    {
+        _loading.Cancel();
+        _player.Unload();
+        _media = null;
+        _wantedSeek = null;
+    }
+
+    private void SeekTo(double positionMs)
+    {
+        if (_isSeeking)
+        {
+            // Arrastando a barra chegam muitos pedidos: vale o último.
+            _wantedSeek = positionMs;
+            return;
+        }
+
+        _isSeeking = true;
+        _ = CueAsync(positionMs);
+    }
+
+    private async Task CueAsync(double target)
+    {
+        try
+        {
+            await _player.SeekAsync(target);
+        }
+        catch (Exception error)
+        {
+            _log.LogWarning(error, "Não foi possível ir para {Position:0} ms", target);
+        }
+
+        Post(() =>
+        {
+            _isSeeking = false;
+            if (_wantedSeek is { } wanted)
+            {
+                _wantedSeek = null;
+                SeekTo(wanted);
+                return Task.CompletedTask;
+            }
+
+            if (_state.Phase == StagePhase.Playing)
+            {
+                // Recomeçar uma música pausada só solta o som no ponto novo.
+                _player.Play();
+            }
+
+            StateChanged?.Invoke();
+            return Task.CompletedTask;
+        });
+    }
+
+    private Task OnQueueChanged()
+    {
+        // A festa já começou e a fila tinha acabado: quem pede uma música é atendido na hora.
+        if (_state.Phase == StagePhase.Idle && _nextAt is null && ShouldGoOn())
+        {
+            StartNext(null);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task OnMeasured(long songId)
+    {
+        if (_media?.Id != songId || _songs.Media(songId) is not { } media)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_state.Phase == StagePhase.Announcing)
+        {
+            // Só antes de começar: mudar o volume no meio da música chamaria atenção.
+            _media = media;
+            ApplyVolume();
+        }
+
+        Set(_state with { DurationMs = media.DurationMs });
+        return Task.CompletedTask;
+    }
+
+    private bool ShouldGoOn() => _isArmed && _settings.Get<StageSettings>().AutoPlay && _queue.Waiting().Any(i => i.Song.Available);
+
+    private void ApplyVolume()
+    {
+        var sound = _settings.Get<SoundSettings>();
+        var level = sound.MusicVolume / 100.0;
+        var correction = sound.EvenVolume ? _media?.GainDb ?? 0 : 0;
+        // Ao quadrado: a metade do controle soa como metade do volume.
+        _player.Gain = (float)(level * level * Math.Pow(10, correction / 20));
+    }
+
+    private void RequireSong()
+    {
+        if (_state.Phase is not (StagePhase.Playing or StagePhase.Paused))
+        {
+            throw new StageException("Não há nenhuma música tocando.");
+        }
+    }
+
+    private StagePosition? CurrentPosition(StageState state)
+    {
+        if (state.Phase is not (StagePhase.Playing or StagePhase.Paused))
+        {
+            return null;
+        }
+
+        var now = _clock.NowMs;
+        var position = _player.PositionAt(now);
+        return new StagePosition(Math.Round(position.Ms, 1), Math.Round(now, 1), position.IsMoving && state.Phase == StagePhase.Playing);
+    }
+
+    private double Drift()
+    {
+        if (_published is not { } published || CurrentPosition(_state) is not { } current)
+        {
+            return double.PositiveInfinity;
+        }
+
+        if (published.Moving != current.Moving)
+        {
+            return double.PositiveInfinity;
+        }
+
+        return Math.Abs(current.Ms - (published.Ms + (published.Moving ? current.At - published.At : 0)));
+    }
+
+    private void Set(StageState state)
+    {
+        _state = state;
+        StateChanged?.Invoke();
+    }
+
+    private void Post(Func<Task> command) => _commands.Writer.TryWrite(command);
+
+    private Task Ask(Func<Task> command)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Post(async () =>
+        {
+            try
+            {
+                await command();
+                done.SetResult();
+            }
+            catch (Exception error)
+            {
+                done.SetException(error);
+            }
+        });
+        return done.Task;
+    }
+}

@@ -14,6 +14,7 @@ public static class SampleFiles
     /// <summary>WAV PCM de 16 bits com um tom.</summary>
     public static void Wav(string path, double seconds, double hertz = 440, int rate = 22050, int channels = 1)
     {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var frames = (int)(seconds * rate);
         var size = frames * channels * 2;
         using var writer = new BinaryWriter(File.Create(path));

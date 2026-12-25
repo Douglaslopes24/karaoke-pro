@@ -49,7 +49,7 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
     }
 
     /// <summary>A última amostra da música já saiu na caixa.</summary>
-    public bool HasEnded => Volatile.Read(ref _endedAtMs) is var end && !double.IsNaN(end) && clock.NowMs >= end;
+    public bool HasEnded => Volatile.Read(ref _incoming) is null && Volatile.Read(ref _endedAtMs) is var end && !double.IsNaN(end) && clock.NowMs >= end;
 
     /// <summary>Por que a decodificação parou no meio, se parou.</summary>
     public Exception? Error => (Volatile.Read(ref _incoming) ?? Volatile.Read(ref _active))?.Error;
@@ -64,12 +64,12 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
             _sound = sound;
         }
 
-        return CueAsync(sound, startMs, cancellation);
+        return CueAsync(sound, startMs, isNewSong: true, cancellation);
     }
 
     /// <summary>Vai para outro ponto. O som atual continua até o novo trecho estar pronto.</summary>
     public Task SeekAsync(double positionMs, CancellationToken cancellation = default)
-        => _sound is { } sound ? CueAsync(sound, Math.Max(0, positionMs), cancellation) : Task.CompletedTask;
+        => _sound is { } sound ? CueAsync(sound, Math.Max(0, positionMs), isNewSong: false, cancellation) : Task.CompletedTask;
 
     public void Play() => _play = _sound is not null;
 
@@ -100,13 +100,25 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
 
     public void Mix(Span<float> stereo, double playsAtMs)
     {
-        if (Volatile.Read(ref _incoming) is not null && (_active is null || _fade <= 0) && Interlocked.Exchange(ref _incoming, null) is { } next)
+        if (Volatile.Read(ref _incoming) is { } next && (_active is null || _fade <= 0))
         {
-            Retire(_active);
-            _active = next;
-            _fade = 0;
+            // Primeiro a posição nova, depois a troca: quem consulta nunca vê o ponto da música anterior.
             Volatile.Write(ref _endedAtMs, double.NaN);
-            _track.Add(playsAtMs, next.StartMs, 0);
+            if (next.IsNewSong)
+            {
+                _track.Restart(next.StartMs);
+            }
+            else
+            {
+                _track.Add(playsAtMs, next.StartMs, 0);
+            }
+
+            if (Interlocked.CompareExchange(ref _incoming, null, next) == next)
+            {
+                Retire(_active);
+                Volatile.Write(ref _active, next);
+                _fade = 0;
+            }
         }
 
         if (_active is not { } feed)
@@ -167,11 +179,11 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
         Clean();
     }
 
-    private async Task CueAsync(ISongSound sound, double startMs, CancellationToken cancellation)
+    private async Task CueAsync(ISongSound sound, double startMs, bool isNewSong, CancellationToken cancellation)
     {
         Clean();
         // Abrir pode demorar (processo novo, disco dormindo): nunca na linha de quem pediu.
-        var feed = await Task.Run(() => new Feed(sound, startMs), cancellation);
+        var feed = await Task.Run(() => new Feed(sound, startMs, isNewSong), cancellation);
         try
         {
             await feed.Ready.WaitAsync(cancellation);
@@ -191,6 +203,8 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
                 return;
             }
 
+            // Se a música nova ainda nem entrou, um pedido de outro ponto continua sendo a entrada dela.
+            feed.IsNewSong |= Volatile.Read(ref _incoming) is { IsNewSong: true };
             Retire(Interlocked.Exchange(ref _incoming, feed));
         }
 
@@ -263,9 +277,10 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
         private volatile Exception? _error;
         private long _taken;
 
-        public Feed(ISongSound sound, double startMs)
+        public Feed(ISongSound sound, double startMs, bool isNewSong)
         {
             StartMs = startMs;
+            IsNewSong = isNewSong;
             _ring = new SampleRing(BufferSamples);
             _source = sound.Open(startMs);
             _reader = new Thread(ReadAhead) { Name = "Decodificação", IsBackground = true, Priority = ThreadPriority.AboveNormal };
@@ -274,12 +289,16 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
 
         private Feed()
         {
+            IsNewSong = true;
             _ring = new SampleRing(2);
             _complete = true;
             _ready.SetResult();
         }
 
         public double StartMs { get; }
+
+        /// <summary>Começo de uma música, e não um salto dentro dela.</summary>
+        public bool IsNewSong { get; set; }
 
         public Task Ready => _ready.Task;
 
