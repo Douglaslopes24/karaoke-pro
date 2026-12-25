@@ -51,6 +51,32 @@ public sealed class RealtimeTests
     }
 
     [Fact]
+    public async Task Aparelho_que_sai_no_meio_de_um_aviso_nao_atrapalha_quem_avisa()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var tablet = await server.PairAsync();
+        var hub = server.Get<RealtimeHub>();
+        // O estado é lido depois de escolher quem recebe: é aí que o aparelho sai.
+        Action leave = () => { };
+        hub.DefineTopic("demorado", new AccessRule(DeviceRole.Guest, false), () =>
+        {
+            leave();
+            return new { };
+        });
+        var socket = await tablet.ConnectAsync("demorado");
+        await socket.StateAsync("demorado");
+        using var gone = new ManualResetEventSlim();
+        hub.PresenceChanged += gone.Set;
+        leave = () =>
+        {
+            _ = socket.DisposeAsync().AsTask();
+            Assert.True(gone.Wait(5000), "O servidor não percebeu a saída.");
+        };
+
+        hub.Publish("demorado");
+    }
+
+    [Fact]
     public async Task Convidado_nao_assina_topico_de_administrador()
     {
         await using var server = await TestServer.StartAsync();

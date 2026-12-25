@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Threading.Channels;
 using KaraokePro.Core.Devices;
 using KaraokePro.Server.Security;
 
@@ -19,8 +20,11 @@ internal sealed class ClientConnection(long id, WebSocket socket, DeviceIdentity
     private readonly Dictionary<string, long> _lastRevision = [];
     private readonly Queue<string> _stateOrder = new();
     private readonly Queue<ReadOnlyMemory<byte>> _events = new();
-    private readonly SemaphoreSlim _signal = new(0);
     private readonly HashSet<string> _topics = [];
+
+    // Um lugar basta para acordar o envio. Quem publica pode chegar aqui depois que o aparelho
+    // saiu, e escrever num canal parado não é erro.
+    private readonly Channel<bool> _signal = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
 
     public long Id { get; } = id;
 
@@ -75,7 +79,7 @@ internal sealed class ClientConnection(long id, WebSocket socket, DeviceIdentity
             _latestState[topic] = message;
         }
 
-        _signal.Release();
+        _signal.Writer.TryWrite(true);
     }
 
     public void EnqueueEvent(ReadOnlyMemory<byte> message)
@@ -90,15 +94,14 @@ internal sealed class ClientConnection(long id, WebSocket socket, DeviceIdentity
             _events.Enqueue(message);
         }
 
-        _signal.Release();
+        _signal.Writer.TryWrite(true);
     }
 
     public async Task SendLoopAsync()
     {
         var closing = Closing.Token;
-        while (!closing.IsCancellationRequested)
+        await foreach (var _ in _signal.Reader.ReadAllAsync(closing))
         {
-            await _signal.WaitAsync(closing);
             while (TryTakeNext(out var message))
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(closing);
@@ -108,11 +111,7 @@ internal sealed class ClientConnection(long id, WebSocket socket, DeviceIdentity
         }
     }
 
-    public void Dispose()
-    {
-        Closing.Dispose();
-        _signal.Dispose();
-    }
+    public void Dispose() => Closing.Dispose();
 
     public bool CanSee(AccessRule rule) => rule.Permits(Device) || Device.Role == DeviceRole.Admin;
 
