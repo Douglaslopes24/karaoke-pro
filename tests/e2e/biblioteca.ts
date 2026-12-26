@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Remote } from './karaoke.ts';
 
 // Uma biblioteca do tamanho que alguém junta em vinte anos: milhares de músicas com letra e melodia, em
 // pastas por gênero e artista. Só os nomes, as letras e as notas são inventados; os arquivos são de verdade.
@@ -14,17 +15,18 @@ export async function fillLibrary(folder: string, songs: number): Promise<void> 
     seed = (seed * 48271) % 2147483647;
     return seed % limit;
   };
+  const share = () => next(1_000_000) / 1_000_000;
   const word = () => Array.from({ length: 1 + next(3) }, () => SYLLABLES[next(SYLLABLES.length)]).join('');
   const words = Array.from({ length: 3000 }, word);
   // Poucas palavras aparecem muito, como em qualquer letra.
-  const some = (count: number) => Array.from({ length: count }, () => words[Math.floor((next(1000) / 1000) ** 3 * words.length)]!);
+  const some = (count: number) => Array.from({ length: count }, () => words[Math.floor(share() ** 3 * words.length)]!);
   const title = (count: number) => some(count).map((w) => w[0]!.toUpperCase() + w.slice(1)).join(' ');
   const artists = Array.from({ length: Math.max(1, Math.round(songs / 12)) }, () => ({ name: title(2), genre: GENRES[next(GENRES.length)]! }));
 
   for (let i = 0; i < songs; i += 200) {
     await Promise.all(
       Array.from({ length: Math.min(200, songs - i) }, async () => {
-        const { name, genre } = artists[Math.floor((next(1000) / 1000) ** 2 * artists.length)]!;
+        const { name, genre } = artists[Math.floor(share() ** 2 * artists.length)]!;
         const place = join(folder, genre, name);
         const file = `${name} - ${title(2 + next(3))} ${next(1000)}.kar`;
         const lyrics = some(120);
@@ -32,6 +34,47 @@ export async function fillLibrary(folder: string, songs: number): Promise<void> 
         await writeFile(join(place, file), karaoke(lyrics, 48 + next(12)));
       }),
     );
+  }
+}
+
+interface Import {
+  folders: { path: string; order: string }[];
+  demoSongs: boolean;
+  scan: { running: boolean; finishedAt: string | null };
+}
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** A leitura das pastas, como o painel a acompanha. */
+export class Reading {
+  private state: Import | null = null;
+  private readonly socket: WebSocket;
+
+  constructor(private readonly owner: Remote) {
+    this.socket = owner.listen(['import'], (_, data) => (this.state = data));
+  }
+
+  /** Espera a leitura que o karaokê faz ao abrir. */
+  first(): Promise<void> {
+    return this.after(null);
+  }
+
+  /** Acrescenta uma pasta e espera ela ser lida, fazendo outra coisa enquanto isso. */
+  async add(path: string, meanwhile?: () => Promise<unknown>): Promise<void> {
+    await this.first();
+    const { folders, demoSongs, scan } = this.state!;
+    await this.owner.call('PUT', '/api/library/folders', { folders: [...folders.map((folder) => ({ path: folder.path, order: folder.order })), { path, order: 'auto' }], demoSongs });
+    await this.after(scan.finishedAt, meanwhile);
+  }
+
+  close(): void {
+    this.socket.close();
+  }
+
+  private async after(finishedAt: string | null, meanwhile: () => Promise<unknown> = () => pause(20)): Promise<void> {
+    while (!this.state || this.state.scan.running || this.state.scan.finishedAt === finishedAt) {
+      await meanwhile();
+    }
   }
 }
 

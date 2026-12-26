@@ -44,16 +44,20 @@ em `camelCase`. Cada linha diz o papel mínimo; um teste confere esta página co
 | Rota | Papel | O que faz |
 | --- | --- | --- |
 | `GET /api/home` | convidado | prateleiras da página inicial |
-| `GET /api/songs` | convidado | busca: `q`, `artist`, `genre`, `letter`, `media`, `scored`, `favorites`, `favoritesOf`, `sort`, `offset`, `limit` |
+| `GET /api/songs` | convidado | busca: `q`, `artist`, `genre`, `letter`, `media`, `scored`, `favorites`, `favoritesOf`, `sort`, `offset`, `after`, `limit` |
 | `GET /api/songs/{id}` | convidado | uma música, a referência de pontuação dela, as maiores notas (`marks`, uma por pessoa) e, em `scoring`, se a pontuação está ligada |
 | `PUT /api/songs/{id}` | operador | corrige `title`, `artist`, `genre`, `year`, `lyricsOffsetMs` |
 | `PUT /api/songs/{id}/favorite` | convidado | favorita da casa, ou de `?participant=` |
 | `DELETE /api/songs/{id}/favorite` | convidado | desfaz |
-| `GET /api/artists` | convidado | `q`, `letter`, `offset`, `limit` |
+| `GET /api/artists` | convidado | `q`, `letter`, `offset`, `after`, `limit` |
 | `GET /api/artists/{id}` | convidado | um artista |
 | `GET /api/genres` | convidado | gêneros e quantas músicas cada um tem |
 | `GET /media/covers/{file}` | convidado, TV | capa |
 | `GET /media/avatars/{file}` | convidado, TV | foto de participante |
+
+As listas vêm em páginas: `limit` (até 200) e `offset`. Em ordem de nome, que é a das músicas sem busca e a
+dos artistas, `after` é o último item que o aparelho já tem e vale mais que `offset`: o que entrou no meio
+da lista não faz ninguém repetir nem sumir.
 
 ## Participantes, fila e listas
 

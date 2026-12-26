@@ -1,15 +1,15 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { Plus } from 'lucide-preact';
 import { api } from '@/api';
 import { KINDS, MOST_PEOPLE, progressText, rulesText } from '@/competition';
 import { count } from '@/format';
+import { Listing } from '@/listing';
 import type { Competition, CompetitionKind } from '@/protocol';
 import { realtime } from '@/realtime';
 import { navigate } from '@/router';
 import { isOperator } from '@/session';
 import { run, Segmented, Sheet } from '@/ui/controls';
 import { Avatar, inkFor, inkGradient } from '@/ui/visuals';
-import { Listing } from '../listing';
 import { Endless } from '../parts/Endless';
 import { Choice, PeopleChips } from '../parts/Singers';
 import { ScoresHeader } from './Scores';
@@ -18,11 +18,7 @@ const competitions = new Listing<Competition>('/api/competitions');
 
 /** As competições: primeiro as que estão valendo. */
 export function CompetitionsPage() {
-  const version = realtime.topic('scoreboard').value?.version;
   const [isCreating, setCreating] = useState(false);
-  useEffect(() => {
-    void competitions.refresh();
-  }, [version]);
   return (
     <>
       <ScoresHeader>
@@ -34,6 +30,7 @@ export function CompetitionsPage() {
       </ScoresHeader>
       <Endless
         list={competitions}
+        version={realtime.topic('scoreboard').value?.version}
         class="competitions"
         empty={
           <div class="empty">

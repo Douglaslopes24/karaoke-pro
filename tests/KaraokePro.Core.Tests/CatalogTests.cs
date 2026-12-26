@@ -114,6 +114,35 @@ public sealed class CatalogTests : IDisposable
     }
 
     [Fact]
+    public void Quem_rola_a_lista_segue_de_onde_estava_mesmo_que_entrem_musicas_no_meio()
+    {
+        var first = _songs.Search(new SongQuery { Limit = 3 }).Items;
+        Assert.Equal(["99 Problemas", "Águas de Março", "É o Amor"], first.Select(s => s.Title));
+        _songs.Save(Samples.Song("Ainda Bem", "Marisa Monte"));
+        _songs.Save(Samples.Song("É o Amor", "Zizi Possi"));
+        _songs.Save(Samples.Song("Falando Sério", "Roberto Carlos"));
+
+        // Pela posição, "É o Amor" viria de novo: ela agora é a quarta.
+        Assert.Equal(first[^1].Id, _songs.Search(new SongQuery { Offset = 3, Limit = 3 }).Items[0].Id);
+        var next = _songs.Search(new SongQuery { Offset = 3, After = first[^1].Id, Limit = 3 });
+        Assert.Equal(9, next.Total);
+        Assert.Equal(["É o Amor de Zizi Possi", "Evidências de Chitãozinho & Xororó", "Falando Sério de Roberto Carlos"], next.Items.Select(s => $"{s.Title} de {s.Artist}"));
+
+        var artists = _songs.Artists(limit: 2).Items;
+        _songs.Save(Samples.Song("Meu Bem Querer", "Adriana Calcanhotto"));
+        Assert.Equal(["Marisa Monte", "Roberto Carlos"], _songs.Artists(offset: 2, limit: 2, after: artists[^1].Id).Items.Select(a => a.Name));
+    }
+
+    [Fact]
+    public void Sem_a_ultima_musica_ou_em_outra_ordem_a_lista_segue_pela_posicao()
+    {
+        Assert.Equal("É o Amor", _songs.Search(new SongQuery { Offset = 2, After = 12345 }).Items[0].Title);
+        Assert.Equal("Tom Jobim", _songs.Artists(offset: 2, after: 12345).Items[0].Name);
+        var newest = _songs.Search(new SongQuery { Sort = SongSort.Added, Offset = 1, After = _ids[0] }).Items;
+        Assert.Equal(5, newest.Count);
+    }
+
+    [Fact]
     public void Busca_continua_rapida_com_vinte_mil_musicas()
     {
         using var folder = new TempFolder();

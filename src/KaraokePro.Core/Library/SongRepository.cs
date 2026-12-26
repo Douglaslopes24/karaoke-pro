@@ -25,6 +25,8 @@ public sealed class SongRepository(Database database)
         LEFT JOIN song_references r ON r.song_id = s.id
         """;
 
+    private const string ByTitle = "s.sort_key, a.sort_key";
+
     /// <summary>Músicas entraram, saíram ou mudaram de dados. Favoritas e contagens não contam.</summary>
     public event Action? Changed;
 
@@ -73,7 +75,8 @@ public sealed class SongRepository(Database database)
 
         if (query.OnlyScored)
         {
-            where.Add("EXISTS (SELECT 1 FROM song_references r WHERE r.song_id = s.id AND r.problem IS NULL)");
+            // Escrito assim, o SQLite usa o índice das que servem e não abre as melodias.
+            where.Add("s.id IN (SELECT r.song_id FROM song_references r WHERE r.problem IS NULL)");
         }
 
         if (query.OnlyFavorites)
@@ -92,7 +95,7 @@ public sealed class SongRepository(Database database)
             where.Add("s.available = 1");
         }
 
-        var filter = where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : "";
+        var filter = "WHERE " + string.Join(" AND ", where.DefaultIfEmpty("1"));
         var order = query.Sort switch
         {
             SongSort.Relevance when match is not null => "bm25(song_search, 10, 6, 2, 1, 0.4), s.play_count DESC, s.sort_key",
@@ -100,17 +103,21 @@ public sealed class SongRepository(Database database)
             SongSort.Added => "s.added_at DESC, s.sort_key",
             SongSort.Popular => "s.play_count DESC, s.sort_key",
             SongSort.Recent => "s.last_played_at DESC, s.sort_key",
-            _ => "s.sort_key, a.sort_key",
+            _ => ByTitle,
         };
         var artists = order.Contains("a.", StringComparison.Ordinal) ? "JOIN artists a ON a.id = s.artist_id" : "";
         var words = Words(query.Text);
         return database.Read(c =>
         {
             var total = c.Scalar<int>($"SELECT COUNT(*) {from} {filter}", [.. args]);
+            var isAfter = order == ByTitle && c.Scalar<long?>("SELECT id FROM songs WHERE id = $id", ("$id", query.After)) is not null;
+            var start = isAfter
+                ? $"AND ({ByTitle}, s.id) > (SELECT o.sort_key, n.sort_key, o.id FROM songs o JOIN artists n ON n.id = o.artist_id WHERE o.id = $after)"
+                : "";
             var ids = c.Query(
-                $"SELECT s.id {from} {artists} {filter} ORDER BY {order}, s.id LIMIT $limit OFFSET $offset",
+                $"SELECT s.id {from} {artists} {filter} {start} ORDER BY {order}, s.id LIMIT $limit OFFSET $offset",
                 r => r.GetInt64(0),
-                [.. args, ("$limit", Math.Clamp(query.Limit, 1, MaxPage)), ("$offset", Math.Max(0, query.Offset))]);
+                [.. args, ("$after", query.After), ("$limit", Math.Clamp(query.Limit, 1, MaxPage)), ("$offset", isAfter ? 0 : Math.Max(0, query.Offset))]);
             var found = FindMany(c, ids, query.FavoritesOf);
             var snippets = match is null ? [] : Snippets(c, match, words, ids);
             return new Page<SongSummary>(total, [.. ids.Where(found.ContainsKey).Select(id => WithSnippet(found[id], snippets.GetValueOrDefault(id), words))]);
@@ -233,9 +240,11 @@ public sealed class SongRepository(Database database)
         return found;
     }
 
-    public Page<Artist> Artists(string? text = null, string? letter = null, int offset = 0, int limit = 100)
+    /// <param name="after">O último artista que quem pede já tem; vale no lugar de <paramref name="offset"/>.</param>
+    public Page<Artist> Artists(string? text = null, string? letter = null, int offset = 0, int limit = 100, long? after = null)
     {
-        var where = new List<string> { "s.available = 1" };
+        const string Songs = "FROM songs s WHERE s.artist_id = a.id AND s.available = 1";
+        var where = new List<string> { $"EXISTS (SELECT 1 {Songs})" };
         var args = new List<(string, object?)>();
         if (!string.IsNullOrWhiteSpace(text))
         {
@@ -248,13 +257,21 @@ public sealed class SongRepository(Database database)
             where.Add(condition);
         }
 
-        var filter = "FROM artists a JOIN songs s ON s.artist_id = a.id WHERE " + string.Join(" AND ", where);
-        return database.Read(c => new Page<Artist>(
-            c.Scalar<int>($"SELECT COUNT(DISTINCT a.id) {filter}", [.. args]),
-            c.Query(
-                $"SELECT a.id, a.name, COUNT(*), MAX(s.cover) {filter} GROUP BY a.id ORDER BY a.sort_key LIMIT $limit OFFSET $offset",
+        var filter = "FROM artists a WHERE " + string.Join(" AND ", where);
+        return database.Read(c =>
+        {
+            var total = c.Scalar<int>($"SELECT COUNT(*) {filter}", [.. args]);
+            var isAfter = c.Scalar<long?>("SELECT id FROM artists WHERE id = $id", ("$id", after)) is not null;
+            var items = c.Query(
+                $"""
+                SELECT a.id, a.name, (SELECT COUNT(*) {Songs}), (SELECT MAX(s.cover) {Songs}) {filter}
+                {(isAfter ? "AND a.sort_key > (SELECT sort_key FROM artists WHERE id = $after)" : "")}
+                ORDER BY a.sort_key LIMIT $limit OFFSET $offset
+                """,
                 r => new Artist(r.GetInt64(0), r.GetString(1), r.GetInt32(2), r.Text(3)),
-                [.. args, ("$limit", Math.Clamp(limit, 1, MaxPage)), ("$offset", Math.Max(0, offset))])));
+                [.. args, ("$after", after), ("$limit", Math.Clamp(limit, 1, MaxPage)), ("$offset", isAfter ? 0 : Math.Max(0, offset))]);
+            return new Page<Artist>(total, items);
+        });
     }
 
     public Artist? FindArtist(long id) => database.Read(c => c.QueryFirst(

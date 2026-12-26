@@ -1,8 +1,8 @@
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import { api } from '@/api';
-import type { Song } from '@/protocol';
+import { Listing } from '@/listing';
+import type { Artist, Song } from '@/protocol';
 import { realtime } from '@/realtime';
-import { Listing } from './listing';
 
 const MAX_LISTS = 30;
 
@@ -18,20 +18,25 @@ export type SongFilter = Partial<{
   sort: string;
 }>;
 
-const lists = new Map<string, Listing<Song>>();
+export type ArtistFilter = Partial<{ q: string; letter: string }>;
+
+const library = realtime.topic('library');
+const songs = new Map<string, Listing<Song>>();
+const artists = new Map<string, Listing<Artist>>();
+const hearts = signal(0);
 
 /** Muda quando o catálogo muda; quem mostra listas usa para reler. */
-export const libraryVersion = signal(0);
+export const libraryVersion = computed(() => library.value?.version);
 
-realtime.topic('library').subscribe((library) => {
-  if (library && library.version !== libraryVersion.value) {
-    lists.clear();
-    libraryVersion.value = library.version;
-  }
-});
+/** Muda também quando alguém marca ou desmarca uma música neste aparelho. */
+export const favoritesVersion = computed(() => `${libraryVersion.value}/${hearts.value}`);
 
 /** As listas ficam guardadas: voltar para a tela anterior é imediato e na mesma altura. */
-export function songList(filter: SongFilter): Listing<Song> {
+export const songList = (filter: SongFilter): Listing<Song> => find(songs, '/api/songs', filter);
+
+export const artistList = (filter: ArtistFilter): Listing<Artist> => find(artists, '/api/artists', filter);
+
+function find<T extends { id: number }>(lists: Map<string, Listing<T>>, url: string, filter: SongFilter | ArtistFilter): Listing<T> {
   const query = new URLSearchParams(
     Object.entries(filter)
       .filter(([, value]) => value !== undefined && value !== false && value !== '')
@@ -39,27 +44,27 @@ export function songList(filter: SongFilter): Listing<Song> {
   ).toString();
   let list = lists.get(query);
   if (!list) {
-    list = new Listing<Song>(`/api/songs?${query}`);
+    list = new Listing<T>(`${url}?${query}`, true);
     if (lists.size >= MAX_LISTS) {
       lists.delete(lists.keys().next().value!);
     }
 
     lists.set(query, list);
-    void list.more();
   }
 
   return list;
+}
+
+/** Outro aparelho pode ter mexido nas favoritas: quem abre a tela relê. */
+export function refreshFavorites(): void {
+  hearts.value++;
 }
 
 export async function setFavorite(song: Song, favorite: boolean): Promise<void> {
   patch(song.id, favorite);
   try {
     await (favorite ? api.put(`/api/songs/${song.id}/favorite`, {}) : api.delete(`/api/songs/${song.id}/favorite`));
-    for (const query of lists.keys()) {
-      if (query.includes('favorites=true')) {
-        lists.delete(query);
-      }
-    }
+    refreshFavorites();
   } catch (error) {
     patch(song.id, !favorite);
     throw error;
@@ -67,7 +72,7 @@ export async function setFavorite(song: Song, favorite: boolean): Promise<void> 
 }
 
 function patch(id: number, favorite: boolean): void {
-  for (const list of lists.values()) {
+  for (const list of songs.values()) {
     if (list.items.value.some((s) => s.id === id)) {
       list.items.value = list.items.value.map((s) => (s.id === id ? { ...s, favorite } : s));
     }

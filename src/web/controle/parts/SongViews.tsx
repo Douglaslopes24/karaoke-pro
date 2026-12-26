@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact';
 import { Heart, Mic, Users, Video } from 'lucide-preact';
 import { clock } from '@/format';
+import type { Listing } from '@/listing';
 import type { Song } from '@/protocol';
 import { run } from '@/ui/controls';
 import { Poster } from '@/ui/visuals';
-import type { Listing } from '../listing';
-import { setFavorite } from '../songs';
+import { libraryVersion, setFavorite } from '../songs';
 import { openSong } from '../state';
 import { Endless } from './Endless';
 
@@ -109,14 +109,15 @@ export function Shelf({ title, songs, more }: ShelfProps) {
 
 interface SongsProps {
   list: Listing<Song>;
+  version?: unknown;
   view: 'rows' | 'cards';
   empty: ComponentChildren;
 }
 
 /** As músicas de uma busca, em linhas ou em cartazes. */
-export function Songs({ list, view, empty }: SongsProps) {
+export function Songs({ list, version = libraryVersion.value, view, empty }: SongsProps) {
   return (
-    <Endless list={list} class={view === 'rows' ? 'song-rows' : 'song-cards'} empty={empty}>
+    <Endless key={view} list={list} version={version} class={view === 'rows' ? 'song-rows' : 'song-cards'} empty={empty}>
       {(song) => (view === 'rows' ? <SongRow key={song.id} song={song} /> : <SongCard key={song.id} song={song} />)}
     </Endless>
   );

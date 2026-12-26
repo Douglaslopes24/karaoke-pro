@@ -29,7 +29,7 @@ public sealed class PerformanceTests : SingingRoom
         Assert.Equal(First, Assert.Single(melody.GetProperty("voices").EnumerateArray()).EnumerateArray().Select(n => n.GetProperty("midi").GetInt32()));
 
         await AdvanceAsync(7000);
-        var live = await screen.StateAsync("score", s => s.GetProperty("voices")[0].GetProperty("total").ValueKind == JsonValueKind.Number);
+        var live = await screen.StateAsync("score", s => s.ValueKind == JsonValueKind.Object && s.GetProperty("voices")[0].GetProperty("total").ValueKind == JsonValueKind.Number);
         Assert.Equal(Stage.Take, live.GetProperty("take").GetInt64());
         Assert.InRange(live.GetProperty("voices")[0].GetProperty("total").GetDouble(), 85, 100);
         Assert.InRange(live.GetProperty("voices")[0].GetProperty("line").GetProperty("score").GetDouble(), 85, 100);
@@ -48,7 +48,7 @@ public sealed class PerformanceTests : SingingRoom
         Assert.Equal(("Escala", "Ana", 0), (result.Song.Title, result.Singers.Single().Participant.Name, result.Singers.Single().Voice));
         Assert.Equal(StagePhase.Results, Stage.Phase);
         Assert.Equal("Escala", Stage.Item!.Song.Title);
-        await screen.StateAsync("score", s => s.GetProperty("result").ValueKind == JsonValueKind.Object);
+        await screen.StateAsync("score", s => s.ValueKind == JsonValueKind.Object && s.GetProperty("result").ValueKind == JsonValueKind.Object);
         await screen.EventAsync("performance");
 
         // A comparação completa, para o gráfico.

@@ -21,7 +21,6 @@ import { VerseBars } from '../charts/VerseBars';
 import { BackHeader } from '../parts/BackHeader';
 import { CriteriaMeters } from '../parts/Criteria';
 import { openSong } from '../state';
-import { performances } from './Scores';
 
 /** O resultado de uma apresentação: a nota e de onde ela saiu. */
 export function ScorePage({ id }: { id: number }) {
@@ -316,7 +315,6 @@ function Corrections({ result }: { result: PerformanceResult }) {
     const effects = ['A nota sai do histórico, dos rankings e dos recordes', result.competition && `deixa de valer para ${result.competition.name}`].filter(Boolean).join(', e ');
     if (await confirm('Apagar esta apresentação?', `${effects}. Não dá para desfazer.`, 'Apagar')) {
       if (await run(() => api.delete(`/api/performances/${result.id}`))) {
-        performances.clear();
         navigate('/placar/apresentacoes', true);
       }
     }
@@ -342,7 +340,6 @@ function SungBy({ result, onClose }: { result: PerformanceResult; onClose: () =>
   const isReady = chosen.every((id) => id !== null) && new Set(chosen).size === chosen.length;
   const save = async () => {
     if (await run(() => api.put(`/api/performances/${result.id}/singers`, { participants: chosen }), 'Nome corrigido')) {
-      performances.clear();
       onClose();
     }
   };

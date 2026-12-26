@@ -4,6 +4,16 @@ import { message } from './session';
 
 const remembered = new Map<string, unknown>();
 
+/** O que a pessoa está digitando, quando ela para por um instante. */
+export function useSettled(text: string): string {
+  const [settled, settle] = useState(text.trim());
+  useEffect(() => {
+    const timer = setTimeout(() => settle(text.trim()), text ? 180 : 0);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return settled;
+}
+
 /**
  * O que um endereço do servidor responde, relido quando a versão muda. A volta a uma tela já mostra o que se
  * sabia, e trocar de endereço mantém o anterior até o novo chegar: nada pisca.

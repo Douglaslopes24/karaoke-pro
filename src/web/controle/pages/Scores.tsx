@@ -1,14 +1,13 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { count, points } from '@/format';
 import { useFresh } from '@/fresh';
+import { Listing } from '@/listing';
 import type { PerformanceResult, RankedSinger, Ranking, RankingOrder, RankingPeriod } from '@/protocol';
 import { realtime } from '@/realtime';
 import { navigate, path } from '@/router';
 import { Segmented } from '@/ui/controls';
 import { Avatar, inkGradient } from '@/ui/visuals';
-import { Listing } from '../listing';
 import { Endless } from '../parts/Endless';
 import { PerformanceRow } from '../parts/PerformanceRow';
 
@@ -138,19 +137,16 @@ function NobodyYet({ period, order }: { period: RankingPeriod; order: RankingOrd
 }
 
 /** Fica guardada: voltar de um resultado cai no mesmo lugar da lista. */
-export const performances = new Listing<PerformanceResult>('/api/performances');
+const performances = new Listing<PerformanceResult>('/api/performances');
 
 /** Quem cantou o quê e com que nota, do mais recente para o mais antigo. */
 export function PerformancesPage() {
-  const version = scoreboard.value?.version;
-  useEffect(() => {
-    void performances.refresh();
-  }, [version]);
   return (
     <>
       <ScoresHeader />
       <Endless
         list={performances}
+        version={scoreboard.value?.version}
         class="song-rows"
         empty={
           <div class="empty">

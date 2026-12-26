@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { Search, X } from 'lucide-preact';
 import { signal } from '@preact/signals';
-import { api } from '@/api';
 import { count } from '@/format';
-import type { Artist, Page } from '@/protocol';
+import { useFresh, useSettled } from '@/fresh';
+import type { Artist } from '@/protocol';
 import { realtime } from '@/realtime';
 import { navigate } from '@/router';
-import { message } from '@/session';
 import { Segmented } from '@/ui/controls';
 import { inkFor, inkGradient } from '@/ui/visuals';
 import { BackHeader } from '../parts/BackHeader';
+import { Endless } from '../parts/Endless';
 import { LetterBar, Songs } from '../parts/SongViews';
-import { libraryVersion, songList, type SongFilter } from '../songs';
+import { artistList, favoritesVersion, libraryVersion, refreshFavorites, songList, type SongFilter } from '../songs';
 import { choosing } from '../state';
 import { EmptyLibrary } from './Home';
 
@@ -30,15 +30,9 @@ export function SongsPage() {
   const { text, letter } = search.value;
   // Para uma competição, só servem as que valem pontos.
   const kind = choosing.value ? 'scored' : search.value.kind;
-  const [query, setQuery] = useState(text);
+  const query = useSettled(text);
   const field = useRef<HTMLInputElement>(null);
   const library = realtime.topic('library').value;
-  libraryVersion.value;
-
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(text.trim()), text ? 180 : 0);
-    return () => clearTimeout(timer);
-  }, [text]);
 
   if (library?.songs === 0) {
     return <EmptyLibrary />;
@@ -115,48 +109,7 @@ const artistSearch = signal({ text: '', letter: '' });
 
 export function ArtistsPage() {
   const { text, letter } = artistSearch.value;
-  const [artists, setArtists] = useState<Page<Artist> | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const version = libraryVersion.value;
-
-  useEffect(() => {
-    let current = true;
-    const timer = setTimeout(
-      async () => {
-        try {
-          const query = new URLSearchParams({ q: text.trim(), letter: text ? '' : letter, limit: '200' });
-          let page = await api.get<Page<Artist>>(`/api/artists?${query}`);
-          if (current) {
-            setArtists(page);
-            setError(null);
-          }
-
-          // Os nomes são leves: traz o resto em seguida, sem esperar a rolagem.
-          while (current && page.items.length < page.total) {
-            const more = await api.get<Page<Artist>>(`/api/artists?${query}&offset=${page.items.length}`);
-            if (more.items.length === 0) {
-              break;
-            }
-
-            page = { total: more.total, items: [...page.items, ...more.items] };
-            if (current) {
-              setArtists(page);
-            }
-          }
-        } catch (failure) {
-          if (current) {
-            setError(message(failure));
-          }
-        }
-      },
-      text ? 180 : 0,
-    );
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [text, letter, version]);
-
+  const query = useSettled(text);
   return (
     <>
       <header class="catalog-header">
@@ -182,20 +135,18 @@ export function ArtistsPage() {
           />
         )}
       </header>
-      {error && !artists && (
-        <div class="empty">
-          <h2>Não deu para carregar</h2>
-          <p>{error}</p>
-        </div>
-      )}
-      {artists?.total === 0 && (
-        <div class="empty">
-          <h2>Nenhum artista</h2>
-          <p>{text ? `Ninguém com “${text}”.` : 'Nenhum artista com essa inicial.'}</p>
-        </div>
-      )}
-      <ul class="artists">
-        {artists?.items.map((artist) => (
+      <Endless
+        list={artistList({ q: query, letter: query ? '' : letter })}
+        version={libraryVersion.value}
+        class="artists"
+        empty={
+          <div class="empty">
+            <h2>Nenhum artista</h2>
+            <p>{query ? `Ninguém com “${query}”.` : 'Nenhum artista com essa inicial.'}</p>
+          </div>
+        }
+      >
+        {(artist) => (
           <li key={artist.id}>
             <button type="button" class="artist" onClick={() => navigate(`/artistas/${artist.id}`)}>
               <span class="artist-mark" style={{ background: inkGradient(inkFor(artist.name)) }} aria-hidden="true">
@@ -205,20 +156,14 @@ export function ArtistsPage() {
               <span class="hint numbers">{artist.songs}</span>
             </button>
           </li>
-        ))}
-      </ul>
+        )}
+      </Endless>
     </>
   );
 }
 
 export function ArtistPage({ id }: { id: number }) {
-  const [artist, setArtist] = useState<Artist | null>(null);
-  useEffect(() => {
-    api
-      .get<Artist>(`/api/artists/${id}`)
-      .then(setArtist)
-      .catch(() => {});
-  }, [id]);
+  const { data: artist } = useFresh<Artist>(`/api/artists/${id}`, libraryVersion.value);
   return (
     <>
       <BackHeader title={artist?.name ?? ' '} detail={artist ? count(artist.songs, 'música', 'músicas') : ' '} />
@@ -238,7 +183,7 @@ export function GenrePage({ name }: { name: string }) {
 }
 
 export function FavoritesPage() {
-  libraryVersion.value;
+  useEffect(refreshFavorites, []);
   return (
     <>
       <header class="page-title">
@@ -246,6 +191,7 @@ export function FavoritesPage() {
       </header>
       <Songs
         list={songList({ favorites: true })}
+        version={favoritesVersion.value}
         view="cards"
         empty={
           <div class="empty">

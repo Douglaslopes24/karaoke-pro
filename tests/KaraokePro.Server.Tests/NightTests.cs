@@ -70,10 +70,12 @@ public sealed class NightTests : SingingRoom
             }),
             ("arquivo que sumiu da pasta", async () =>
             {
-                await Tablet.PostAsync("/api/queue", new { songId = SongId("Sem melodia"), singers = new[] { new { participantId = ana } } });
+                var failed = new TaskCompletionSource();
+                Server.Get<StageService>().SongFailed += (_, _) => failed.TrySetResult();
                 File.Move(Path.Combine(Server.Music, "Banda - Sem melodia.wav"), Path.Combine(Server.Music, "guardada.txt"));
-                await Tablet.PostAsync("/api/stage/play");
-                await UntilStageAsync(StagePhase.Idle);
+                // Com a festa andando, quem pede uma música é atendido na hora.
+                await Tablet.PostAsync("/api/queue", new { songId = SongId("Sem melodia"), singers = new[] { new { participantId = ana } } });
+                await failed.Task.WaitAsync(TimeSpan.FromSeconds(10));
                 File.Move(Path.Combine(Server.Music, "guardada.txt"), Path.Combine(Server.Music, "Banda - Sem melodia.wav"));
             }),
             ("programa fechado no meio da música", async () =>

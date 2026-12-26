@@ -59,6 +59,10 @@ que a pessoa escolher e nunca são movidas nem alteradas.
 fila sempre à vista); no celular, abas embaixo. A fila, os cantores e as listas chegam por tópicos
 do WebSocket; o catálogo é lido em páginas de 60 músicas e relido quando `library.version` muda.
 
+- **Ninguém perde o lugar.** A lista relida troca de uma vez, e a música que está no alto da tela fica na
+  mesma altura. Se tantas entraram antes dela que a página já é outra, fica a lista que a pessoa estava
+  vendo até ela voltar ao começo. A página seguinte vem depois da última música que o aparelho tem
+  (`after`), e não de uma posição que mudou de dono. Numa leitura longa, o servidor avisa a cada 10 s.
 - **Permissões.** Convidado escolhe músicas, cadastra cantores e altera só o que ele mesmo pediu ou
   cadastrou. Operador controla a fila, as listas e a reprodução. Quem decide é o servidor; a tela
   apenas deixa de mostrar o que não pode.

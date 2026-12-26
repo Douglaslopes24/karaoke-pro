@@ -42,7 +42,7 @@ public sealed class TurnTests : SingingRoom
 
         // A nota da primeira pessoa fica na tela, fechada, enquanto a segunda canta.
         await AdvanceAsync(7000);
-        var live = await screen.StateAsync("score", s => s.GetProperty("voices") is var v && v.GetArrayLength() == 2 && v[1].GetProperty("total").ValueKind == JsonValueKind.Number);
+        var live = await screen.StateAsync("score", s => s.ValueKind == JsonValueKind.Object && s.GetProperty("voices") is var v && v.GetArrayLength() == 2 && v[1].GetProperty("total").ValueKind == JsonValueKind.Number);
         var first = live.GetProperty("voices")[0].GetProperty("total").GetDouble();
         Assert.InRange(first, 90, 100);
         Assert.InRange(live.GetProperty("voices")[1].GetProperty("total").GetDouble(), 35, 75);

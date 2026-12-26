@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, type CDPSession, type Page } from '@playwright/test';
-import { fillLibrary } from './biblioteca.ts';
+import { fillLibrary, Reading } from './biblioteca.ts';
 import { Devices, Karaoke, plug, Remote } from './karaoke.ts';
 import makeSamples from './samples.ts';
 import { median } from './sync.ts';
@@ -101,39 +101,6 @@ function say(what: string, result: string, detail = ''): void {
   console.log(`${what}\n    ${result}${detail ? `\n    ${detail}` : ''}`);
 }
 
-interface Import {
-  folders: { path: string; order: string }[];
-  demoSongs: boolean;
-  scan: { running: boolean; finishedAt: string | null };
-}
-
-/** O andamento da leitura das pastas, como o painel vê. */
-class Reading {
-  private last: Import | null = null;
-  private readonly socket: WebSocket;
-
-  constructor(owner: Remote) {
-    this.socket = owner.listen(['import'], (_, data) => (this.last = data));
-  }
-
-  get state(): Import {
-    return this.last!;
-  }
-
-  /** Espera acabar uma leitura mais nova que esta. */
-  async after(finishedAt: string | null, meanwhile: () => Promise<unknown> = () => pause(20)): Promise<string> {
-    while (!this.last || this.last.scan.running || this.last.scan.finishedAt === finishedAt) {
-      await meanwhile();
-    }
-
-    return this.last.scan.finishedAt!;
-  }
-
-  close(): void {
-    this.socket.close();
-  }
-}
-
 /** Uma biblioteca enorme: ler, procurar, rolar e abrir de novo. */
 async function bigLibrary(): Promise<void> {
   const folder = await mkdtemp(join(tmpdir(), 'karaokepro-biblioteca-'));
@@ -156,38 +123,41 @@ async function bigLibrary(): Promise<void> {
       return performance.now() - started;
     };
 
-    const finishedAt = await reading.after(null);
-    const { folders, demoSongs } = reading.state;
+    await reading.first();
     const [before, started] = [await owner.call<Health>('GET', '/api/system'), performance.now()];
     let requests = 0;
     tablet.on('request', (request) => (requests += request.url().includes('/api/') ? 1 : 0));
-    await owner.call('PUT', '/api/library/folders', { folders: [...folders.map(({ path, order }) => ({ path, order })), { path: folder, order: 'auto' }], demoSongs });
     const searches: number[] = [];
-    const heights: number[] = [];
-    await reading.after(finishedAt, async () => {
+    const onTop: (string | null | undefined)[] = [];
+    await reading.add(folder, async () => {
       searches.push(await search('/api/songs?q=can&sort=relevance'));
-      // A pessoa rola a lista e olha: o que está na tela não pode fugir.
-      heights.push(await tablet.locator('.content').evaluate((content) => content.scrollTop));
-      if (heights.length === 10) {
+      if (searches.length === 10) {
         await tablet.locator('.content').evaluate((content) => content.scrollTo(0, 900));
+      } else if (searches.length > 10) {
+        // A pessoa rolou a lista e está olhando: a música que ela vê não pode fugir.
+        onTop.push(await tablet.locator('.content').evaluate((content) => {
+          const edge = content.getBoundingClientRect().top;
+          return [...content.querySelectorAll('.song-rows li')].find((row) => row.getBoundingClientRect().top >= edge)?.querySelector('strong')?.textContent;
+        }));
       }
 
       await pause(250);
     });
     reading.close();
     const [after, seconds] = [await owner.call<Health>('GET', '/api/system'), (performance.now() - started) / 1000];
-    const jumps = heights.slice(12).filter((height) => height < 300).length;
+    const jumps = onTop.filter((title, i) => i > 0 && title !== onTop[i - 1]).length;
     say(
       `Ler ${SONGS} músicas novas`,
       `${seconds.toFixed(0)} s, ${(SONGS / seconds).toFixed(0)} por segundo, com ${((100 * (after.cpuSeconds - before.cpuSeconds)) / seconds).toFixed(0)}% de um núcleo; ${after.memoryMb} MB (${after.heapMb} em uso), banco ${after.databaseMb} MB`,
-      `enquanto isso, uma busca leva ${median(searches).toFixed(0)} ms (a pior, ${Math.max(...searches).toFixed(0)}); o tablet fez ${requests} pedidos e a lista fugiu ${jumps} vezes em ${heights.length}`,
+      `enquanto isso, uma busca leva ${median(searches).toFixed(0)} ms (a pior, ${Math.max(...searches).toFixed(0)}); o tablet fez ${requests} pedidos e a lista fugiu ${jumps} vezes em ${onTop.length} olhadas`,
     );
 
-    const { items } = await guest.call<{ items: { title: string; artist: string }[] }>('GET', '/api/songs?offset=20000&limit=1');
+    const { items } = await guest.call<{ items: { id: number; title: string }[] }>('GET', `/api/songs?offset=${Math.floor(SONGS / 2)}&limit=1`);
     const asks: Record<string, string> = {
       'página inicial': '/api/home',
       'primeira página': '/api/songs?limit=60',
       'última página': `/api/songs?limit=60&offset=${SONGS - 60}`,
+      'página seguinte': `/api/songs?limit=60&after=${items[0]?.id}`,
       'uma letra': '/api/songs?q=a&sort=relevance',
       'três letras': '/api/songs?q=mar&sort=relevance',
       'título inteiro': `/api/songs?q=${encodeURIComponent(items[0]?.title ?? 'mar')}&sort=relevance`,
@@ -222,7 +192,7 @@ async function bigLibrary(): Promise<void> {
   const opened = (performance.now() - opening) / 1000;
   const owner = await karaoke.owner();
   const reading = new Reading(owner);
-  await reading.after(null);
+  await reading.first();
   reading.close();
   const read = (performance.now() - opening) / 1000;
   const health = await owner.call<Health>('GET', '/api/system');

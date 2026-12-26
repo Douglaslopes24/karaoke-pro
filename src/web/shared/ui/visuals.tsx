@@ -128,18 +128,10 @@ export function Poster({ title, artist, cover }: PosterProps) {
     return <img class="poster" src={`/media/covers/${cover}`} alt="" loading="lazy" decoding="async" />;
   }
 
-  const inks = INKS[inkFor(artist || title)]!;
-  const id = `ink-${inkFor(artist || title)}`;
+  // A tinta é o fundo de cada cartaz. Um degradê de SVG seria o mesmo para todos os da mesma cor, e eles
+  // ficariam sem tinta quando o primeiro saísse da tela: numa lista, o que não se vê não é desenhado.
   return (
-    <svg class="poster" viewBox="0 0 300 300" aria-hidden="true">
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0.35" y2="1">
-          {inks.map((color, i) => (
-            <stop key={color} offset={i / (inks.length - 1)} stop-color={color} />
-          ))}
-        </linearGradient>
-      </defs>
-      <rect width="300" height="300" fill={`url(#${id})`} />
+    <svg class="poster" viewBox="0 0 300 300" style={{ background: inkGradient(inkFor(artist || title)) }} aria-hidden="true">
       <PosterText text={title} x={16} y={16} />
       <rect x="16" y="256" width="268" height="3" fill="#141013" />
       <text x="16" y="280" font-family="var(--body)" font-weight="700" font-size="17" fill="#141013" style={{ fontStretch: '78%' }}>

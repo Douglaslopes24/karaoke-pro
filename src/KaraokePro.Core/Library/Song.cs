@@ -208,5 +208,11 @@ public sealed record SongQuery
 
     public int Offset { get; init; }
 
+    /// <summary>
+    /// A última música que quem pede já tem. Na ordem de título a página começa depois dela, e não em
+    /// <see cref="Offset"/>: o que entrou no meio da lista não faz ninguém repetir nem sumir.
+    /// </summary>
+    public long? After { get; init; }
+
     public int Limit { get; init; } = 60;
 }

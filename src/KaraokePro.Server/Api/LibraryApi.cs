@@ -18,7 +18,7 @@ internal static partial class LibraryApi
     {
         app.MapGet("/api/songs", (
             SongRepository songs, string? q, long? artist, string? genre, string? letter, Choice<MediaKind>? media,
-            bool? scored, bool? favorites, long? favoritesOf, bool? unavailable, Choice<SongSort>? sort, int? offset, int? limit) => songs.Search(new SongQuery
+            bool? scored, bool? favorites, long? favoritesOf, bool? unavailable, Choice<SongSort>? sort, int? offset, long? after, int? limit) => songs.Search(new SongQuery
             {
                 Text = q,
                 ArtistId = artist,
@@ -31,6 +31,7 @@ internal static partial class LibraryApi
                 IncludeUnavailable = unavailable == true,
                 Sort = sort?.Value ?? (string.IsNullOrWhiteSpace(q) ? SongSort.Title : SongSort.Relevance),
                 Offset = offset ?? 0,
+                After = after,
                 Limit = limit ?? 60,
             })).RequireRole(DeviceRole.Guest);
 
@@ -67,8 +68,8 @@ internal static partial class LibraryApi
             return Results.NoContent();
         }).RequireRole(DeviceRole.Guest);
 
-        app.MapGet("/api/artists", (SongRepository songs, string? q, string? letter, int? offset, int? limit)
-            => songs.Artists(q, letter, offset ?? 0, limit ?? 100)).RequireRole(DeviceRole.Guest);
+        app.MapGet("/api/artists", (SongRepository songs, string? q, string? letter, int? offset, long? after, int? limit)
+            => songs.Artists(q, letter, offset ?? 0, limit ?? 100, after)).RequireRole(DeviceRole.Guest);
 
         app.MapGet("/api/artists/{id:long}", (long id, SongRepository songs)
             => songs.FindArtist(id) is { } artist ? Results.Json(artist, SettingsStore.Json) : ApiErrors.NotFound("Artista não encontrado.")).RequireRole(DeviceRole.Guest);

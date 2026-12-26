@@ -184,7 +184,7 @@ export class Remote {
   }
 
   async song(title: string): Promise<{ id: number; title: string }> {
-    const found = await this.call<{ items: { id: number; title: string }[] }>('GET', '/api/songs?limit=100');
+    const found = await this.call<{ items: { id: number; title: string }[] }>('GET', `/api/songs?${new URLSearchParams({ q: title })}`);
     return found.items.find((s) => s.title === title) ?? fail(`Sem a música ${title}`);
   }
 

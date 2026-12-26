@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { Pencil, Trophy } from 'lucide-preact';
 import { ago, count, points } from '@/format';
 import { useFresh } from '@/fresh';
+import { Listing } from '@/listing';
 import type { PerformanceResult, PersonMark, Profile } from '@/protocol';
 import { realtime } from '@/realtime';
 import { navigate } from '@/router';
 import { strengthText } from '@/score';
 import { Avatar, inkGradient, Poster } from '@/ui/visuals';
 import { ScoreLine } from '../charts/ScoreLine';
-import { Listing } from '../listing';
 import { BackHeader } from '../parts/BackHeader';
 import { CriteriaMeters } from '../parts/Criteria';
 import { Endless } from '../parts/Endless';
@@ -25,9 +25,6 @@ export function PersonPage({ id }: { id: number }) {
   const { data: profile, problem } = useFresh<Profile>(`/api/participants/${id}/profile`, version);
   const [isEditing, setEditing] = useState(false);
   const performances = useMemo(() => new Listing<PerformanceResult>(`/api/performances?participant=${id}`), [id]);
-  useEffect(() => {
-    void performances.refresh();
-  }, [performances, version]);
 
   const person = listed ?? profile?.participant;
   if (!person) {
@@ -90,7 +87,7 @@ export function PersonPage({ id }: { id: number }) {
         )}
         <section>
           <h2>Apresentações</h2>
-          <Endless list={performances} class="song-rows" empty={<p class="hint">Nenhuma ainda. Ponha uma música na fila e escolha {person.name}.</p>}>
+          <Endless list={performances} version={version} class="song-rows" empty={<p class="hint">Nenhuma ainda. Ponha uma música na fila e escolha {person.name}.</p>}>
             {(performance) => <PerformanceRow key={performance.id} performance={performance} />}
           </Endless>
         </section>
