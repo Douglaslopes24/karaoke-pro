@@ -204,10 +204,11 @@ jobs:
           path: conferido
           if-no-files-found: ignore
 
-  # Uma marca como v1.0.0 publica o instalador que passou em tudo.
-  publicar:
-    name: Publicar
-    if: startsWith(github.ref, 'refs/tags/v')
+  # O texto da página de download é montado em todo envio, para não falhar justo no dia de publicar. Quem publica
+  # é uma marca como v1.0.0, com o instalador que passou em tudo.
+  versao:
+    name: Página da versão
+    if: github.event_name != 'pull_request'
     needs: [windows, telas, som, instalador]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -218,10 +219,14 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Publicar a versão
+      - name: Montar
         run: |
           gh run download ${{ github.run_id }} --name instalador
-          arquivo="KaraokePro-Instalador-${GITHUB_REF_NAME#v}.exe"
+          arquivo=$(ls KaraokePro-Instalador-*.exe)
+          versao=${arquivo#KaraokePro-Instalador-}
+          versao=${versao%.exe}
+          echo "arquivo=$arquivo" >> "$GITHUB_ENV"
+          echo "versao=$versao" >> "$GITHUB_ENV"
           {
             echo "Baixe o $arquivo e abra no computador que fica ligado à televisão. Precisa do Windows 10 ou 11 de 64 bits."
             echo
@@ -229,4 +234,20 @@ jobs:
             echo
             echo "SHA-256: \`$(sha256sum "$arquivo" | cut -d' ' -f1)\`"
           } > novidades.md
-          gh release create "$GITHUB_REF_NAME" "$arquivo" --title "Karaokê Pro ${GITHUB_REF_NAME#v}" --notes-file novidades.md
+          cat novidades.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if [ "$GITHUB_REF_NAME" != "v$versao" ]; then
+            echo "::error::A marca é $GITHUB_REF_NAME, mas o programa é $versao. Mude VersionPrefix em Directory.Build.props."
+            exit 1
+          fi
+
+          # Quem cria a versão na página do GitHub faz a marca e a página juntas: aí falta só o instalador.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$arquivo" --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "Karaokê Pro $versao" --notes-file novidades.md --draft=false
+          else
+            gh release create "$GITHUB_REF_NAME" "$arquivo" --title "Karaokê Pro $versao" --notes-file novidades.md
+          fi

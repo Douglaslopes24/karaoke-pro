@@ -98,6 +98,6 @@ com o Windows, a lista de programas, os dados e as músicas.
 
 ## Publicar uma versão
 
-Mude `VersionPrefix` em `Directory.Build.props` e a `version` de `src/web/package.json`, e marque o envio
-com `v` e o número: `git tag v1.0.1`. Depois que todos os testes passam, o instalador vai para a página de
-versões do repositório.
+Mude `VersionPrefix` em `Directory.Build.props` e a `version` de `src/web/package.json`. Depois crie a marca,
+com `v` e o número: na página do GitHub, em *Releases › Draft a new release*, ou com `git tag v1.0.1` e
+`git push origin v1.0.1`. Quando todos os testes passam, o instalador entra sozinho na página da versão.
