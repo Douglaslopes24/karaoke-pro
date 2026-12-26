@@ -1,6 +1,7 @@
 using KaraokePro.Audio.Devices;
 using KaraokePro.Audio.Dsp;
 using KaraokePro.Audio.Playback;
+using KaraokePro.Audio.Voice;
 using KaraokePro.Core.Microphones;
 
 namespace KaraokePro.Audio.Capture;
@@ -55,10 +56,15 @@ public sealed class VoiceMonitor
     private int _largestIn = AudioFormat.SampleRate / 100;
     private double _fill = double.NaN;
 
-    public VoiceMonitor() => _stretched = new float[_stretch.MaxOutput(BlockQueue.BlockSize) + 4];
+    /// <param name="music">O que as caixas tocam, para uma nota dela não ser confundida com microfonia.</param>
+    public VoiceMonitor(EchoReference? music = null)
+    {
+        _stretched = new float[_stretch.MaxOutput(BlockQueue.BlockSize) + 4];
+        Howl = new HowlGuard(music);
+    }
 
     /// <summary>O que apita quando esta voz sai alta demais nas caixas.</summary>
-    public HowlGuard Howl { get; } = new();
+    public HowlGuard Howl { get; }
 
     public VoiceSound Sound
     {
@@ -80,8 +86,9 @@ public sealed class VoiceMonitor
     public double WaitMs => double.IsNaN(Volatile.Read(ref _fill)) ? 0 : _fill / AudioFormat.FramesPerMs;
 
     /// <summary>Linha da captura: um pedaço de até <see cref="BlockQueue.BlockSize"/> amostras.</summary>
+    /// <param name="startsAtMs">Quando a primeira amostra foi captada.</param>
     /// <param name="deviceBlock">Tamanho do bloco do dispositivo, de que este pedaço faz parte.</param>
-    public void Push(ReadOnlySpan<float> samples, int deviceBlock)
+    public void Push(ReadOnlySpan<float> samples, double startsAtMs, int deviceBlock)
     {
         _largestIn = Math.Max(deviceBlock, _largestIn - 1);
         if (_sound.Volume == 0 && Volatile.Read(ref _applied) < Inaudible)
@@ -97,7 +104,7 @@ public sealed class VoiceMonitor
         }
 
         // O apito é procurado antes de tudo, na voz como ela chega.
-        Howl.Process(treated);
+        Howl.Process(treated, startsAtMs);
         _gate.Process(treated);
         _bass.Process(treated);
         _mid.Process(treated);

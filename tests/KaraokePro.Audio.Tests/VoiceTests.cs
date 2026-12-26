@@ -51,6 +51,24 @@ public sealed class VoiceTests
     }
 
     [Fact]
+    public void A_musica_guardada_diz_quao_forte_foi_cada_frequencia()
+    {
+        var reference = new EchoReference();
+        var tone = Signal.Sine(1000, 0.25, 1);
+        reference.Mix(new float[2 * AudioFormat.SampleRate], 0);
+        reference.Mix(tone, 1000);
+        reference.Mix(new float[2 * AudioFormat.SampleRate], 2000);
+        Assert.InRange(reference.LoudestDb(1000, 1200, 1900), -12.2, -11.9);
+        Assert.InRange(reference.LoudestDb(1000, 500, 1100), -13, -11.9);
+        Assert.InRange(reference.LoudestDb(1400, 1200, 1900), -121, -80);
+        Assert.InRange(reference.LoudestDb(1000, 200, 900), -121, -100);
+        Assert.InRange(reference.LoudestDb(1000, 2100, 2800), -121, -100);
+
+        // Do que ainda não tocou, do que já foi esquecido e do que é agudo demais, nada se sabe.
+        Assert.Equal((-120.0, -120.0, -120.0), (reference.LoudestDb(1000, 9000, 9700), reference.LoudestDb(1000, -900, -100), reference.LoudestDb(13_000, 1200, 1900)));
+    }
+
+    [Fact]
     public void Musica_alta_vazando_no_microfone_nao_e_voz_e_nao_atrapalha_quem_canta()
     {
         const int Rate = VoiceAnalyzer.SampleRate;

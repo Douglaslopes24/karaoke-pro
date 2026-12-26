@@ -64,6 +64,7 @@ public sealed class Microphone : IDisposable
         _log = log;
         _lastSoundMs = clock.NowMs;
         _analyzer = new VoiceAnalyzer(Publish, music);
+        Monitor = new VoiceMonitor(music);
         _thread = new Thread(Analyze) { Name = "Análise da voz", IsBackground = true, Priority = ThreadPriority.AboveNormal };
         _thread.Start();
     }
@@ -77,7 +78,7 @@ public sealed class Microphone : IDisposable
     public string Id { get; }
 
     /// <summary>A voz nas caixas; precisa entrar num <see cref="VoiceBus"/>.</summary>
-    public VoiceMonitor Monitor { get; } = new();
+    public VoiceMonitor Monitor { get; }
 
     /// <summary>Amplificação linear, antes de tudo.</summary>
     public float Gain
@@ -186,8 +187,9 @@ public sealed class Microphone : IDisposable
             var part = _block.AsSpan(0, Math.Min(BlockQueue.BlockSize, frames - done));
             var gain = _gain;
             var isClipped = Measure(interleaved, channels, channel, done, part, capturedAtMs, gain);
-            Monitor.Push(part, frames);
-            if (!_queue.Write(part, capturedAtMs + (done / AudioFormat.FramesPerMs), afterBreak && done == 0, isClipped || Monitor.Howl.IsHowling, gain))
+            var partAtMs = capturedAtMs + (done / AudioFormat.FramesPerMs);
+            Monitor.Push(part, partAtMs, frames);
+            if (!_queue.Write(part, partAtMs, afterBreak && done == 0, isClipped || Monitor.Howl.IsHowling, gain))
             {
                 Interlocked.Increment(ref _droppedBlocks);
             }

@@ -30,8 +30,10 @@ internal sealed class HowlEar
     private const int FewestFrames = 8;
     private const double LapGainDb = 0.7;
     private const double LapSpread = 0.25;
+    private const double MostSpreadDb = 4;
     private const double SlowestDbPerSecond = 2;
     private const double PureShare = 0.6;
+    private const int MostPartials = 8;
 
     private readonly Fft _fft = new(Window);
     private readonly float[] _shape = [.. Enumerable.Range(0, Window).Select(i => (float)(0.5 - (0.5 * Math.Cos(Math.Tau * i / Window))))];
@@ -125,17 +127,36 @@ internal sealed class HowlEar
 
         var hertz = Hertz(k, ago);
         return !HasPartner(k, hertz * 2, ago) && !HasPartner(k, hertz * 3, ago) && !HasPartner(k, hertz / 2, ago)
-            && !HasPartner(k, hertz * 1.5, ago) && !HasPartner(k, hertz / 1.5, ago);
+            && !HasPartner(k, hertz * 1.5, ago) && !HasPartner(k, hertz / 1.5, ago) && !HasFamily(k, hertz, ago);
     }
 
-    /// <summary>Quanto cresce, em decibéis por segundo, o tom que vem voltando mais forte a cada volta; zero se não é o caso.</summary>
+    /// <summary>É o quinto ou o sétimo harmônico de alguém, longe dos outros: precisa de dois parentes da mesma nota.</summary>
+    private bool HasFamily(int k, double hertz, int ago)
+    {
+        for (var own = 3; own <= MostPartials; own++)
+        {
+            var found = 0;
+            for (var other = 1; other <= MostPartials + 1; other++)
+            {
+                found += other != own && HasPartner(k, hertz * other / own, ago) ? 1 : 0;
+                if (found == 2)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>O tom vem voltando mais forte a cada volta? Nulo se não é o caso.</summary>
     /// <param name="frames">Quantas janelas valem; as anteriores já foram julgadas.</param>
-    public double Growth(int k, int frames)
+    public Growth? GrowthOf(int k, int frames)
     {
         frames = Math.Min(frames, Memory - 1);
         if (frames <= ShortestLap + FewestFrames)
         {
-            return 0;
+            return null;
         }
 
         // Voltas vizinhas crescem juntas e se misturam: o que se acompanha é uma faixa estreita, inteira.
@@ -167,11 +188,11 @@ internal sealed class HowlEar
             var gain = GainOf(levels, centers, lap, seen, Math.Max(4, k * BinHertz * 0.004));
             if (gain > 0 && WasPure(first, last, seen + (int)lap))
             {
-                return gain / (lap * HopMs / 1000);
+                return new Growth(gain / (lap * HopMs / 1000), lap * HopMs, ShareOf(first, last, seen + (int)lap));
             }
         }
 
-        return 0;
+        return null;
     }
 
     /// <summary>Quanto a volta de agora é mais alta que a anterior; zero se não é a mesma, só que mais alta.</summary>
@@ -188,9 +209,27 @@ internal sealed class HowlEar
         }
 
         var mean = sum / seen;
+        var spread = Math.Min(MostSpreadDb, LapSpread * mean);
         return mean >= Math.Max(LapGainDb, lap * HopMs / 1000 * SlowestDbPerSecond)
-            && (squares / seen) - (mean * mean) < LapSpread * LapSpread * mean * mean
+            && (squares / seen) - (mean * mean) < spread * spread
             && moved / seen < sway * sway ? mean : 0;
+    }
+
+    /// <summary>Quanto de tudo o que se ouviu nas últimas janelas estava nesta faixa.</summary>
+    private double ShareOf(int first, int last, int frames)
+    {
+        var (here, all) = (0.0, 1e-12);
+        for (var ago = 0; ago < frames; ago++)
+        {
+            for (var k = 1; k < Bins; k++)
+            {
+                var power = Power(k, ago);
+                all += power;
+                here += k >= first && k <= last ? power : 0;
+            }
+        }
+
+        return here / all;
     }
 
     private bool WasPure(int first, int last, int frames)
@@ -256,4 +295,8 @@ internal sealed class HowlEar
             }
         }
     }
+
+    /// <summary>Um tom que cresce a cada volta.</summary>
+    /// <param name="Share">Quanto do que se ouvia era ele: perto de 1, soava sozinho.</param>
+    public readonly record struct Growth(double DbPerSecond, double LapMs, double Share);
 }

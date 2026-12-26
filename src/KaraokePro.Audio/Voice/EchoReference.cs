@@ -14,6 +14,12 @@ public sealed class EchoReference : IMixerInput
     private const int Size = 1 << 19;
     private const double SamplesPerMs = VoiceAnalyzer.SampleRate / 1000.0;
 
+    // O mesmo pedaço de tempo em que a microfonia é procurada: 43 ms.
+    private const int Window = 1024;
+    private const double SilenceDb = -120;
+
+    private static readonly float[] Shape = [.. Enumerable.Range(0, Window).Select(i => (float)((1 - Math.Cos(Math.Tau * i / Window)) * 2 / Window))];
+
     private readonly float[] _samples = new float[Size];
     private readonly Resampler _halve = new(AudioFormat.SampleRate, VoiceAnalyzer.SampleRate);
     private readonly float[] _mono = new float[4096];
@@ -44,6 +50,36 @@ public sealed class EchoReference : IMixerInput
             Volatile.Write(ref _written, _written + produced);
             done += count;
         }
+    }
+
+    /// <summary>
+    /// Quão forte a música esteve numa frequência entre dois instantes, em decibéis: um seno na amplitude
+    /// máxima vale zero. Do que é agudo demais para estar guardado, nada se sabe.
+    /// </summary>
+    public double LoudestDb(double hertz, double fromMs, double toMs)
+    {
+        if (hertz >= VoiceAnalyzer.SampleRate / 2)
+        {
+            return SilenceDb;
+        }
+
+        var (origin, written) = (Volatile.Read(ref _originMs), Volatile.Read(ref _written));
+        var first = Math.Max(Math.Max(0, written - (Size / 2)), (long)((fromMs - origin) * SamplesPerMs));
+        var last = Math.Min(written, (long)((toMs - origin) * SamplesPerMs)) - Window;
+        var turn = 2 * Math.Cos(Math.Tau * hertz / VoiceAnalyzer.SampleRate);
+        var loudest = Math.Pow(10, SilenceDb / 10);
+        for (; first <= last; first += Window / 2)
+        {
+            var (a, b) = (0.0, 0.0);
+            for (var i = 0; i < Window; i++)
+            {
+                (a, b) = ((_samples[(first + i) & (Size - 1)] * Shape[i]) + (turn * a) - b, a);
+            }
+
+            loudest = Math.Max(loudest, (a * a) + (b * b) - (turn * a * b));
+        }
+
+        return 10 * Math.Log10(loudest);
     }
 
     /// <summary>

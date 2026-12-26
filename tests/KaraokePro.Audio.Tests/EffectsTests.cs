@@ -131,7 +131,7 @@ public sealed class EffectsTests
             var (voice, heard) = (Voice(2 * Rate), new float[4 * Rate]);
             for (var at = 0; at < voice.Length; at += 480)
             {
-                monitor.Push(voice.AsSpan(at, 480), 480);
+                monitor.Push(voice.AsSpan(at, 480), at / 48.0, 480);
                 bus.Mix(heard.AsSpan(at * 2, 960), 0);
             }
 
@@ -156,7 +156,7 @@ public sealed class EffectsTests
             Array.Clear(voice, Rate / 2, Rate / 2);
             for (var at = 0; at < voice.Length; at += 480)
             {
-                monitor.Push(voice.AsSpan(at, 480), 480);
+                monitor.Push(voice.AsSpan(at, 480), at / 48.0, 480);
                 bus.Mix(heard.AsSpan(at * 2, 960), 0);
             }
 

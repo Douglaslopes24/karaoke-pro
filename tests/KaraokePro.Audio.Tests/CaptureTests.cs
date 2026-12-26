@@ -334,7 +334,7 @@ public sealed class CaptureTests : IDisposable
             sent = next;
             foreach (var part in input.Chunk(480))
             {
-                monitor.Push(part, input.Length);
+                monitor.Push(part, block * 10, input.Length);
             }
 
             Array.Clear(voice);

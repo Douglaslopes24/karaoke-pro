@@ -1,5 +1,6 @@
 using KaraokePro.Audio.Devices;
 using KaraokePro.Audio.Dsp;
+using KaraokePro.Audio.Voice;
 
 namespace KaraokePro.Audio.Capture;
 
@@ -16,14 +17,20 @@ public sealed record HowlState(int Cuts = 0, double LoweredDb = 0, double Hertz 
 /// tomou conta, cala a voz nas caixas por um instante, abaixa-a e a devolve devagar: subindo aos poucos,
 /// cada frequência se mostra ainda baixinho e recebe o corte dela.
 /// </summary>
-public sealed class HowlGuard
+/// <param name="music">O que as caixas tocam: um tom que está na música não é apito. Nulo se não há como saber.</param>
+public sealed class HowlGuard(EchoReference? music = null)
 {
     // O apito é reconhecido ainda baixo. Passando do segundo limite, quem o pega é o silêncio.
     private const double FaintestDb = -42;
     private const double GrownDb = -18;
-    private const double AskMs = 800;
-    private const double GiveUpMs = 450;
+    private const double AloneShare = 0.85;
+    private const double LateSeconds = 1;
+
+    // Cortado o caminho, o apito acaba em uma volta ou duas, mais o tempo da janela em que ele é visto. O
+    // que cai depois disso acabou sozinho.
     private const double AnswerDb = 8;
+    private const double AnswerLaps = 2;
+    private const double ArrivalMs = 65;
 
     // Quem cresce depressa está muito acima do ponto e pede um corte mais fundo. A volta do som pelas
     // caixas é avaliada por alto.
@@ -32,8 +39,11 @@ public sealed class HowlGuard
     private const double LeastCutDb = 15;
     private const double MostCutDb = 30;
     private const double InnocentMs = 15_000;
-    private const double CutHoldMs = 90_000;
+
+    // O primeiro corte dura pouco, para o caso de ter sido engano. Se o apito volta, fica cada vez mais.
+    private const double FirstHoldMs = 20_000;
     private const double LongestHoldMs = 30 * 60_000;
+    private const double HoldGrowth = 4;
     private const double ReturnDbPerSecond = 1;
 
     // Um segundo inteiro de nota pura e alta: ou é um assobio comprido, ou o apito tomou conta. O silêncio
@@ -56,11 +66,16 @@ public sealed class HowlGuard
     private const double LoweredHoldMs = 8000;
     private const double CalmMs = 60_000;
 
+    // A música chega ao microfone sempre mais fraca do que sai das caixas, e com o atraso delas.
+    private const double LeakDb = 3;
+    private const double MusicMs = 700;
+
     private readonly HowlEar _ear = new(FaintestDb);
     private readonly Notch[] _notches = [.. Enumerable.Range(0, 8).Select(_ => new Notch())];
     private readonly (double Hertz, double UntilMs)[] _innocents = new (double, double)[8];
     private readonly double[] _confirmedAt = [.. Enumerable.Repeat(double.NegativeInfinity, Crowd)];
     private long _frame;
+    private double _heardAtMs;
     private int _innocent;
     private int _confirmed;
     private int _long;
@@ -98,7 +113,8 @@ public sealed class HowlGuard
     public void Forgive() => _isForgiven = true;
 
     /// <summary>Linha da captura: observa o som do microfone e o devolve com os cortes.</summary>
-    public void Process(Span<float> samples)
+    /// <param name="startsAtMs">Quando a primeira amostra foi captada.</param>
+    public void Process(Span<float> samples, double startsAtMs)
     {
         if (!_isOn)
         {
@@ -117,9 +133,10 @@ public sealed class HowlGuard
         while (samples.Length > 0)
         {
             var part = samples[..Math.Min(samples.Length, _ear.Missing)];
+            startsAtMs += part.Length / AudioFormat.FramesPerMs;
             if (_ear.Hear(part))
             {
-                _frame++;
+                (_frame, _heardAtMs) = (_frame + 1, startsAtMs);
                 Look();
             }
 
@@ -154,11 +171,11 @@ public sealed class HowlGuard
 
     private void Look()
     {
-        var purestDb = double.NegativeInfinity;
+        var (purest, purestDb) = (0, double.NegativeInfinity);
         foreach (var k in _ear.Peaks)
         {
             var levelDb = _ear.LevelDb(k);
-            purestDb = levelDb > purestDb && _ear.IsPure(k) ? levelDb : purestDb;
+            (purest, purestDb) = levelDb > purestDb && _ear.IsPure(k) ? (k, levelDb) : (purest, purestDb);
             if (levelDb < GrownDb && !IsHushed)
             {
                 Examine(k, levelDb);
@@ -166,7 +183,7 @@ public sealed class HowlGuard
         }
 
         Tend();
-        Hush(purestDb);
+        Hush(purest, purestDb);
         Return();
         _isHowling = IsHushed || Array.Exists(_notches, n => n.IsAsking);
         Publish();
@@ -182,8 +199,8 @@ public sealed class HowlGuard
         }
 
         var notch = Near(hertz);
-        var growth = _ear.Growth(k, notch is null ? int.MaxValue : (int)Math.Min(int.MaxValue, (NowMs - notch.AskedAtMs) / HowlEar.HopMs));
-        if (growth == 0)
+        var growth = _ear.GrowthOf(k, notch is null ? int.MaxValue : (int)Math.Min(int.MaxValue, (NowMs - notch.AskedAtMs) / HowlEar.HopMs));
+        if (growth is not { } seen || IsLate(seen, levelDb) || IsMusic(hertz, levelDb))
         {
             return;
         }
@@ -195,9 +212,10 @@ public sealed class HowlGuard
         }
         else
         {
-            notch.Place(hertz, Math.Clamp((growth * LapSeconds) + SpareDb, LeastCutDb, MostCutDb));
+            notch.Place(hertz, Math.Clamp((seen.DbPerSecond * LapSeconds) + SpareDb, LeastCutDb, MostCutDb));
         }
 
+        notch.AnswerMs = (seen.LapMs * AnswerLaps) + ArrivalMs;
         notch.Ask(NowMs, levelDb);
     }
 
@@ -213,7 +231,7 @@ public sealed class HowlGuard
                 {
                     Confirm(notch);
                 }
-                else if (waited > AskMs || (waited > GiveUpMs && fell < AnswerDb / 3))
+                else if (waited > notch.AnswerMs)
                 {
                     AskAgain(notch);
                 }
@@ -241,9 +259,8 @@ public sealed class HowlGuard
 
     private void Confirm(Notch notch)
     {
-        // A mesma frequência voltou a apitar: desta vez o corte fica mais tempo.
         notch.Asked = 0;
-        notch.HoldMs = notch.Hits++ == 0 ? CutHoldMs : Math.Min(LongestHoldMs, notch.HoldMs * 2);
+        notch.HoldMs = notch.Hits++ == 0 ? FirstHoldMs : Math.Min(LongestHoldMs, notch.HoldMs * HoldGrowth);
         _state = _state with { Hertz = notch.Hertz, Times = _state.Times + 1 };
         _confirmedAt[_confirmed++ % Crowd] = NowMs;
         if (_confirmedAt.Min() > NowMs - CrowdedMs)
@@ -254,16 +271,23 @@ public sealed class HowlGuard
     }
 
     /// <summary>O apito já tomou conta? Se ele morrer com a voz calada nas caixas, era microfonia.</summary>
-    private void Hush(double purestDb)
+    private void Hush(int purest, double purestDb)
     {
         if (!IsHushed)
         {
             _long = purestDb > LoudDb ? _long + 1 : Math.Max(0, _long - Lapse);
-            if (_long >= LongFrames && NowMs > _whistlesUntilMs)
+            if (_long < LongFrames || purest == 0 || NowMs <= _whistlesUntilMs)
             {
-                (_hushedAtMs, _hushedDb, _quiet) = (NowMs, purestDb, 0);
+                return;
             }
 
+            if (IsMusic(_ear.Hertz(purest), purestDb))
+            {
+                _long = 0;
+                return;
+            }
+
+            (_hushedAtMs, _hushedDb, _quiet) = (NowMs, purestDb, 0);
             return;
         }
 
@@ -335,6 +359,17 @@ public sealed class HowlGuard
         return spare;
     }
 
+    /// <summary>
+    /// Crescendo assim e sem nada que o encobrisse, um apito teria sido visto há muito tempo, ainda baixinho.
+    /// O que já aparece alto é uma voz encorpando a nota.
+    /// </summary>
+    private static bool IsLate(HowlEar.Growth seen, double levelDb)
+        => seen.Share > AloneShare && (levelDb - FaintestDb) / seen.DbPerSecond > LateSeconds;
+
+    /// <summary>As caixas tocaram este mesmo tom há pouco, e mais alto do que ele chega aqui.</summary>
+    private bool IsMusic(double hertz, double levelDb)
+        => music is not null && music.LoudestDb(hertz, _heardAtMs - MusicMs, _heardAtMs) > levelDb + LeakDb;
+
     private bool IsInnocent(double hertz)
     {
         foreach (var (innocent, until) in _innocents)
@@ -385,6 +420,9 @@ public sealed class HowlGuard
         public int Asked { get; set; }
 
         public bool IsAsking => Asked > 0;
+
+        /// <summary>Até quando esperar pela resposta.</summary>
+        public double AnswerMs { get; set; }
 
         public double HoldMs { get; set; }
 
