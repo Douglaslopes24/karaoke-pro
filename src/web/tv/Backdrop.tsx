@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { onResize } from '@/resize';
 import { inksOf } from '@/ui/visuals';
 
 /** Distância entre os pontos da retícula, em pontos de uma tela de 1920. */
@@ -15,13 +16,10 @@ export function Backdrop({ ink }: { ink: number }) {
 
   useEffect(() => {
     const [first, second] = [left.current!, right.current!];
-    // Observar já desenha a primeira vez.
-    const resized = new ResizeObserver(() => {
+    return onResize(first, () => {
       paint(first, ink, 0.02);
       paint(second, ink, 0.98);
     });
-    resized.observe(first);
-    return () => resized.disconnect();
   }, [ink]);
 
   return (

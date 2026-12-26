@@ -70,6 +70,7 @@ public sealed class PerformanceJudge : LastingService, IPerformanceJudge
     private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
     private readonly Lock _following = new();
     private readonly ConcurrentQueue<Evaluation> _closing = new();
+    private Evaluation? _ended;
     private volatile Evaluation? _current;
     private volatile ScoreState? _state;
     private long _closedTake = -1;
@@ -176,7 +177,7 @@ public sealed class PerformanceJudge : LastingService, IPerformanceJudge
         {
             while (true)
             {
-                if (_current is null && _closing.IsEmpty)
+                if (_current is null && _ended is null && _closing.IsEmpty)
                 {
                     await _wake.Reader.ReadAsync(stopping);
                 }
@@ -204,12 +205,14 @@ public sealed class PerformanceJudge : LastingService, IPerformanceJudge
                 _closing.Enqueue(unfinished);
             }
 
-            while (_closing.TryDequeue(out var evaluation))
+            while (NextToFinish() is { } evaluation)
             {
                 if (!Finish(evaluation))
                 {
                     Log.LogError("A nota de {Title} se perdeu: o programa fechou sem conseguir gravar", evaluation.Item.Song.Title);
                 }
+
+                _ended = null;
             }
         }
     }
@@ -239,7 +242,7 @@ public sealed class PerformanceJudge : LastingService, IPerformanceJudge
             }
         }
 
-        while (_clock.NowMs >= _saveAt && _closing.TryPeek(out var ended))
+        while (_clock.NowMs >= _saveAt && NextToFinish() is { } ended)
         {
             foreach (var turn in ended.Turns)
             {
@@ -251,15 +254,30 @@ public sealed class PerformanceJudge : LastingService, IPerformanceJudge
                 break;
             }
 
-            if (Finish(ended) || _closing.Count > MostUnsaved)
+            if (Finish(ended) || _closing.Count >= MostUnsaved)
             {
-                _closing.TryDequeue(out _);
+                _ended = null;
             }
             else
             {
                 _saveAt = _clock.NowMs + SaveAgainMs;
             }
         }
+    }
+
+    /// <summary>
+    /// A apresentação mais antiga por gravar, que continua sendo ela até ser solta. Sai da fila em vez de ser
+    /// espiada nela: uma ConcurrentQueue em que alguém espiou para de limpar as casas, e as vozes de até 32
+    /// apresentações já encerradas ficariam na memória.
+    /// </summary>
+    private Evaluation? NextToFinish()
+    {
+        if (_ended is null)
+        {
+            _closing.TryDequeue(out _ended);
+        }
+
+        return _ended;
     }
 
     /// <summary>Acompanha o palco: abre a avaliação de cada apresentação e liga os microfones dela.</summary>

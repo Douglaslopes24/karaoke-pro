@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { LyricLine, LyricVoice } from '@/protocol';
+import { onResize } from '@/resize';
 import { onFrame } from '../frames';
 import { stats } from '../stats';
 import { LyricsBoard } from './board';
@@ -20,11 +21,8 @@ export function Lyrics({ lines, wholeLines, names, compact = false, size }: Prop
   const label = JSON.stringify(names);
 
   useEffect(() => {
-    let board: LyricsBoard | null = null;
     let stop = () => {};
     let isGone = false;
-    const layout = () => board?.layout();
-    const resized = new ResizeObserver(layout);
     const text = lines.flatMap((line) => line.syllables.map((s) => s[2])).join('');
     // Medir com a fonte provisória deixaria a tinta fora do lugar.
     void Promise.allSettled(FONTS.map((font) => document.fonts.load(font, text))).then(() => {
@@ -32,19 +30,21 @@ export function Lyrics({ lines, wholeLines, names, compact = false, size }: Prop
         return;
       }
 
-      const own = new LyricsBoard(host.current, { lines, wholeLines, names, compact });
-      board = own;
-      resized.observe(host.current);
-      stop = onFrame((ms) => {
-        own.draw(ms);
-        stats.line = own.focus;
+      const board = new LyricsBoard(host.current, { lines, wholeLines, names, compact });
+      const stopMeasuring = onResize(host.current, () => board.layout());
+      const stopDrawing = onFrame((ms) => {
+        board.draw(ms);
+        stats.line = board.focus;
       });
+      stop = () => {
+        stopDrawing();
+        stopMeasuring();
+        board.dispose();
+      };
     });
     return () => {
       isGone = true;
       stop();
-      resized.disconnect();
-      board?.dispose();
     };
   }, [lines, wholeLines, label, compact, size]);
 

@@ -84,6 +84,11 @@ internal sealed class RehearsalStage
             case ["ligar", var device] when _plug.TryGetValue(device, out var plug):
                 plug();
                 return true;
+            case ["limpar"]:
+                // Ao lado do programa, como as limpezas que ele faz sozinho: a música não pode parar por causa da medida.
+                var before = GC.GetGCMemoryInfo(GCKind.Background).Index;
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: false);
+                return SpinWait.SpinUntil(() => GC.GetGCMemoryInfo(GCKind.Background).Index > before, 10_000);
             default:
                 return false;
         }

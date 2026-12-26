@@ -293,6 +293,8 @@ try {
 
   while (minutes() < MINUTES) {
     await pause(Math.min(60_000, Math.max(0, MINUTES * 60_000 - minutes() * 60_000)));
+    // Sem a limpeza, o que ninguém usa mais e ainda não foi recolhido pareceria memória presa.
+    await karaoke.room('limpar');
     const health = await owner.call<Health>('GET', '/api/system');
     const [known, late, onTv, onTablet] = [await spread(), await ink(), await tvWeight.measure(), await tabletWeight.measure()];
     const measure: Measure = {
@@ -359,7 +361,7 @@ function judge(): void {
     }
   };
   grew('Memória do servidor (MB)', (m) => m.memoryMb, MINUTES < SHORTEST_TO_JUDGE ? Infinity : 60);
-  grew('Memória em uso no servidor (MB)', (m) => m.heapMb, MINUTES < SHORTEST_TO_JUDGE ? Infinity : 25);
+  grew('Memória em uso no servidor (MB)', (m) => m.heapMb, MINUTES < SHORTEST_TO_JUDGE ? Infinity : 15);
   grew('Linhas de execução', (m) => m.threads, 12);
   grew('Arquivos e conexões abertos', (m) => m.handles, 60);
   grew('Memória da televisão (MB)', (m) => m.tvHeapMb, 6);

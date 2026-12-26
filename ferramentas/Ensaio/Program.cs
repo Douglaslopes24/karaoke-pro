@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 //   cantar <voz> [centésimos fora do tom] [milissegundos de atraso]    as vozes vão de 1 a 3
 //   calar <voz>
 //   desligar <dispositivo>    ligar <dispositivo>                      usb, interface ou bluetooth
+//   limpar                                                             recolhe a memória que ninguém usa mais
 var stage = new RehearsalStage();
 await using var server = await KaraokeServer.StartAsync(KaraokeServerOptions.Parse(args) with
 {

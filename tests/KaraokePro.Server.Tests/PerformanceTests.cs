@@ -321,6 +321,24 @@ public sealed class PerformanceTests : SingingRoom
     }
 
     [Fact]
+    public async Task Apresentacao_encerrada_sai_da_memoria()
+    {
+        await AddSingerAsync(Sings(FirstPart));
+        await SingAsync("Escala", await AddPersonAsync("Ana"));
+        // Quem segura a apresentação inteira, com as vozes, segura também o pedido dela.
+        var item = new WeakReference(Stage.Item);
+        await ResultAsync();
+        await UntilStageAsync(StagePhase.Idle);
+        await Server.UntilAsync(
+            () =>
+            {
+                GC.Collect();
+                return !item.IsAlive;
+            },
+            "a apresentação ser esquecida");
+    }
+
+    [Fact]
     public async Task Sem_melodia_sem_microfone_ou_desligada_nao_ha_nota_e_o_motivo_aparece()
     {
         var ana = await AddPersonAsync("Ana");

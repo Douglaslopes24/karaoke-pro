@@ -24,7 +24,7 @@ O projeto é construído em etapas; cada uma só entra na `main` depois de compi
 | 6. Pontuação vocal | pronta |
 | 7. Participantes, rankings, histórico e competições | pronta |
 | 8. Efeitos de áudio e configurações | pronta |
-| 9. Testes de estabilidade, desempenho e sincronização | a fazer |
+| 9. Testes de estabilidade, desempenho e sincronização | pronta |
 | 10. Instalador | a fazer |
 
 ## Compilar
@@ -63,8 +63,8 @@ Os testes no navegador, com tablet, celular e televisão, estão em [testes](doc
 
 Documentação técnica: [arquitetura](docs/arquitetura.md), [rede e segurança](docs/rede.md),
 [API](docs/api.md), [biblioteca](docs/biblioteca.md), [áudio](docs/audio.md),
-[pontuação](docs/pontuacao.md), [placar](docs/placar.md), [televisão](docs/televisao.md) e
-[testes](docs/testes.md).
+[pontuação](docs/pontuacao.md), [placar](docs/placar.md), [televisão](docs/televisao.md),
+[testes](docs/testes.md) e [desempenho](docs/desempenho.md).
 
 ## Componentes de terceiros
 

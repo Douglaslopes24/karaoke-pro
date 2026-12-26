@@ -143,3 +143,28 @@ test('o painel muda as regras e as telas obedecem', async ({ devices, remote, ka
     await remote.call('PATCH', '/api/settings/scoring', { enabled: true, showNotes: true, showLiveScore: true, pitchTolerance: 30, rhythmTolerance: 80 });
   }
 });
+
+test('recomeçar no meio do canto troca a faixa pintada por uma limpa, sem erro na televisão', async ({ devices, remote, karaoke }) => {
+  await plug(karaoke, 'usb');
+  await karaoke.room('cantar 1 0 0');
+  const tv = await devices.tv();
+  // O aviso do palco chega um pouco antes dos outros: a faixa sai sozinha da tela, ainda pintada.
+  await tv.routeWebSocket(/\/ws/, (page) => {
+    const server = page.connectToServer();
+    server.onMessage((message) => {
+      if (String(message).includes('"topic":"stage"')) {
+        page.send(message);
+      } else {
+        setTimeout(() => page.send(message), 60);
+      }
+    });
+  });
+  await tv.reload();
+  await remote.queue('Escala', ['Bia']);
+  await remote.perform();
+  for (let i = 0; i < 3; i++) {
+    await expect(tv.locator('.lane-tip[data-on]').first()).toBeVisible();
+    await remote.call('POST', '/api/stage/restart');
+    await expect(tv.locator('.lane-tip[data-on]')).toHaveCount(0);
+  }
+});

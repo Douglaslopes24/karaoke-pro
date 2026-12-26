@@ -7,7 +7,7 @@
 | `tests/KaraokePro.Scoring.Tests` | a conta da nota: cada critério, duetos, confiança, arquivo de análise | `dotnet test` |
 | `tests/KaraokePro.Server.Tests` | servidor de verdade por HTTP e WebSocket: permissões, palco, vídeos, microfones, pessoas simuladas cantando até o resultado, banco estragado e uma noite de tropeços | `dotnet test` |
 | `src/web/tests` | cálculo da letra, do vídeo e do CD+G; medidores; curvas e lugares prontos; textos e gráficos da nota; listas; textos das competições | `npm test`, em `src/web` |
-| `tests/e2e` | tablet, celular, televisão e painel no navegador, contra o programa real: a festa, as quedas, a mesa de som e o assistente inicial | ver abaixo |
+| `tests/e2e` | tablet, celular, televisão e painel no navegador, contra o programa real: a festa, as quedas, a mesa de som, o assistente inicial e a lista de músicas que cresce sem tirar ninguém do lugar | ver abaixo |
 | `tests/janela` | janelas do Windows: painel, segundo monitor, segunda execução | só no CI |
 | categoria `SomDeVerdade` | tocar e ouvir pelo Windows | ver [áudio](audio.md) |
 
@@ -39,7 +39,7 @@ dotnet run --project ferramentas/Ensaio -- --porta 8123
 ```
 
 Os comandos vão na entrada padrão, um por linha: `cantar 1 +40 120` (voz 1, 40 centésimos acima do
-tom, 120 ms atrasada), `calar 2`, `desligar usb`, `ligar usb`.
+tom, 120 ms atrasada), `calar 2`, `desligar usb`, `ligar usb`, `limpar` (recolhe a memória sem uso).
 
 ## Noite de festa
 
@@ -53,14 +53,15 @@ npm run gasto
 
 `noite` é uma festa em tempo real: televisão, dois tablets, celular e painel abertos, dois microfones
 cantando, dezenas de aparelhos ligados (dois deles travados, sem ler nada) e gente pausando, pulando,
-trocando o som, saindo do Wi-Fi e puxando o cabo do microfone. A cada minuto mede memória, linhas de
-execução, arquivos abertos, o atraso com que os aparelhos sabem de uma mudança e a hora em que a letra é
-pintada na televisão. Reprova se algo cresce, atrasa ou é registrado como erro. A mesma `--semente`
-repete a mesma noite.
+trocando o som, saindo do Wi-Fi e puxando o cabo do microfone. A cada minuto recolhe o que não tem mais
+uso e mede memória, linhas de execução, arquivos abertos, o atraso com que os aparelhos sabem de uma
+mudança e a hora em que a letra é pintada na televisão. Reprova se algo cresce, atrasa ou é registrado
+como erro. A mesma `--semente` repete a mesma noite.
 
 `gasto` mede quanto o programa usa do computador, parado e cantando, e quantos quadros por segundo a
 televisão mostra num processador várias vezes mais lento. Com `--musicas 50000`, cria uma biblioteca desse
-tamanho e mede a leitura, as buscas, a rolagem no tablet e o tempo de abrir de novo.
+tamanho e mede a leitura, as buscas, a rolagem no tablet e o tempo de abrir de novo. O que os dois
+mostraram está em [desempenho](desempenho.md).
 
 ## Coisas que dão errado
 
@@ -73,7 +74,12 @@ tamanho e mede a leitura, as buscas, a rolagem no tablet e o tempo de abrir de n
 | placas de som com relógios que se afastam | `CaptureTests.Caixa_e_microfone_com_relogios_que_se_afastam_nao_tiram_nada_do_lugar` |
 | aparelho que dorme e acorda com outra hora | `src/web/tests/clock.test.ts` |
 | aparelho que manda mensagens sem parar, ou não lê as que recebe | `RealtimeTests` |
+| músicas que chegam enquanto alguém rola a lista | `tests/e2e/biblioteca.spec.ts` |
+| noite longa, com centenas de apresentações já encerradas | `PerformanceTests.Apresentacao_encerrada_sai_da_memoria` e `npm run noite` |
 | dezenas de milhares de músicas | `CatalogTests.Busca_continua_rapida_com_vinte_mil_musicas` e `npm run gasto -- --musicas 50000` |
+
+O disco cheio também foi conferido à mão, num disco pequeno e cheio de verdade: a música segue até o fim,
+os aparelhos recebem a explicação e a nota é gravada assim que volta a haver espaço.
 
 ## Os dez testes obrigatórios
 

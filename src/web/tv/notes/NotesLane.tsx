@@ -2,6 +2,7 @@ import { effect } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { StageMelody } from '@/protocol';
 import { realtime } from '@/realtime';
+import { onResize } from '@/resize';
 import { praise } from '@/score';
 import { onFrame } from '../frames';
 import { type LaneInk, NotesBoard } from './board';
@@ -26,8 +27,7 @@ export function NotesLane({ melody, voices }: Props) {
   useEffect(() => {
     const element = host.current!;
     const board = new NotesBoard(element, buildLane(voices.map(({ voice }) => ({ voice, notes: melody.voices[voice] ?? [] }))), voices);
-    const resized = new ResizeObserver(() => board.layout());
-    resized.observe(element);
+    const stopMeasuring = onResize(element, () => board.layout());
     const stopDrawing = onFrame((ms) => board.draw(ms));
     const heard = realtime.topic('voice');
     const stopHearing = effect(() => {
@@ -39,7 +39,7 @@ export function NotesLane({ melody, voices }: Props) {
     return () => {
       stopDrawing();
       stopHearing();
-      resized.disconnect();
+      stopMeasuring();
       board.dispose();
     };
   }, [melody, label]);

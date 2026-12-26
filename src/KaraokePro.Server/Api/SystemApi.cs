@@ -16,13 +16,14 @@ internal static class SystemApi
         app.MapGet("/api/system", (ServerIdentity identity, Database database) =>
         {
             using var process = Process.GetCurrentProcess();
+            var memory = GC.GetGCMemoryInfo();
             return new
             {
                 version = identity.Version,
                 startedAt = process.StartTime.ToUniversalTime(),
                 memoryMb = Math.Round(process.WorkingSet64 / 1048576.0),
                 // O que restava em uso na última limpeza da memória: se cresce a noite toda, algo não está sendo solto.
-                heapMb = Math.Round(GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0, 1),
+                heapMb = Math.Round((memory.HeapSizeBytes - memory.FragmentedBytes) / 1048576.0, 1),
                 threads = process.Threads.Count,
                 handles = process.HandleCount,
                 cpuSeconds = Math.Round(process.TotalProcessorTime.TotalSeconds, 1),
