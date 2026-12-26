@@ -11,6 +11,13 @@ export interface DesktopSettings {
   keepAwake: boolean;
 }
 
+/** A mesma tela, no navegador que a pessoa já tem. */
+const OpenInBrowser = ({ label }: { label: string }) => (
+  <a class="button small" href="/tv" target="_blank" rel="noreferrer">
+    <ExternalLink size={16} /> {label}
+  </a>
+);
+
 /** Abre e fecha a tela do público e escolhe em que monitor ela fica. Sem janelas neste PC, explica o outro caminho. */
 export function TvWindow() {
   const shell = realtime.topic('shell').value;
@@ -19,9 +26,7 @@ export function TvWindow() {
     return (
       <Module label="Abrir em outro navegador">
         <p>Abra a página abaixo no navegador que está na televisão e deixe em tela cheia (F11).</p>
-        <a class="button small" href="/tv" target="_blank" rel="noreferrer">
-          <ExternalLink size={16} /> Abrir a tela da televisão
-        </a>
+        <OpenInBrowser label="Abrir a tela da televisão" />
       </Module>
     );
   }
@@ -30,7 +35,13 @@ export function TvWindow() {
   const chosen = settings?.tvScreen && shell.screens.some((s) => s.id === settings.tvScreen) ? settings.tvScreen : external[0]?.id;
   return (
     <Module label="Tela do público">
-      {shell.problem && <p class="notice">{shell.problem}</p>}
+      {shell.problem && (
+        <>
+          <p class="notice">{shell.problem}</p>
+          <p>Enquanto isso, ela abre no navegador: leve a janela para a televisão e deixe em tela cheia (F11).</p>
+          <OpenInBrowser label="Abrir no navegador" />
+        </>
+      )}
       <p class="readout-line">
         <span class={shell.tvOpen ? 'led on' : 'led'} />
         <strong>{shell.tvOpen ? 'No ar' : 'Fechada'}</strong>

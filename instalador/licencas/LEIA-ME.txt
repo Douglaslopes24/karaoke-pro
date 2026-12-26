@@ -1,0 +1,39 @@
+COMPONENTES DE OUTROS AUTORES
+
+O Karaokê Pro usa os componentes abaixo. Cada um continua sendo dos seus autores e segue a própria
+licença, que vai inteira nesta pasta ou no lugar indicado.
+
+
+NO PROGRAMA
+
+Microsoft.NETCore.App (.NET)                Microsoft e .NET Foundation       MIT.txt e avisos-dotnet.txt
+Microsoft.AspNetCore.App (ASP.NET Core)     Microsoft e .NET Foundation       MIT.txt e avisos-aspnetcore.txt
+Microsoft.WindowsDesktop.App (janelas)      Microsoft e .NET Foundation       MIT.txt
+Microsoft.Data.Sqlite                       Microsoft e .NET Foundation       MIT.txt
+System.Numerics.Tensors                     Microsoft e .NET Foundation       MIT.txt
+Microsoft.Web.WebView2                      Microsoft                         BSD-3-Clause.txt e avisos-webview2.txt
+SQLitePCLRaw                                SourceGear                        Apache-2.0.txt
+SQLite                                      D. Richard Hipp e outros          domínio público
+NAudio                                      Mark Heath                        MIT.txt
+MeltySynth                                  Nobuaki Tanaka e outros           MIT.txt
+QRCoder                                     Raffael Herrmann e Shane Krueger  MIT.txt
+TagLibSharp (TagLib#)                       Brian Nickel e outros             LGPL-2.1.txt
+
+
+NAS TELAS
+
+preact                                      Jason Miller                      MIT.txt
+@preact/signals                             Preact Team                       MIT.txt
+lucide-preact (ícones Lucide)               Lucide e Feather                  ISC.txt
+@fontsource-variable/archivo                The Archivo Project Authors       OFL-1.1.txt
+@fontsource-variable/big-shoulders-display  The Big Shoulders Project Authors OFL-1.1.txt
+
+
+AO LADO DO PROGRAMA
+
+FFmpeg                                      The FFmpeg developers             ..\ffmpeg\LICENSE.txt
+GeneralUser GS (instrumentos)               S. Christian Collins              ..\instrumentos\GeneralUser - licença.txt
+
+O FFmpeg e o TagLib# são usados como vieram, em arquivos separados: você pode trocá-los por outra
+versão compatível. O código deles está em https://ffmpeg.org, https://github.com/BtbN/FFmpeg-Builds e
+https://github.com/mono/taglib-sharp.

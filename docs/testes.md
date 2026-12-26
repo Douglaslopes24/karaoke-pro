@@ -9,6 +9,7 @@
 | `src/web/tests` | cálculo da letra, do vídeo e do CD+G; medidores; curvas e lugares prontos; textos e gráficos da nota; listas; textos das competições | `npm test`, em `src/web` |
 | `tests/e2e` | tablet, celular, televisão e painel no navegador, contra o programa real: a festa, as quedas, a mesa de som, o assistente inicial e a lista de músicas que cresce sem tirar ninguém do lugar | ver abaixo |
 | `tests/janela` | janelas do Windows: painel, segundo monitor, segunda execução | só no CI |
+| `tests/instalador` | o instalador num Windows que nunca viu o programa: instalar pelo assistente, atualizar com o karaokê aberto, desinstalar e voltar | só no CI; ver [instalador](instalador.md) |
 | categoria `SomDeVerdade` | tocar e ouvir pelo Windows | ver [áudio](audio.md) |
 
 Todos rodam a cada envio para a `main`, em Windows. O FFmpeg precisa estar no `PATH`.
@@ -70,6 +71,8 @@ mostraram está em [desempenho](desempenho.md).
 | pausa, pulo, microfone que cai, caixa trocada, computador que dorme, arquivo que some, programa fechado: depois de cada um, a mesma voz tira a mesma nota | `NightTests` |
 | banco estragado ao abrir, estragado durante o uso, sem espaço para gravar | `RecoveryTests` |
 | programa morto à força enquanto grava | `tests/e2e/quedas.spec.ts` |
+| rede do Windows que não responde, programa que não consegue abrir: o motivo fica no registro e nada fica preso | `NetworkTests`, `ShutdownTests` |
+| programa antigo diante de dados de uma versão mais nova | `DatabaseTests.Dados_de_uma_versao_mais_nova_nao_sao_abertos_nem_alterados` |
 | arquivo que some ou disco que falha no meio da música | `PlayerTests`, `StageTests` |
 | placas de som com relógios que se afastam | `CaptureTests.Caixa_e_microfone_com_relogios_que_se_afastam_nao_tiram_nada_do_lugar` |
 | aparelho que dorme e acorda com outra hora | `src/web/tests/clock.test.ts` |

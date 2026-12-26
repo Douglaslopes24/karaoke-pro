@@ -144,7 +144,14 @@ public sealed class Database : IDisposable
         }
 
         var current = Read(c => c.Scalar<int?>("SELECT MAX(version) FROM schema_migrations")) ?? 0;
-        var pending = LoadMigrations().Where(m => m.Version > current).OrderBy(m => m.Version).ToList();
+        var migrations = LoadMigrations();
+        if (current > migrations.Max(m => m.Version))
+        {
+            // Quem voltou a uma versão antiga do programa: gravar numa estrutura desconhecida estragaria os dados.
+            throw new InvalidOperationException("Os dados do karaokê são de uma versão mais nova do programa. Instale a versão mais nova e eles voltam como estavam: nada foi apagado.");
+        }
+
+        var pending = migrations.Where(m => m.Version > current).OrderBy(m => m.Version).ToList();
         if (pending.Count == 0)
         {
             return current;

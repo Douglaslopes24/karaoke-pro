@@ -47,7 +47,9 @@ continua e o painel pede para reiniciar.
 **Nada morre calado.** Todo trabalho de fundo herda de `LastingService`: um erro inesperado vai para o
 registro e o serviço recomeça em cinco segundos. O FFmpeg roda em processos separados, amarrados ao do
 programa: se um morre ou o disco falha no meio da música, ele é reaberto no ponto em que parou, e se não
-der a música termina sem virar nota baixa.
+der a música termina sem virar nota baixa. Se o próprio servidor não consegue abrir, a janela diz
+uma frase e o registro guarda a causa inteira. Se é a rede do Windows que não responde, ele abre mesmo
+assim: o painel e a televisão não dependem dela.
 
 **Dados fora da pasta do programa.** Banco, capas, certificados, registros e cópias ficam em
 `%LOCALAPPDATA%\KaraokePro`. Atualizar ou reinstalar não toca neles. As músicas ficam nas pastas
@@ -125,5 +127,5 @@ nenhum total gravado à parte: [placar](placar.md).
   não apaga a tela.
 
 Uma segunda execução apenas mostra o painel da primeira. Opções do executável: `--bandeja`,
-`--tv`, `--encerrar`, além das opções do servidor (`--dados`, `--porta`, `--porta-https`,
-`--sem-https`, `--sem-descoberta`, `--web`).
+`--tv`, as do [instalador](instalador.md) (`--encerrar`, `--iniciar-com-windows`) e as do servidor
+(`--dados`, `--porta`, `--porta-https`, `--sem-https`, `--sem-descoberta`, `--web`).

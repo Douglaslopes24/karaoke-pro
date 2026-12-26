@@ -47,6 +47,20 @@ public sealed class DatabaseTests : IDisposable
         Assert.Equal("1", restored.Read(c => c.Scalar<string>("SELECT value FROM settings WHERE section = 'x'")));
     }
 
+    [Fact]
+    public void Dados_de_uma_versao_mais_nova_nao_sao_abertos_nem_alterados()
+    {
+        var database = _temp.CreateDatabase();
+        var next = Database.LoadMigrations()[^1].Version + 1;
+        database.Write(c => c.Execute("INSERT INTO schema_migrations (version, name, applied_at) VALUES ($v, 'futura', 0)", ("$v", next)));
+
+        var error = Assert.Throws<InvalidOperationException>(() => database.Migrate());
+
+        Assert.Contains("versão mais nova", error.Message, StringComparison.Ordinal);
+        Assert.Equal(next, database.Read(c => c.Scalar<int>("SELECT MAX(version) FROM schema_migrations")));
+        Assert.False(Directory.Exists(_temp.File("copias")));
+    }
+
     [Theory]
     [InlineData(0, false)]
     [InlineData(5000, true)]

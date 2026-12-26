@@ -5,20 +5,27 @@ namespace KaraokePro.Desktop;
 internal static class Program
 {
     /// <summary>
-    /// Além das opções do servidor: --bandeja abre sem a janela do painel (início com o Windows),
-    /// --tv abre a televisão mesmo com um monitor só e --encerrar fecha quem já está aberto
-    /// (usado pelo instalador antes de atualizar).
+    /// Além das opções do servidor: --bandeja abre sem a janela do painel (início com o Windows) e
+    /// --tv abre a televisão mesmo com um monitor só. O instalador usa outras duas, que só dão o recado
+    /// e saem: --iniciar-com-windows e --encerrar, que fecha quem está aberto e responde 0 se fechou,
+    /// 1 se não conseguiu e 2 se não havia nenhum.
     /// </summary>
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Contains("--iniciar-com-windows"))
+        {
+            WindowsIntegration.StartsWithWindows = true;
+            return 0;
+        }
+
         ApplicationConfiguration.Initialize();
         var options = KaraokeServerOptions.Parse(args);
         using var instance = new SingleInstance(options.DataDirectory);
 
         if (args.Contains("--encerrar"))
         {
-            return instance.IsFirst || instance.AskToQuit(TimeSpan.FromSeconds(20)) ? 0 : 1;
+            return instance.IsFirst ? 2 : instance.AskToQuit(TimeSpan.FromSeconds(20)) ? 0 : 1;
         }
 
         if (!instance.IsFirst)

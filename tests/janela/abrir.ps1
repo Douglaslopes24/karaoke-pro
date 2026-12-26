@@ -6,6 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'fotografar.ps1')
 $Programa = (Resolve-Path $Programa).Path
 New-Item -ItemType Directory -Force $Saida | Out-Null
 $dados = Join-Path ([IO.Path]::GetTempPath()) "karaokepro-janela-$PID"
@@ -16,16 +17,6 @@ function Falhar([string]$mensagem) {
     Get-ChildItem (Join-Path $dados 'registros') -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName }
     Write-Output "::error title=Janela do Windows::$mensagem"
     exit 1
-}
-
-function Fotografar([string]$nome) {
-    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-    $area = [System.Windows.Forms.SystemInformation]::VirtualScreen
-    $imagem = New-Object System.Drawing.Bitmap $area.Width, $area.Height
-    $tela = [System.Drawing.Graphics]::FromImage($imagem)
-    $tela.CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
-    $imagem.Save((Join-Path (Resolve-Path $Saida) "$nome.png"))
-    $tela.Dispose(); $imagem.Dispose()
 }
 
 $processo = Start-Process $Programa -ArgumentList $opcoes -PassThru
@@ -45,7 +36,7 @@ foreach ($i in 1..60) {
     Start-Sleep -Milliseconds 500
 }
 Start-Sleep -Seconds 2
-Fotografar 'painel'
+Fotografar $Saida 'painel'
 if (-not $conectado) { Falhar 'A janela do painel não se conectou ao servidor.' }
 
 # Segunda execução não abre outro servidor.
@@ -65,7 +56,7 @@ foreach ($i in 1..60) {
     Start-Sleep -Milliseconds 500
 }
 Start-Sleep -Seconds 2
-Fotografar 'televisao'
+Fotografar $Saida 'televisao'
 
 # O navegador interno cai no meio da festa: a televisão tem de voltar sozinha, com o servidor no ar o tempo todo.
 function Conexoes { (Get-ChildItem (Join-Path $dados 'registros') | ForEach-Object { Get-Content $_.FullName } | Select-String 'Televisão do PC conectou').Count }
@@ -77,7 +68,7 @@ foreach ($i in 1..60) {
     Start-Sleep -Milliseconds 500
 }
 Start-Sleep -Seconds 2
-Fotografar 'televisao-de-volta'
+Fotografar $Saida 'televisao-de-volta'
 if ($processo.HasExited) { Falhar 'O programa fechou junto com o navegador interno.' }
 if ($conectado -and -not $voltou) { Falhar 'A televisão não voltou depois da queda do navegador interno.' }
 

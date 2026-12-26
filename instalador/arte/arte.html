@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR">
+<!-- As imagens do assistente de instalação. Depois de mexer aqui: node instalador/arte/gerar.mjs -->
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../src/web/node_modules/@fontsource-variable/big-shoulders-display/index.css">
+<link rel="stylesheet" href="../../src/web/node_modules/@fontsource-variable/archivo/wdth.css">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: transparent; }
+
+  /* O muro onde o cartaz está colado: fundo de todas as páginas. */
+  #muro {
+    width: 596px;
+    height: 432px;
+    background:
+      repeating-linear-gradient(90deg, rgb(0 0 0 / 0.5) 0 1px, rgb(255 236 214 / 0.026) 1px 2px, transparent 2px 85px),
+      linear-gradient(180deg, #1a1613, #110e0f 70%);
+  }
+
+  /* Páginas de abertura e de fim. */
+  #cartaz { position: relative; width: 202px; height: 386px; overflow: hidden; }
+
+  .folha {
+    position: absolute;
+    left: 18px;
+    top: 26px;
+    width: 166px;
+    height: 332px;
+    padding: 21px 12px 13px;
+    display: flex;
+    flex-direction: column;
+    transform: rotate(-2.4deg);
+    color: #141013;
+    background:
+      radial-gradient(circle at 2px 2px, rgb(20 16 19 / 0.13) 0.75px, transparent 1.05px) 0 0 / 4px 4px,
+      linear-gradient(168deg, #ffcb1f 6%, #ff7a1f 52%, #f2296b 97%);
+    box-shadow: 0 7px 16px rgb(0 0 0 / 0.6), 0 1px 3px rgb(0 0 0 / 0.5);
+  }
+
+  .marca {
+    font: 700 12px/1 'Archivo Variable';
+    font-stretch: 82%;
+    padding-bottom: 7px;
+    border-bottom: 2.5px solid;
+  }
+
+  .letras {
+    display: block;
+    width: 100%;
+    margin-top: 10px;
+    font-family: 'Big Shoulders Display Variable';
+    font-weight: 900;
+    fill: #141013;
+  }
+
+  .fita {
+    position: absolute;
+    width: 50px;
+    height: 17px;
+    background: repeating-linear-gradient(90deg, #39353a 0 1.5px, #312d32 1.5px 3px);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+  }
+  .fita:first-of-type { left: -3px; top: 22px; transform: rotate(-40deg); }
+  .fita:last-of-type { right: -1px; top: 15px; transform: rotate(35deg); }
+
+  /* Canto de cima das outras páginas. */
+  #selo { width: 58px; height: 58px; padding: 5px; }
+  #selo img { width: 48px; height: 48px; border-radius: 9px; display: block; }
+</style>
+<div id="muro"></div>
+<div id="cartaz">
+  <div class="folha">
+    <p class="marca">Karaokê Pro</p>
+    <!-- Cada linha é esticada até a largura da folha, como tipo de madeira. -->
+    <svg class="letras" viewBox="0 0 142 262" aria-hidden="true">
+      <text data-top="0" data-height="70">HOJE</text>
+      <text data-top="78" data-height="92">TEM</text>
+      <text data-top="195" data-height="63">KARAOKÊ</text>
+    </svg>
+  </div>
+  <i class="fita"></i>
+  <i class="fita"></i>
+</div>
+<div id="selo"><img src="../../src/web/public/icone.svg" alt=""></div>
+<script type="module">
+  // A altura das maiúsculas e a largura do desenho mandam; o tamanho da letra é consequência.
+  await document.fonts.load('900 100px "Big Shoulders Display Variable"', 'HOJETMKARÊ');
+  const pen = document.createElement('canvas').getContext('2d');
+  pen.font = '900 100px "Big Shoulders Display Variable"';
+  for (const line of document.querySelectorAll('.letras text')) {
+    const ink = pen.measureText(line.textContent);
+    const capital = pen.measureText('H').actualBoundingBoxAscent;
+    const { top, height } = line.dataset;
+    const across = 142 / (ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight);
+    const down = height / capital;
+    line.setAttribute('transform', `translate(${ink.actualBoundingBoxLeft * across} ${Number(top) + Number(height)}) scale(${across} ${down})`);
+    line.style.fontSize = '100px';
+  }
+  document.body.dataset.pronto = '';
+</script>
+</html>
