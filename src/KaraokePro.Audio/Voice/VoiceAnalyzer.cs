@@ -61,7 +61,7 @@ public sealed class VoiceAnalyzer
     /// <param name="samples">Um canal, a 48 kHz.</param>
     /// <param name="startsAtMs">Quando a primeira amostra foi captada.</param>
     /// <param name="afterBreak">Faltou áudio antes deste bloco.</param>
-    /// <param name="isClipped">A entrada estourou neste bloco.</param>
+    /// <param name="isClipped">A entrada estourou neste bloco, ou o que chegou não é só a voz.</param>
     /// <param name="gain">O ganho que as amostras já trazem: quando ele muda, o que se aprendeu muda na mesma medida.</param>
     public void Process(ReadOnlySpan<float> samples, double startsAtMs, bool afterBreak = false, bool isClipped = false, float gain = 1)
     {

@@ -7,11 +7,20 @@ namespace KaraokePro.Core.Microphones;
 /// <param name="SpreadMs">Quanto variou de um bipe para outro.</param>
 public sealed record MeasuredDelay(string OutputId, string OutputName, double TotalMs, double SpreadMs, DateTimeOffset MeasuredAt);
 
+/// <summary>Quanto o ruído do lugar é abaixado enquanto ninguém canta no microfone.</summary>
+public enum NoiseReduction
+{
+    Off,
+    Light,
+    Strong,
+}
+
 /// <summary>Um microfone em uso: um canal de um dispositivo, com os ajustes e as medidas dele.</summary>
 public sealed record MicrophoneProfile
 {
     public const double LowestGainDb = -20;
     public const double HighestGainDb = 40;
+    public const int MostToneDb = 12;
 
     public required string Id { get; init; }
 
@@ -35,6 +44,18 @@ public sealed record MicrophoneProfile
     /// <summary>Volume da voz nas caixas, de 0 a 100.</summary>
     public int Volume { get; init; } = 75;
 
+    /// <summary>Graves da voz nas caixas, em decibéis. Como tudo o que é das caixas, não muda o que a análise ouve.</summary>
+    public int Bass { get; init; }
+
+    public int Mid { get; init; }
+
+    public int Treble { get; init; }
+
+    public NoiseReduction Noise { get; init; } = NoiseReduction.Light;
+
+    /// <summary>Quanto desta voz vai para o eco e o reverb, de 0 a 100.</summary>
+    public int Effects { get; init; } = 100;
+
     /// <summary>De quem é: quando essa pessoa canta, usa este.</summary>
     public long? ParticipantId { get; init; }
 
@@ -44,6 +65,7 @@ public sealed record MicrophoneProfile
     public bool Equals(MicrophoneProfile? other) => other is not null
         && (Id, Name, DeviceId, DeviceName, Channel, Exclusive) == (other.Id, other.Name, other.DeviceId, other.DeviceName, other.Channel, other.Exclusive)
         && (GainDb, Monitor, Volume, ParticipantId) == (other.GainDb, other.Monitor, other.Volume, other.ParticipantId)
+        && (Bass, Mid, Treble, Noise, Effects) == (other.Bass, other.Mid, other.Treble, other.Noise, other.Effects)
         && Delays.SequenceEqual(other.Delays);
 
     public override int GetHashCode() => HashCode.Combine(Id, DeviceId, Channel);
@@ -70,6 +92,11 @@ public sealed record MicrophoneSettings : ISettingsSection<MicrophoneSettings>
                 Channel = Math.Clamp(m.Channel, 0, 63),
                 GainDb = double.IsFinite(m.GainDb) ? Math.Clamp(m.GainDb, MicrophoneProfile.LowestGainDb, MicrophoneProfile.HighestGainDb) : 0,
                 Volume = Math.Clamp(m.Volume, 0, 100),
+                Bass = Tone(m.Bass),
+                Mid = Tone(m.Mid),
+                Treble = Tone(m.Treble),
+                Noise = Enum.IsDefined(m.Noise) ? m.Noise : NoiseReduction.Light,
+                Effects = Math.Clamp(m.Effects, 0, 100),
                 Delays = [.. (m.Delays ?? []).DistinctBy(d => d.OutputId).Take(12)],
             })],
     };
@@ -78,6 +105,8 @@ public sealed record MicrophoneSettings : ISettingsSection<MicrophoneSettings>
     public bool Equals(MicrophoneSettings? other) => other is not null && Microphones.SequenceEqual(other.Microphones);
 
     public override int GetHashCode() => Microphones.Count;
+
+    private static int Tone(int db) => Math.Clamp(db, -MicrophoneProfile.MostToneDb, MicrophoneProfile.MostToneDb);
 
     private static string? Clean(string? text, int length)
     {

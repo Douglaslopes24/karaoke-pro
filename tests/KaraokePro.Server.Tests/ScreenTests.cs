@@ -60,7 +60,7 @@ public sealed class ScreenTests(SampleVideos videos) : IClassFixture<SampleVideo
         SampleFiles.Wav(Path.Combine(music, "Duda - Imagens.wav"), 20);
         await File.WriteAllBytesAsync(Path.Combine(music, "Duda - Imagens.cdg"), new byte[24 * 300]);
 
-        _sound = new VirtualBackend(_clock);
+        _sound = new VirtualBackend(_clock) { Record = true };
         _sound.Add("caixa", isDefault: true);
         _server = await TestServer.StartAsync(_folder, configure: services =>
         {
@@ -206,6 +206,28 @@ public sealed class ScreenTests(SampleVideos videos) : IClassFixture<SampleVideo
         await panel.PatchAsync("/api/settings/screen", new { lyricsSize = 500, margin = 3, pictureLagMs = 80 });
         var screen = await socket.StateAsync("screen", s => s.GetProperty("margin").GetInt32() == 3);
         Assert.Equal((130, 80), (screen.GetProperty("lyricsSize").GetInt32(), screen.GetProperty("pictureLagMs").GetInt32()));
+    }
+
+    [Fact]
+    public async Task Teste_de_imagem_e_som_pisca_e_estala_e_para_quando_alguem_vai_cantar()
+    {
+        await using var socket = await _tv.ConnectAsync("screen");
+        Assert.False((await socket.StateAsync("screen")).GetProperty("syncTest").GetBoolean());
+        await _tablet.PutAsync("/api/screen/sync-test", new { enabled = true }, HttpStatusCode.Forbidden);
+        using var panel = await _server.PairAsync(DeviceRole.Admin, "Painel", DeviceKind.Computer);
+        await panel.PutAsync("/api/screen/sync-test", new { enabled = true });
+        await socket.StateAsync("screen", s => s.GetProperty("syncTest").GetBoolean());
+        _sound.Advance(2500);
+        Assert.InRange(_sound.Outputs[0].Recording[^200_000..].Max(), 0.05, 1);
+
+        await PlayAsync("Letra");
+        await socket.StateAsync("screen", s => !s.GetProperty("syncTest").GetBoolean());
+        await panel.PutAsync("/api/screen/sync-test", new { enabled = true }, HttpStatusCode.Conflict);
+        await _tablet.PostAsync("/api/stage/stop");
+        await UntilStageAsync(s => s.Phase == StagePhase.Idle);
+        await panel.PutAsync("/api/screen/sync-test", new { enabled = true });
+        await panel.PutAsync("/api/screen/sync-test", new { enabled = false });
+        await socket.StateAsync("screen", s => !s.GetProperty("syncTest").GetBoolean());
     }
 
     private SongSummary Song(string title) => _server.Get<SongRepository>().Search(new SongQuery()).Items.Single(s => s.Title == title);

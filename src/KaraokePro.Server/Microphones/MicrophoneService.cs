@@ -40,6 +40,7 @@ public sealed class MicrophoneService : BackgroundService
         [
             nameof(MicrophoneProfile.Name), nameof(MicrophoneProfile.DeviceId), nameof(MicrophoneProfile.Channel), nameof(MicrophoneProfile.Exclusive),
             nameof(MicrophoneProfile.GainDb), nameof(MicrophoneProfile.Monitor), nameof(MicrophoneProfile.Volume), nameof(MicrophoneProfile.ParticipantId),
+            nameof(MicrophoneProfile.Bass), nameof(MicrophoneProfile.Mid), nameof(MicrophoneProfile.Treble), nameof(MicrophoneProfile.Noise), nameof(MicrophoneProfile.Effects),
         ],
         StringComparer.OrdinalIgnoreCase);
 
@@ -67,6 +68,7 @@ public sealed class MicrophoneService : BackgroundService
         MicrophoneBank bank,
         IAudioBackend backend,
         AudioOutput output,
+        VoiceBus voices,
         StageService stage,
         ParticipantRepository people,
         IMonotonicClock clock,
@@ -89,11 +91,11 @@ public sealed class MicrophoneService : BackgroundService
         {
             if (isNew)
             {
-                output.Attach(microphone.Monitor);
+                voices.Add(microphone.Monitor);
             }
             else
             {
-                output.Detach(microphone.Monitor);
+                voices.Remove(microphone.Monitor);
             }
         };
         bank.StatusChanged += () =>
@@ -340,7 +342,8 @@ public sealed class MicrophoneService : BackgroundService
             }
 
             var reading = microphone.Read();
-            if (health.Check(reading, microphone.Load, microphone.DroppedBlocks, microphone.Breaks, _clock.NowMs) is { } warning)
+            var howl = microphone.Monitor.Howl.State;
+            if (health.Check(reading, howl, microphone.Load, microphone.DroppedBlocks, microphone.Breaks, _clock.NowMs) is { } warning)
             {
                 warnings[id] = warning;
             }
@@ -359,6 +362,9 @@ public sealed class MicrophoneService : BackgroundService
                 // Quanto a nota sustentada balança: é a firmeza da voz.
                 wobble = reading.Note is { } held ? Math.Round(held.WobbleCents) : (double?)null,
                 load = Math.Round(microphone.Load, 3),
+                // As frequências cortadas nas caixas porque apitavam, e o quanto a voz foi abaixada por causa disso.
+                cuts = howl.Cuts,
+                loweredDb = howl.LoweredDb,
             });
         }
 
@@ -382,6 +388,7 @@ public sealed class MicrophoneService : BackgroundService
     {
         lock (_applying)
         {
+            // Durante a medição os bipes não podem voltar às caixas pelo microfone.
             var isCalibrating = _calibration is not null;
             _bank.Arrange([.. Profiles().Select(p => new MicrophoneSetup(
                 p.Id,
@@ -389,10 +396,9 @@ public sealed class MicrophoneService : BackgroundService
                 p.DeviceName,
                 p.Channel,
                 (float)Math.Pow(10, p.GainDb / 20),
-                // Durante a medição os bipes não podem voltar às caixas pelo microfone.
-                p.Monitor && !isCalibrating ? (float)Math.Pow(p.Volume / 100.0, 2) : 0,
                 Math.Max(0, (DelayMs(p.Id) ?? 0) - EchoMarginMs),
-                p.Exclusive))]);
+                p.Exclusive,
+                p.Monitor && !isCalibrating ? new VoiceSound(StageTopics.ToLinear(p.Volume), p.Bass, p.Mid, p.Treble, p.Noise, p.Effects / 100f) : null))]);
         }
 
         Follow();
@@ -471,6 +477,11 @@ public sealed class MicrophoneService : BackgroundService
             gainDb = p.GainDb,
             monitor = p.Monitor,
             volume = p.Volume,
+            bass = p.Bass,
+            mid = p.Mid,
+            treble = p.Treble,
+            noise = p.Noise,
+            effects = p.Effects,
             participantId = p.ParticipantId,
             state = status?.State ?? MicrophoneState.Idle,
             problem = status?.Problem ?? _warnings.GetValueOrDefault(p.Id),

@@ -76,7 +76,7 @@ public sealed class Microphone : IDisposable
 
     public string Id { get; }
 
-    /// <summary>A voz nas caixas; precisa ser ligada à saída.</summary>
+    /// <summary>A voz nas caixas; precisa entrar num <see cref="VoiceBus"/>.</summary>
     public VoiceMonitor Monitor { get; } = new();
 
     /// <summary>Amplificação linear, antes de tudo.</summary>
@@ -187,7 +187,7 @@ public sealed class Microphone : IDisposable
             var gain = _gain;
             var isClipped = Measure(interleaved, channels, channel, done, part, capturedAtMs, gain);
             Monitor.Push(part, frames);
-            if (!_queue.Write(part, capturedAtMs + (done / AudioFormat.FramesPerMs), afterBreak && done == 0, isClipped, gain))
+            if (!_queue.Write(part, capturedAtMs + (done / AudioFormat.FramesPerMs), afterBreak && done == 0, isClipped || Monitor.Howl.IsHowling, gain))
             {
                 Interlocked.Increment(ref _droppedBlocks);
             }
@@ -199,7 +199,7 @@ public sealed class Microphone : IDisposable
         var (peak, sum, loud) = (0f, 0f, 0);
         for (var i = 0; i < part.Length; i++)
         {
-            var raw = interleaved[((first + i) * channels) + channel];
+            var raw = AudioFormat.Sane(interleaved[((first + i) * channels) + channel]);
             var size = Math.Abs(raw);
             peak = Math.Max(peak, size);
 

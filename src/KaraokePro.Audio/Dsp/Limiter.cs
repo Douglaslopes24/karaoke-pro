@@ -20,6 +20,7 @@ public sealed class Limiter
     private int _head;
     private int _count;
     private float _envelope = 1;
+    private float _least = 1;
     private double _sum = Look;
 
     public Limiter(float ceiling = 0.97f, double releaseMs = 150)
@@ -29,8 +30,13 @@ public sealed class Limiter
         Array.Fill(_average, 1);
     }
 
-    /// <summary>Quanto o volume está sendo reduzido agora: 1 é nada.</summary>
-    public float Reduction { get; private set; } = 1;
+    /// <summary>O quanto o volume chegou a ser reduzido desde a última leitura: 1 é nada.</summary>
+    public float TakeReduction()
+    {
+        var least = _least;
+        _least = 1;
+        return least;
+    }
 
     public void Process(Span<float> stereo)
     {
@@ -55,7 +61,7 @@ public sealed class Limiter
             (_delay[slot * 2], _delay[(slot * 2) + 1]) = (stereo[i], stereo[i + 1]);
             stereo[i] = Math.Clamp(left * gain, -1, 1);
             stereo[i + 1] = Math.Clamp(right * gain, -1, 1);
-            Reduction = gain;
+            _least = Math.Min(_least, gain);
             _frame++;
         }
     }

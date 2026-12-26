@@ -1,4 +1,5 @@
 using KaraokePro.Audio.Devices;
+using KaraokePro.Audio.Dsp;
 using KaraokePro.Audio.Playback;
 using KaraokePro.Core.Media;
 
@@ -54,6 +55,34 @@ internal sealed class CountingSound(double seconds) : ISongSound
     }
 }
 
+/// <summary>Uma música feita de amostras prontas, a 24 kHz.</summary>
+internal sealed class PlainSound(float[] mono) : ISongSound
+{
+    public IAudioSource Open(double startMs) => new Source(mono, (int)(startMs * AudioFormat.FramesPerMs));
+
+    private sealed class Source(float[] mono, int frame) : IAudioSource
+    {
+        private int _frame = frame;
+
+        public int Read(Span<float> stereo)
+        {
+            var count = Math.Clamp((mono.Length * 2) - 2 - _frame, 0, stereo.Length / 2);
+            for (var i = 0; i < count; i++)
+            {
+                var at = _frame + i;
+                stereo[i * 2] = stereo[(i * 2) + 1] = at % 2 == 0 ? mono[at / 2] : (mono[at / 2] + mono[(at / 2) + 1]) / 2;
+            }
+
+            _frame += count;
+            return count;
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}
+
 internal static class Signal
 {
     public static MediaTools Tools { get; } = MediaTools.Locate();
@@ -95,6 +124,19 @@ internal static class Signal
         }
 
         return Math.Sqrt(sum / Math.Max(1, samples.Length));
+    }
+
+    /// <summary>O que há acima de 6 kHz. Um estalo é som em todas as frequências; um tom grave limpo não põe nada aí.</summary>
+    public static float[] Clicks(ReadOnlySpan<float> samples)
+    {
+        var (first, second) = (new Biquad(BiquadCoefficients.HighPass(AudioFormat.SampleRate, 6000)), new Biquad(BiquadCoefficients.HighPass(AudioFormat.SampleRate, 6000)));
+        var clicks = new float[samples.Length];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            clicks[i] = (float)Math.Abs(second.Process(first.Process(samples[i])));
+        }
+
+        return clicks;
     }
 
     /// <summary>Frequência de um tom puro, pela contagem de voltas pelo zero.</summary>

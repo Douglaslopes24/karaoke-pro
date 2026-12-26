@@ -8,7 +8,7 @@ public enum SampleFlags : byte
     /// <summary>Alguém está cantando ou falando neste microfone.</summary>
     Voice = 1,
 
-    /// <summary>A entrada estourou: o som chegou deformado.</summary>
+    /// <summary>A entrada estourou, ou a microfonia soava junto: não se ouve só a voz.</summary>
     Clipped = 2,
 
     /// <summary>Antes desta medida faltou áudio.</summary>

@@ -21,8 +21,10 @@ internal static class SettingsApi
         Section<ServerSettings>(app, DeviceRole.Admin, except: nameof(ServerSettings.Pin));
         Section<DesktopSettings>(app, DeviceRole.Admin);
         Section<ScreenSettings>(app, DeviceRole.Admin);
+        Section<SetupSettings>(app, DeviceRole.Admin);
         Section<StageSettings>(app, DeviceRole.Operator);
         Section<ScoringSettings>(app, DeviceRole.Operator);
+        Section<MixSettings>(app, DeviceRole.Operator);
         Section<SoundSettings>(app, DeviceRole.Admin, complete: (sound, services) => sound with
         {
             // O nome fica guardado para dizer qual saída falta quando ela não estiver ligada.

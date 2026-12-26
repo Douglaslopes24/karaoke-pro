@@ -4,10 +4,10 @@ using KaraokePro.Core.Time;
 
 namespace KaraokePro.Audio.Playback;
 
-/// <summary>Uma fonte que soma o próprio som ao da saída.</summary>
+/// <summary>Uma etapa da saída: soma o próprio som ao bloco, ou trata o que as anteriores já puseram nele.</summary>
 public interface IMixerInput
 {
-    /// <summary>Soma quadros ao bloco. Corre na linha do áudio: não espera, não aloca, não trava.</summary>
+    /// <summary>Corre na linha do áudio: não espera, não aloca, não trava.</summary>
     void Mix(Span<float> stereo, double playsAtMs);
 }
 
@@ -342,6 +342,11 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
                     if (frames == 0)
                     {
                         break;
+                    }
+
+                    foreach (ref var sample in chunk.AsSpan(0, frames * 2))
+                    {
+                        sample = AudioFormat.Sane(sample);
                     }
 
                     ReadOnlySpan<float> samples = chunk.AsSpan(0, frames * 2);

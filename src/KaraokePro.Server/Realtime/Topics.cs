@@ -25,10 +25,13 @@ public static class Topics
     /// <summary>Quem está no palco, o ponto da música e a contagem para a próxima.</summary>
     public const string Stage = "stage";
 
-    /// <summary>Volumes e saída de som em uso.</summary>
+    /// <summary>Volumes, tom da música, efeitos das vozes e saída de som em uso.</summary>
     public const string Sound = "sound";
 
-    /// <summary>Ajustes da televisão: tamanho da letra, borda e atraso da imagem.</summary>
+    /// <summary>O nível do que sai nas caixas, vinte vezes por segundo. Operadores.</summary>
+    public const string OutputLevel = "output-level";
+
+    /// <summary>Ajustes da televisão: tamanho da letra, borda e atraso da imagem; e se o teste de imagem e som está no ar.</summary>
     public const string Screen = "screen";
 
     /// <summary>Pastas da biblioteca e andamento da leitura. Administradores.</summary>

@@ -71,6 +71,9 @@ public abstract class SimulatedRoom : IAsyncLifetime
 
     protected IReadOnlyList<string?> OnStage() => Server.Get<MicrophoneService>().OnStage!.Microphones;
 
+    /// <summary>O mais forte que saiu na caixa há pouco.</summary>
+    protected float PeakOfLast(int ms) => Sound.Outputs[0].Recording.AsSpan()[^(ms * 96)..].ToArray().Max(Math.Abs);
+
     protected long SongId(string title) => Server.Get<SongRepository>().Search(new SongQuery { Limit = 100 }).Items.Single(s => s.Title == title).Id;
 
     /// <summary>Cadastra um canal de um dispositivo já ligado.</summary>

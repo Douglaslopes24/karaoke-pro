@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace KaraokePro.Audio.Dsp;
 
 /// <summary>Coeficientes de um filtro de segunda ordem, já divididos por a0.</summary>
@@ -27,6 +29,13 @@ public readonly record struct BiquadCoefficients(double B0, double B1, double B2
     public static BiquadCoefficients LowShelf(double rate, double hertz, double gainDb) => Shelf(rate, hertz, gainDb, isLow: true);
 
     public static BiquadCoefficients HighShelf(double rate, double hertz, double gainDb) => Shelf(rate, hertz, gainDb, isLow: false);
+
+    /// <summary>Quanto o filtro sobe ou desce uma frequência, em decibéis.</summary>
+    public double ResponseDb(double rate, double hertz)
+    {
+        var z = Complex.FromPolarCoordinates(1, -2 * Math.PI * hertz / rate);
+        return 20 * Math.Log10(Complex.Abs((B0 + (z * (B1 + (z * B2)))) / (1 + (z * (A1 + (z * A2))))) + 1e-12);
+    }
 
     private static BiquadCoefficients Shelf(double rate, double hertz, double gainDb, bool isLow)
     {
@@ -68,6 +77,9 @@ public struct Biquad(BiquadCoefficients coefficients)
         _z2 = (c.B2 * x) - (c.A2 * y);
         return y;
     }
+
+    /// <summary>Sem entrada, a saída já é silêncio.</summary>
+    public readonly bool IsAtRest => Math.Abs(_z1) < 1e-7 && Math.Abs(_z2) < 1e-7;
 
     public void Reset() => (_z1, _z2) = (0, 0);
 }

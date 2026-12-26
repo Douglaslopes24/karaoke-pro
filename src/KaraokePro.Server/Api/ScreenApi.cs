@@ -28,6 +28,25 @@ internal static class ScreenApi
             return Results.NoContent();
         }).RequireRole(DeviceRole.Admin, allowDisplay: true);
 
+        app.MapPut("/api/screen/sync-test", (SwitchBody body, SyncTest test) =>
+        {
+            if (!body.Enabled)
+            {
+                test.Stop();
+                return Results.NoContent();
+            }
+
+            try
+            {
+                test.Start();
+                return Results.NoContent();
+            }
+            catch (StageException error)
+            {
+                return ApiErrors.Conflict(error.Message);
+            }
+        }).RequireRole(DeviceRole.Admin);
+
         app.MapGet("/api/screen/wall", (SongRepository songs) =>
         {
             // Os cartazes da tela de espera: os mais cantados da casa e os que chegaram por último.

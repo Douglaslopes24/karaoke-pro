@@ -149,7 +149,7 @@ public sealed class CaptureTests : IDisposable
     {
         var voice = new SungVoice(new Sung(Start, Start + 60_000, 60));
         _room.Backend.AddMicrophone("usb", new VirtualSound((ms, _) => voice.At(ms)));
-        _room.Use(new MicrophoneSetup("m1", "usb", "usb", MonitorGain: 0.5f));
+        _room.Use(new MicrophoneSetup("m1", "usb", "usb", Speakers: new VoiceSound(0.5f)));
         _room.UntilListening("m1");
         await _room.Player.LoadAsync(new CountingSound(60));
         _room.Player.Play();
@@ -292,13 +292,13 @@ public sealed class CaptureTests : IDisposable
     [Fact]
     public void Voz_nas_caixas_sai_inteira_e_com_pouco_atraso()
     {
-        // Um som que nunca se repete: só coincide consigo mesmo no atraso certo.
+        // Um som que nunca se repete: só coincide consigo mesmo no atraso certo. É baixo o bastante para o
+        // nivelador, que segura os gritos, não ter o que fazer.
         var random = new Random(2);
         var parts = Enumerable.Range(0, 24).Select(_ => (Turns: random.Next(200, 3000) + random.NextDouble(), Phase: random.NextDouble())).ToArray();
-        double Sound(double ms) => parts.Sum(p => 0.02 * Math.Sin(Math.Tau * ((p.Turns * ms / 1000) + p.Phase)));
+        double Sound(double ms) => parts.Sum(p => 0.003 * Math.Sin(Math.Tau * ((p.Turns * ms / 1000) + p.Phase)));
         _room.Backend.AddMicrophone("usb", new VirtualSound((ms, _) => Sound(ms)), sampleRate: 44_100);
-        _room.Use(new MicrophoneSetup("m1", "usb", "usb", MonitorGain: 1));
-        _room.Output.Attach(_room.Bank["m1"]!.Monitor);
+        _room.Use(new MicrophoneSetup("m1", "usb", "usb", Speakers: new VoiceSound(1)));
         _room.UntilListening("m1");
         _room.Advance(3000);
 
@@ -323,9 +323,9 @@ public sealed class CaptureTests : IDisposable
     [InlineData(-150)]
     public void Relogios_diferentes_nao_fazem_a_voz_falhar_nem_atrasar(double partsPerMillion)
     {
-        var monitor = new VoiceMonitor { Gain = 1 };
+        var monitor = new VoiceMonitor { Sound = new VoiceSound(1) };
         var (sent, holes, waits) = (0.0, 0, new List<double>());
-        var stereo = new float[960];
+        var (voice, effects) = (new float[480], new float[480]);
         for (var block = 0; block < 6000; block++)
         {
             // O microfone entrega um pouco mais, ou menos, do que a caixa gasta.
@@ -337,9 +337,9 @@ public sealed class CaptureTests : IDisposable
                 monitor.Push(part, input.Length);
             }
 
-            Array.Clear(stereo);
-            monitor.Mix(stereo, block * 10);
-            holes += block > 20 && stereo.Chunk(192).Any(c => c.All(v => Math.Abs(v) < 1e-4)) ? 1 : 0;
+            Array.Clear(voice);
+            monitor.Mix(voice, effects);
+            holes += block > 20 && voice.Chunk(96).Any(c => c.All(v => Math.Abs(v) < 1e-4)) ? 1 : 0;
             if (block > 500)
             {
                 waits.Add(monitor.WaitMs);
@@ -380,33 +380,5 @@ public sealed class CaptureTests : IDisposable
         Assert.Equal(0, holes);
         Assert.Equal(lengthMs, _room.Player.PositionAt(end).Ms, 150.0);
         Assert.NotEmpty(output.Recording);
-    }
-
-    private sealed class PlainSound(float[] mono) : Playback.ISongSound
-    {
-        public Playback.IAudioSource Open(double startMs) => new Source(mono, (int)(startMs * AudioFormat.FramesPerMs));
-
-        private sealed class Source(float[] mono, int frame) : Playback.IAudioSource
-        {
-            private int _frame = frame;
-
-            public int Read(Span<float> stereo)
-            {
-                // A música de teste está a 24 kHz.
-                var count = Math.Clamp((mono.Length * 2) - 2 - _frame, 0, stereo.Length / 2);
-                for (var i = 0; i < count; i++)
-                {
-                    var at = _frame + i;
-                    stereo[i * 2] = stereo[(i * 2) + 1] = at % 2 == 0 ? mono[at / 2] : (mono[at / 2] + mono[(at / 2) + 1]) / 2;
-                }
-
-                _frame += count;
-                return count;
-            }
-
-            public void Dispose()
-            {
-            }
-        }
     }
 }

@@ -1,3 +1,4 @@
+using KaraokePro.Audio.Capture;
 using KaraokePro.Audio.Devices;
 using KaraokePro.Audio.Playback;
 using KaraokePro.Core.Devices;
@@ -14,14 +15,29 @@ public sealed class StageTopics
 {
     private readonly SettingsStore _settings;
     private readonly AudioOutput _output;
+    private readonly MusicTone _tone;
+    private readonly VoiceBus _voices;
     private readonly GuideVolume _guide;
     private readonly LibraryService _library;
     private readonly IAudioBackend _backend;
 
-    public StageTopics(RealtimeHub hub, StageService stage, AudioOutput output, GuideVolume guide, IAudioBackend backend, LibraryService library, VideoStore videos, SettingsStore settings)
+    public StageTopics(
+        RealtimeHub hub,
+        StageService stage,
+        AudioOutput output,
+        MusicTone tone,
+        VoiceBus voices,
+        GuideVolume guide,
+        SyncTest syncTest,
+        IAudioBackend backend,
+        LibraryService library,
+        VideoStore videos,
+        SettingsStore settings)
     {
         _settings = settings;
         _output = output;
+        _tone = tone;
+        _voices = voices;
         _guide = guide;
         _backend = backend;
         _library = library;
@@ -30,19 +46,24 @@ public sealed class StageTopics
         var admin = new AccessRule(DeviceRole.Admin, AllowDisplay: false);
         hub.DefineTopic(Topics.Stage, anyone, () => stage.State);
         hub.DefineTopic(Topics.Sound, anyone, Sound);
-        hub.DefineTopic(Topics.Screen, anyone, () => settings.Get<ScreenSettings>());
+        hub.DefineTopic(Topics.Screen, anyone, () =>
+        {
+            var screen = settings.Get<ScreenSettings>();
+            return new { screen.LyricsSize, screen.Margin, screen.PictureLagMs, syncTest = syncTest.IsOn };
+        });
         hub.DefineTopic(Topics.Import, admin, Import);
         hub.DefineTopic(Topics.AudioDevices, admin, AudioDevices);
 
         stage.StateChanged += () => hub.PublishLive(Topics.Stage, stage.Announce());
         stage.SongFailed += (item, message) => hub.Notify(Topics.Stage, "song-failed", new { title = item.Song.Title, message });
         videos.Finished += () => hub.Notify(Topics.Stage, "sheet-changed", new { });
+        syncTest.Changed += () => hub.Publish(Topics.Screen);
         output.StatusChanged += () => hub.Publish(Topics.Sound);
         backend.DevicesChanged += () => hub.Publish(Topics.AudioDevices);
         library.StateChanged += () => hub.Publish(Topics.Import);
         settings.Changed += section =>
         {
-            if (section == SoundSettings.SectionName)
+            if (section == SoundSettings.SectionName || section == MixSettings.SectionName)
             {
                 Apply();
                 hub.Publish(Topics.Sound);
@@ -68,6 +89,7 @@ public sealed class StageTopics
         {
             musicVolume = settings.MusicVolume,
             guideVolume = settings.GuideVolume,
+            mix = _settings.Get<MixSettings>(),
             device = status.Device?.Name,
             connection = status.Device?.Connection,
             exclusive = status.IsExclusive,
@@ -89,10 +111,17 @@ public sealed class StageTopics
 
     internal static OutputChoice ToChoice(SoundSettings s) => new(s.OutputDevice, s.OutputName, s.Exclusive, s.BufferMs, s.OutputDelayMs);
 
+    /// <summary>De um volume de 0 a 100, em passos que o ouvido percebe como iguais, para o que multiplica o som.</summary>
+    internal static float ToLinear(int volume) => (float)Math.Pow(volume / 100.0, 2);
+
     private void Apply()
     {
         var settings = _settings.Get<SoundSettings>();
         _output.Choose(ToChoice(settings));
         _guide.Value = settings.GuideVolume / 100f;
+
+        var mix = _settings.Get<MixSettings>();
+        _tone.Set(mix.Bass, mix.Treble, [.. mix.Equalizer.Select(db => (double)db)]);
+        _voices.Set(new Ambience(ToLinear(mix.Echo), mix.EchoMs, mix.EchoRepeats / 100f, ToLinear(mix.Reverb), mix.ReverbSeconds), mix.CutsHowl);
     }
 }

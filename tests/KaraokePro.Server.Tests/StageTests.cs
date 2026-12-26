@@ -255,6 +255,32 @@ public sealed class StageTests : IAsyncLifetime
         Assert.Equal(loud / 4, PeakOfLast(500), loud * 0.02);
     }
 
+    [Fact]
+    public async Task Tom_da_musica_chega_na_caixa_e_o_medidor_mostra_quanto_sai()
+    {
+        using var guest = await _server.PairAsync(DeviceRole.Guest, "Convidado", DeviceKind.Phone);
+        await using var screen = await guest.ConnectAsync("sound", "output-level");
+        await using var desk = await _tablet.ConnectAsync("output-level");
+        await guest.PatchAsync("/api/settings/mix", new { bass = 6 }, HttpStatusCode.Forbidden);
+        await AddAsync("Primeira");
+        await _tablet.PostAsync("/api/stage/play");
+        await PlayingAsync("Primeira");
+        await AdvanceAsync(1000);
+        var flat = PeakOfLast(500);
+        var level = await desk.StateAsync("output-level", s => s.ValueKind == JsonValueKind.Object && s.GetProperty("peakDb").GetDouble() > -60);
+        Assert.Equal(20 * Math.Log10(flat), level.GetProperty("peakDb").GetDouble(), 1.0);
+
+        // A música é um tom de 300 Hz, entre a segunda e a terceira faixa.
+        await _tablet.PatchAsync("/api/settings/mix", new { equalizer = new[] { 0, -12, -12, 0, 0, 0, 0 } });
+        var mix = (await screen.StateAsync("sound", s => s.GetProperty("mix").GetProperty("equalizer")[1].GetInt32() == -12)).GetProperty("mix");
+        Assert.Equal((0, 35), (mix.GetProperty("bass").GetInt32(), mix.GetProperty("echo").GetInt32()));
+        await AdvanceAsync(1000);
+        Assert.InRange(PeakOfLast(500), flat * 0.1, flat * 0.5);
+
+        // Convidado não recebe o medidor: a tela dele não o mostra.
+        Assert.DoesNotContain(screen.Received, m => m.GetProperty("t").GetString() == "state" && m.GetProperty("topic").GetString() == "output-level");
+    }
+
     private StageState Stage => _server.Get<StageService>().State;
 
     private IReadOnlyList<SongSummary> Songs() => _server.Get<SongRepository>().Search(new SongQuery()).Items;

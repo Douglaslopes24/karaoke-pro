@@ -96,7 +96,91 @@ public sealed class OutputTests : IDisposable
         Assert.Equal(170 + Limiter.DelayMs, heard.FirstMs, 0.001);
     }
 
+    [Fact]
+    public async Task Medidor_mostra_o_pico_e_quanto_a_protecao_segurou()
+    {
+        _backend.Add("caixa", isDefault: true);
+        using var output = Open();
+        using var player = new SongPlayer(_clock);
+        output.Attach(player);
+        Until(() => output.Status.Device is not null);
+        await player.LoadAsync(new PlainSound([.. Enumerable.Range(0, 24_000 * 4).Select(i => (float)(0.25 * Math.Sin(i * 0.1)))]));
+        player.Play();
+        _backend.Advance(1000);
+        output.TakeLevel();
+        _backend.Advance(500);
+        var quiet = output.TakeLevel();
+        Assert.Equal((-12, 0), (Math.Round(quiet.PeakDb), Math.Round(quiet.HeldDb, 1)));
+
+        // Quatro vezes mais alto estouraria: a proteção segura no teto e o medidor conta quanto.
+        var loud = new Louder();
+        output.Attach(loud);
+        _backend.Advance(500);
+        var held = output.TakeLevel();
+        Assert.Equal(-0.3, held.PeakDb, 0.05);
+        Assert.Equal(6.3, held.HeldDb, 0.3);
+
+        output.Detach(loud);
+        _backend.Advance(1500);
+        output.TakeLevel();
+        _backend.Advance(200);
+        Assert.InRange(output.TakeLevel().HeldDb, 0, 0.1);
+    }
+
+    [Fact]
+    public void Estalos_do_teste_soam_nos_segundos_inteiros_do_relogio()
+    {
+        _backend.Add("tv", isDefault: true);
+        using var output = Open(new OutputChoice(BufferMs: 20, DelayMs: 150));
+        output.Attach(new SyncClicks());
+        Until(() => output.Status.Device is not null);
+        _backend.Advance(4000);
+
+        // O instante em que cada estalo é ouvido, contando o atraso da televisão.
+        var (startMs, heard) = (_backend.Outputs[0].RecordingStartMs, _backend.Outputs[0].Recording);
+        var clicks = new List<double>();
+        for (var i = 0; i < heard.Length; i += 2)
+        {
+            var ms = startMs + (i / 96.0) + 150;
+            if (Math.Abs(heard[i]) > 0.02 && (clicks.Count == 0 || ms - clicks[^1] > 500))
+            {
+                clicks.Add(ms);
+            }
+        }
+
+        Assert.InRange(clicks.Count, 3, 5);
+        Assert.All(clicks, ms => Assert.InRange(ms - (Math.Round(ms / 1000) * 1000), 0, 0.3));
+    }
+
+    [Fact]
+    public void Hora_do_bloco_que_oscila_nao_repete_nem_corta_o_estalo()
+    {
+        var (clicks, random, heard) = (new SyncClicks(), new Random(4), new List<float>());
+        for (var block = 0; block < 500; block++)
+        {
+            var stereo = new float[960];
+            clicks.Mix(stereo, 7000 + (block * 10) + (random.NextDouble() * 0.6) - 0.3);
+            heard.AddRange(Signal.Left(stereo));
+        }
+
+        // Quatro estalos inteiros, todos com a mesma energia.
+        var energies = Enumerable.Range(1, 4).Select(n => Signal.Rms(heard.GetRange((n * 48_000) - 480, 4800).ToArray())).ToArray();
+        Assert.All(energies, e => Assert.Equal(energies[0], e, energies[0] * 0.01));
+        Assert.Equal(energies[0], Signal.Rms(heard.ToArray()) * Math.Sqrt(heard.Count / 4800.0 / 4), energies[0] * 0.01);
+    }
+
     public void Dispose() => _backend.Dispose();
+
+    private sealed class Louder : IMixerInput
+    {
+        public void Mix(Span<float> stereo, double playsAtMs)
+        {
+            foreach (ref var sample in stereo)
+            {
+                sample *= 8;
+            }
+        }
+    }
 
     private AudioOutput Open(OutputChoice? choice = null) => new(_backend, choice ?? new OutputChoice(), NullLogger<AudioOutput>.Instance);
 

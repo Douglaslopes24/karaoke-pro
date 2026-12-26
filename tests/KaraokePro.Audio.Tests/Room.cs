@@ -19,8 +19,21 @@ internal sealed class Room : IDisposable
         Output = new AudioOutput(Backend, new OutputChoice(), NullLogger<AudioOutput>.Instance);
         Player = new SongPlayer(Clock);
         Output.Attach(Player);
+        Output.Attach(Tone);
         Output.Attach(Music);
+        Output.Attach(Voices);
         Bank = new MicrophoneBank(Backend, Clock, Music, NullLogger<MicrophoneBank>.Instance);
+        Bank.MicrophoneChanged += (microphone, isNew) =>
+        {
+            if (isNew)
+            {
+                Voices.Add(microphone.Monitor);
+            }
+            else
+            {
+                Voices.Remove(microphone.Monitor);
+            }
+        };
         Until(() => Output.Status.Device is not null, "a saída");
     }
 
@@ -32,7 +45,11 @@ internal sealed class Room : IDisposable
 
     public SongPlayer Player { get; }
 
+    public MusicTone Tone { get; } = new();
+
     public EchoReference Music { get; } = new();
+
+    public VoiceBus Voices { get; } = new();
 
     public MicrophoneBank Bank { get; }
 

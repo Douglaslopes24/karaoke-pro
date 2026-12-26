@@ -105,7 +105,7 @@ Os medidores ao vivo vêm no tópico `meters`, só enquanto alguém assina.
 | --- | --- | --- |
 | `GET /api/microphones` | convidado, TV | o mesmo que o tópico |
 | `POST /api/microphones` | administrador | cadastra um canal de uma entrada: `{ deviceId, channel, name }`, canal a partir de zero |
-| `PATCH /api/microphones/{id}` | operador | só os campos que mudam: `name`, `gainDb`, `monitor`, `volume`, `participantId`; `deviceId`, `channel` e `exclusive`, só administrador |
+| `PATCH /api/microphones/{id}` | operador | só os campos que mudam: `name`, `gainDb`, `monitor`, `volume`, `bass`, `mid`, `treble`, `noise` (`off`, `light`, `strong`), `effects`, `participantId`; `deviceId`, `channel` e `exclusive`, só administrador |
 | `DELETE /api/microphones/{id}` | administrador | retira |
 | `POST /api/microphones/{id}/calibration` | operador | toca bipes por uns 5 segundos (10 se eles discordarem e for preciso repetir) e devolve `{ outputId, outputName, totalMs, spreadMs, measuredAt }`; 409 com o motivo quando não dá |
 
@@ -146,6 +146,7 @@ Uma apresentação vale para a competição quando o pedido na fila leva `compet
 | Rota | Papel | O que faz |
 | --- | --- | --- |
 | `POST /api/screen` | administrador, TV | a tela conta quais formatos de vídeo mostra: `{ plays }` |
+| `PUT /api/screen/sync-test` | administrador | liga ou desliga o teste de imagem e som: `{ enabled }`; 409 com música no palco |
 | `GET /api/screen/wall` | operador, TV | músicas dos cartazes da tela de espera |
 | `GET /api/stage/sheet` | operador, TV | letra, vídeo e CD+G da música do palco; 204 sem ninguém |
 | `POST /api/stage/video-problem` | administrador, TV | o vídeo não abriu: `{ take, message }` |
@@ -178,10 +179,14 @@ trazido para dentro dos limites: dois aparelhos mexendo ao mesmo tempo não desf
 | `PATCH /api/settings/scoring` | operador | |
 | `GET /api/settings/sound` | administrador | saída, modo exclusivo, folga, atraso |
 | `PATCH /api/settings/sound` | administrador | |
+| `GET /api/settings/mix` | operador | graves, agudos e equalizador da música; eco, reverb e corte da microfonia nas vozes |
+| `PATCH /api/settings/mix` | operador | |
 | `GET /api/settings/screen` | administrador | tamanho da letra, margem, adiantamento da imagem |
 | `PATCH /api/settings/screen` | administrador | |
 | `GET /api/settings/desktop` | administrador | monitor da televisão, abertura automática |
 | `PATCH /api/settings/desktop` | administrador | |
+| `GET /api/settings/setup` | administrador | se o assistente inicial já foi concluído |
+| `PATCH /api/settings/setup` | administrador | |
 
 ## Computador
 

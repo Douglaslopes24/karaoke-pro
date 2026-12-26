@@ -8,6 +8,11 @@ namespace KaraokePro.Audio.Playback;
 /// <param name="Problem">O que está errado, pronto para mostrar.</param>
 public sealed record OutputStatus(AudioDevice? Device, bool IsExclusive, double LatencyMs, string? Problem);
 
+/// <summary>O nível do que saiu nas caixas, em decibéis.</summary>
+/// <param name="PeakDb">Maior pico; zero é o máximo da placa.</param>
+/// <param name="HeldDb">Quanto a proteção precisou abaixar para nada estourar.</param>
+public readonly record struct OutputLevel(double PeakDb, double HeldDb);
+
 /// <param name="DeviceId">Nulo usa a saída padrão do Windows e acompanha quando ela muda.</param>
 /// <param name="DelayMs">Atraso depois da placa (televisão, caixa Bluetooth), medido ou ajustado à mão.</param>
 public sealed record OutputChoice(string? DeviceId = null, string? DeviceName = null, bool Exclusive = false, int BufferMs = 30, double DelayMs = 0);
@@ -33,6 +38,7 @@ public sealed class AudioOutput : IDisposable
     private volatile bool _stop;
     private volatile bool _failed;
     private float _peak;
+    private float _held = 1;
 
     public AudioOutput(IAudioBackend backend, OutputChoice choice, ILogger<AudioOutput> log)
     {
@@ -48,8 +54,8 @@ public sealed class AudioOutput : IDisposable
 
     public OutputStatus Status => _status;
 
-    /// <summary>Maior pico desde a última leitura, para o medidor.</summary>
-    public float TakePeak() => Interlocked.Exchange(ref _peak, 0);
+    /// <summary>O que saiu desde a última leitura, para o medidor.</summary>
+    public OutputLevel TakeLevel() => new(Decibels(Interlocked.Exchange(ref _peak, 0)), -Decibels(Interlocked.Exchange(ref _held, 1)));
 
     public void Choose(OutputChoice choice)
     {
@@ -101,7 +107,14 @@ public sealed class AudioOutput : IDisposable
         {
             Volatile.Write(ref _peak, peak);
         }
+
+        if (_limiter.TakeReduction() is var held && held < Volatile.Read(ref _held))
+        {
+            Volatile.Write(ref _held, held);
+        }
     }
+
+    private static double Decibels(double level) => Math.Max(-100, 20 * Math.Log10(level + 1e-9));
 
     private void Supervise()
     {

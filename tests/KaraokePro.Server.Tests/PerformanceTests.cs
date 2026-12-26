@@ -82,6 +82,26 @@ public sealed class PerformanceTests : SingingRoom
     }
 
     [Fact]
+    public async Task Voz_nas_caixas_com_todos_os_efeitos_nao_muda_a_nota()
+    {
+        var id = await AddSingerAsync(Sings(FirstPart));
+        var ana = await AddPersonAsync("Ana");
+        await SingAsync("Escala", ana);
+        var plain = await ResultAsync();
+        await UntilStageAsync(StagePhase.Idle);
+
+        // Eco, reverb, tom e redução de ruído no talo, e o microfone ouvindo tudo isso de volta.
+        await Panel.PatchAsync($"/api/microphones/{id}", new { monitor = true, volume = 100, bass = 6, mid = -6, treble = 12, noise = "strong", effects = 100 });
+        await Tablet.PatchAsync("/api/settings/mix", new { echo = 80, echoRepeats = 60, reverb = 90, reverbSeconds = 4, bass = 6, treble = 6, equalizer = new[] { 6, 3, 0, -3, 0, 3, 6 } });
+        await SingAsync("Escala", ana);
+        await AdvanceAsync(3000);
+        Assert.InRange(PeakOfLast(500), 0.3, 1);
+        var dressed = await ResultAsync();
+        Assert.Equal((Confidence.Reliable, 0), (dressed.Voices[0].Confidence, dressed.Voices[0].Issues.Count));
+        Assert.Equal(plain.Voices[0].Total!.Value, dressed.Voices[0].Total!.Value, 1.0);
+    }
+
+    [Fact]
     public async Task No_duelo_cada_um_tem_a_propria_nota_e_vence_quem_canta_melhor()
     {
         // Obrigatório 6: duas pessoas ao mesmo tempo, cada microfone ouvindo um pouco da outra.

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using KaraokePro.Audio.Capture;
 using KaraokePro.Audio.Devices;
+using KaraokePro.Audio.Dsp;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Microphones;
 using KaraokePro.Core.Settings;
@@ -188,19 +189,25 @@ public sealed class MicrophoneTests : SimulatedRoom
     [Fact]
     public async Task Voz_so_sai_nas_caixas_quando_alguem_liga()
     {
-        Sound.AddMicrophone("usb", new VirtualSound((ms, _) => 0.4 * Math.Sin(ms * Math.Tau * 0.44)), "Microfone USB");
+        // Uma voz baixa, que o nivelador deixa passar como veio.
+        Sound.AddMicrophone("usb", new VirtualSound((ms, _) => 0.05 * Math.Sin(ms * Math.Tau * 0.44)), "Microfone USB");
         var id = await AddAsync("usb");
         await using var socket = await Tablet.ConnectAsync("meters");
         await Server.UntilAsync(() => State(id) == MicrophoneState.Listening, "o microfone abrir");
         await AdvanceAsync(1000);
         Assert.Equal(0, PeakOfLast(500));
 
-        await Panel.PatchAsync($"/api/microphones/{id}", new { monitor = true, volume = 100 });
+        await Panel.PatchAsync($"/api/microphones/{id}", new { monitor = true, volume = 100, noise = "off", effects = 0 });
         await AdvanceAsync(1000);
-        Assert.Equal(0.4f, PeakOfLast(300), 0.02f);
+        Assert.Equal(0.05f, PeakOfLast(300), 0.003f);
         await Tablet.PatchAsync($"/api/microphones/{id}", new { volume = 50 });
         await AdvanceAsync(1000);
-        Assert.Equal(0.1f, PeakOfLast(300), 0.01f);
+        Assert.Equal(0.0125f, PeakOfLast(300), 0.001f);
+
+        // O tom de cada voz é de quem opera, no painel ou no tablet: em 440 Hz, os médios pesam e os agudos quase nada.
+        await Tablet.PatchAsync($"/api/microphones/{id}", new { mid = 12, treble = -12 });
+        await AdvanceAsync(1000);
+        Assert.InRange(PeakOfLast(300), 0.015, 0.03);
 
         // Com a voz ligada o microfone fica aberto mesmo sem música nem medidores: alguém pode querer falar.
         await socket.SendAsync(new { t = "unsubscribe", topics = new[] { "meters" } });
@@ -224,12 +231,38 @@ public sealed class MicrophoneTests : SimulatedRoom
     }
 
     [Fact]
+    public async Task Microfonia_e_cortada_e_quem_opera_fica_sabendo()
+    {
+        // O microfone ouve a caixa, e numa frequência a sala devolve o som mais forte do que ele saiu.
+        var room = new Biquad(BiquadCoefficients.Peak(AudioFormat.SampleRate, 900, 18, 6));
+        var random = new Random(5);
+        Sound.AddMicrophone("usb", new VirtualSound((ms, _) => (0.25 * room.Process(Sound.Outputs[0].HeardAt(ms - 10))) + (0.001 * (random.NextDouble() - 0.5))), "Microfone USB");
+        var id = await AddAsync("usb");
+        await using var socket = await Tablet.ConnectAsync("meters", "microphones");
+        await Panel.PatchAsync($"/api/microphones/{id}", new { monitor = true, volume = 100, noise = "off", effects = 0 });
+        for (var i = 0; i < 40 && Server.Get<MicrophoneBank>()[id]?.Monitor.Howl.State.Cuts is not 1; i++)
+        {
+            await AdvanceAsync(200);
+        }
+
+        await socket.StateAsync("meters", s => s.ValueKind == JsonValueKind.Array && s[0].GetProperty("cuts").GetInt32() == 1 && s[0].GetProperty("loweredDb").GetDouble() == 0);
+        await socket.StateAsync("microphones", s => Mic(s, id).GetProperty("problem").GetString() == MicrophoneHealth.Howling);
+        Assert.InRange(PeakOfLast(200), 0, 0.03);
+
+        // Com a proteção desligada, a mesma sala apita.
+        await Tablet.PatchAsync("/api/settings/mix", new { cutsHowl = false });
+        await AdvanceAsync(4000);
+        Assert.InRange(PeakOfLast(200), 0.15, 1);
+    }
+
+    [Fact]
     public void Avisos_de_qualidade_esperam_o_problema_se_repetir_e_somem_quando_ele_passa()
     {
         var health = new MicrophoneHealth();
         var good = new MicrophoneReading(-12, -18, -60, IsClipped: false, IsMute: false, null, null);
         var now = 0.0;
-        string? Check(MicrophoneReading reading, double load = 0.01, long dropped = 0, long breaks = 0) => health.Check(reading, load, dropped, breaks, now += 50);
+        string? Check(MicrophoneReading reading, double load = 0.01, long dropped = 0, long breaks = 0, HowlState? howl = null)
+            => health.Check(reading, howl ?? new HowlState(), load, dropped, breaks, now += 50);
         string? Repeat(int times, MicrophoneReading reading) => times == 1 ? Check(reading) : (Check(reading), Repeat(times - 1, reading)).Item2;
 
         // O que aconteceu antes de alguém olhar não conta.
@@ -251,6 +284,16 @@ public sealed class MicrophoneTests : SimulatedRoom
         Assert.Null(Check(good, dropped: 1, breaks: 3));
         Assert.Equal(MicrophoneHealth.Overloaded, Check(good, load: 0.95, dropped: 1, breaks: 3));
         Assert.Equal(MicrophoneHealth.Mute, Check(good with { IsMute = true }, dropped: 1, breaks: 3));
+        now += 11_000;
+
+        // O corte resolveu: o aviso dura uns segundos. Se a voz foi abaixada, dura até ela voltar.
+        Assert.Equal(MicrophoneHealth.Howling, Check(good, dropped: 1, breaks: 3, howl: new HowlState(1, 0, 900, 1)));
+        now += 9000;
+        Assert.Null(Check(good, dropped: 1, breaks: 3, howl: new HowlState(1, 0, 900, 1)));
+        Assert.Equal(MicrophoneHealth.TooClose, Check(good, dropped: 1, breaks: 3, howl: new HowlState(1, 6, 900, 2)));
+        now += 9000;
+        Assert.Equal(MicrophoneHealth.TooClose, Check(good, dropped: 1, breaks: 3, howl: new HowlState(1, 0.4, 900, 2)));
+        Assert.Null(Check(good, dropped: 1, breaks: 3, howl: new HowlState(1, 0, 900, 2)));
     }
 
     /// <summary>Com o relógio parado não chega som novo, e o medidor cai: vale a leitura feita com som.</summary>
@@ -268,6 +311,4 @@ public sealed class MicrophoneTests : SimulatedRoom
     protected override void CreateSongs(string folder) => SampleFiles.Wav(Path.Combine(folder, "Ana - Primeira.wav"), 20, hertz: 300);
 
     private long Song() => SongId("Primeira");
-
-    private float PeakOfLast(int ms) => Sound.Outputs[0].Recording.AsSpan()[^(ms * 96)..].ToArray().Max(Math.Abs);
 }

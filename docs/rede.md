@@ -74,10 +74,11 @@ aparelho e a do servidor: o cliente fica com a medida de menor ida e volta do ú
 | `playlists` | controles | listas guardadas |
 | `library` | todos | total de músicas e versão do catálogo |
 | `stage` | todos | fase, música, cantores, de quem é a vez no duelo em rodadas, posição; eventos `song-failed` e `sheet-changed` |
-| `sound` | todos | volumes, saída em uso, atraso, problema |
-| `screen` | todos | tamanho da letra, margem, adiantamento da imagem |
+| `sound` | todos | volumes, tom da música, efeitos das vozes, saída em uso, atraso, problema |
+| `output-level` | operador | o que sai nas caixas, 20 vezes por segundo: o pico e quanto a proteção segurou, em decibéis |
+| `screen` | todos | tamanho da letra, margem, adiantamento da imagem, teste de imagem e som no ar |
 | `microphones` | todos | microfones cadastrados, estado, quem canta com qual, medição em andamento |
-| `meters` | operador | nível, voz e nota de cada microfone, 20 vezes por segundo; assinar mantém os microfones abertos |
+| `meters` | operador | nível, voz, nota e cortes de microfonia de cada microfone, 20 vezes por segundo; assinar mantém os microfones abertos |
 | `score` | todos | a nota da música do palco: o que já passou de cada microfone, o motivo quando não há nota e, no fim, a apresentação guardada; evento `performance` |
 | `scoreboard` | todos | as competições que estão valendo e a última encerrada; `version` muda quando muda algum ranking, recorde ou ficha |
 | `voice` | todos | a voz de cada microfone sobre a melodia, 20 vezes por segundo: números de três em três (tempo, altura, acerto) dos últimos 600 ms |

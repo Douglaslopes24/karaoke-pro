@@ -9,17 +9,17 @@ namespace KaraokePro.Audio.Capture;
 /// <summary>Um microfone escolhido por alguém: qual canal de qual dispositivo, e como usá-lo.</summary>
 /// <param name="Channel">A partir de zero.</param>
 /// <param name="Gain">Amplificação linear.</param>
-/// <param name="MonitorGain">Volume da voz nas caixas; zero cala.</param>
 /// <param name="EchoDelayMs">Atraso da música até o microfone, medido na calibração.</param>
+/// <param name="Speakers">Como a voz sai nas caixas; nulo se não sai.</param>
 public sealed record MicrophoneSetup(
     string Id,
     string DeviceId,
     string DeviceName,
     int Channel = 0,
     float Gain = 1,
-    float MonitorGain = 0,
     double EchoDelayMs = 0,
-    bool Exclusive = false);
+    bool Exclusive = false,
+    VoiceSound? Speakers = null);
 
 public enum MicrophoneState
 {
@@ -120,7 +120,7 @@ public sealed partial class MicrophoneBank : IDisposable
                 }
 
                 microphone.Gain = setup.Gain;
-                microphone.Monitor.Gain = setup.MonitorGain;
+                microphone.Monitor.Sound = setup.Speakers ?? new VoiceSound();
                 microphone.EchoDelayMs = setup.EchoDelayMs;
             }
 

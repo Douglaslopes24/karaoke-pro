@@ -102,4 +102,10 @@ public static class AudioFormat
     public const int SampleRate = 48_000;
 
     public const double FramesPerMs = SampleRate / 1000.0;
+
+    /// <summary>
+    /// Um arquivo ou um driver com defeito pode mandar um valor que nem número é. Ele ficaria preso na
+    /// memória dos filtros e calaria tudo o que viesse depois: vira silêncio logo na entrada.
+    /// </summary>
+    public static float Sane(float sample) => Math.Abs(sample) <= 16 ? sample : 0;
 }

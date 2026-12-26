@@ -253,7 +253,9 @@ public sealed class KaraokeServer : IAsyncDisposable
                 AsioBackend.Owns)
             : SilentBackend(p.GetRequiredService<IMonotonicClock>()));
         services.AddSingleton<SongPlayer>();
+        services.AddSingleton<MusicTone>();
         services.AddSingleton<EchoReference>();
+        services.AddSingleton<VoiceBus>();
         services.AddSingleton<MicrophoneBank>();
         services.AddSingleton(p =>
         {
@@ -261,13 +263,18 @@ public sealed class KaraokeServer : IAsyncDisposable
                 p.GetRequiredService<IAudioBackend>(),
                 StageTopics.ToChoice(p.GetRequiredService<SettingsStore>().Get<SoundSettings>()),
                 p.GetRequiredService<ILogger<AudioOutput>>());
-            // A ordem importa: o que se desconta dos microfones é a música, antes de as vozes entrarem.
+            // A ordem importa: o que se desconta dos microfones é a música como ela soa, antes de as vozes entrarem.
             output.Attach(p.GetRequiredService<SongPlayer>());
+            output.Attach(p.GetRequiredService<MusicTone>());
             output.Attach(p.GetRequiredService<EchoReference>());
+            output.Attach(p.GetRequiredService<VoiceBus>());
             return output;
         });
         services.AddSingleton<StageService>();
         services.AddHostedService(p => p.GetRequiredService<StageService>());
+        services.AddSingleton<SyncTest>();
+        services.AddSingleton<OutputMeter>();
+        services.AddHostedService(p => p.GetRequiredService<OutputMeter>());
         services.AddSingleton<StageTopics>();
         services.AddSingleton<MicrophoneService>();
         services.AddHostedService(p => p.GetRequiredService<MicrophoneService>());
