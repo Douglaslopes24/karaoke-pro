@@ -12,11 +12,12 @@ televisão, ligada por HDMI, mostra vídeo, letra e resultado. Funciona sem inte
 
 ## Instalar
 
-Precisa do Windows 10 ou 11 de 64 bits. O instalador leva tudo junto, e atualizar não mexe nas músicas,
-nas pessoas nem no histórico: [como instalar, atualizar e desinstalar](docs/instalador.md).
+**[Baixar o instalador](https://github.com/Douglaslopes24/karaoke-pro/releases/latest)**, para o Windows 10 ou
+11 de 64 bits. Ele leva tudo junto, e atualizar não mexe nas músicas, nas pessoas nem no histórico:
+[como instalar, atualizar e desinstalar](docs/instalador.md).
 
-As versões publicadas ficam em *Releases*. O instalador do último envio fica em *Actions*, dentro do
-*Compilar e testar* mais novo, com o nome `instalador`.
+O instalador do último envio, ainda sem versão publicada, fica em *Actions*, dentro do *Compilar e testar*
+mais novo, com o nome `instalador`.
 
 ## Situação
 
