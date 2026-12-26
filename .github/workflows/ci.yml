@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  # Para a versão criada na página do GitHub. Se a marca dela também avisar, `concurrency` deixa uma rodada só.
+  release:
+    types: [published]
   pull_request:
   workflow_dispatch:
     inputs:
