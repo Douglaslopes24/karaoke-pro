@@ -43,7 +43,7 @@ interface Health {
 interface Measure extends Health {
   minute: number;
   songs: number;
-  /** Do pedido de um aparelho até cada um da multidão saber, em milissegundos. */
+  /** Do pedido de um aparelho até cada um da multidão saber, em milissegundos; infinito se alguém não soube. */
   spreadTypical: number;
   spreadWorst: number;
   /** Quanto a letra está fora da hora na televisão. */
@@ -67,9 +67,9 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** Os outros convidados: cada um com o celular ligado no karaokê, sem abrir um navegador para cada. */
 class Crowd {
-  readonly heard: { at: number; volume: number }[] = [];
   private readonly sockets = new Set<WebSocket>();
   private readonly deaf: Socket[] = [];
+  private onVolume = (_: WebSocket, _volume: number): void => undefined;
 
   private constructor(
     private readonly karaoke: Karaoke,
@@ -92,6 +92,25 @@ class Crowd {
     return this.sockets.size;
   }
 
+  /**
+   * Quanto cada um que está ouvindo leva para saber de um volume novo. Só a primeira vez conta: o mesmo volume
+   * chega de novo quando alguém mexe em outra parte do som, e quando um celular volta para a festa.
+   */
+  async learn(volume: number, change: () => Promise<unknown>): Promise<number[]> {
+    const waiting = new Set([...this.sockets].filter((socket) => socket.readyState === WebSocket.OPEN));
+    const times: number[] = [];
+    const asked = performance.now();
+    this.onVolume = (socket, heard) => {
+      if (heard === volume && waiting.delete(socket)) {
+        times.push(performance.now() - asked);
+      }
+    };
+    await change();
+    await pause(700);
+    this.onVolume = () => undefined;
+    return [...times, ...[...waiting].filter((socket) => socket.readyState === WebSocket.OPEN).map(() => Infinity)];
+  }
+
   /** Alguém desliga a tela do celular, ou sai de perto do Wi-Fi, e volta. */
   async wander(): Promise<void> {
     const gone = [...this.sockets].filter(() => random() < 0.3);
@@ -108,7 +127,7 @@ class Crowd {
   private join(guest: Remote): void {
     const socket = guest.listen(['server', 'queue', 'stage', 'sound', 'participants', 'library', 'score', 'scoreboard'], (topic, data) => {
       if (topic === 'sound') {
-        this.heard.push({ at: performance.now(), volume: data.musicVolume });
+        this.onVolume(socket, data.musicVolume);
       }
     });
     this.sockets.add(socket);
@@ -155,6 +174,7 @@ devices.isOutage = true;
 const failures: string[] = [];
 const measures: Measure[] = [];
 let songs = 0;
+let changes = 0;
 let isOver = false;
 /** Enquanto se mede a letra, ninguém mexe no palco. */
 let isHushed = false;
@@ -257,15 +277,13 @@ try {
     }
   })();
 
-  /** Um ajuste de volume, visto por toda a multidão. */
-  let volume = 0;
-  const spread = async () => {
-    volume = 40 + ((volume - 40 + 1 + Math.floor(random() * 38) + 40) % 40);
-    crowd.heard.length = 0;
-    const asked = performance.now();
-    await remote.call('PUT', '/api/sound/volume', { music: volume });
-    await pause(700);
-    const times = crowd.heard.filter((h) => h.volume === volume).map((h) => h.at - asked);
+  /** Mexe no volume sem parar até a hora marcada, e vê quando a multidão fica sabendo de cada ajuste. */
+  const spread = async (until: number) => {
+    const times: number[] = [];
+    do {
+      const music = 40 + (changes++ % 40);
+      times.push(...(await crowd.learn(music, () => remote.call('PUT', '/api/sound/volume', { music }))));
+    } while (performance.now() < until);
     return { typical: median(times), worst: Math.max(...times) };
   };
 
@@ -292,11 +310,11 @@ try {
   };
 
   while (minutes() < MINUTES) {
-    await pause(Math.min(60_000, Math.max(0, MINUTES * 60_000 - minutes() * 60_000)));
+    const known = await spread(Math.min(performance.now() + 60_000, started + MINUTES * 60_000));
     // Sem a limpeza, o que ninguém usa mais e ainda não foi recolhido pareceria memória presa.
     await karaoke.room('limpar');
     const health = await owner.call<Health>('GET', '/api/system');
-    const [known, late, onTv, onTablet] = [await spread(), await ink(), await tvWeight.measure(), await tabletWeight.measure()];
+    const [late, onTv, onTablet] = [await ink(), await tvWeight.measure(), await tabletWeight.measure()];
     const measure: Measure = {
       minute: minutes(),
       songs,
@@ -350,6 +368,11 @@ function isSamePlace(a: Stage, b: Stage): boolean {
 /** Compara o fim da festa com o que ela era depois de aquecer. */
 function judge(): void {
   const settled = measures.filter((m) => m.minute > WARM_UP);
+  if (settled.length === 0) {
+    failures.push('A festa acabou antes de aquecer, e não há o que julgar: use --minutos 2 ou mais');
+    return;
+  }
+
   const third = Math.max(1, Math.floor(settled.length / 3));
   const [first, last] = [settled.slice(0, third), settled.slice(-third)];
   const low = (list: Measure[], read: (m: Measure) => number) => Math.min(...list.map(read));
@@ -378,9 +401,15 @@ function judge(): void {
   }
 
   const typical = median(settled.map((m) => m.spreadTypical));
-  say(`Um ajuste chega aos aparelhos em ${round(typical)} ms; o último, em ${round(median(settled.map((m) => m.spreadWorst)))} ms`);
-  if (typical > 150) {
+  const worst = settled.map((m) => m.spreadWorst);
+  say(`${changes} ajustes de volume: um aparelho fica sabendo em ${round(typical)} ms e, na pior vez, em ${round(Math.max(...worst))} ms`);
+  if (CROWD > 0 && !(typical <= 150)) {
     failures.push(`Os aparelhos levam ${round(typical)} ms para saber de uma mudança`);
+  }
+
+  const unheard = worst.filter((ms) => ms === Infinity).length;
+  if (unheard > 0) {
+    failures.push(`Em ${unheard} de ${worst.length} minutos algum aparelho não soube de um ajuste`);
   }
 
   const complaints = karaoke.output.split('\n').filter((line) => /\b(fail|crit|error)\b.*:/i.test(line.slice(0, 40)));

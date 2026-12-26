@@ -34,9 +34,23 @@ public sealed class DeviceRepository(Database database)
         "UPDATE devices SET name = $name, role = $role WHERE id = $id",
         ("$id", id), ("$name", name), ("$role", role.ToString()))) > 0;
 
-    public void Touch(string id, DateTimeOffset seenAt, string? address) => database.Write(c => c.Execute(
-        "UPDATE devices SET last_seen_at = $t, last_address = COALESCE($a, last_address) WHERE id = $id",
-        ("$id", id), ("$t", seenAt), ("$a", address)));
+    public void Touch(IReadOnlyCollection<KeyValuePair<string, DeviceVisit>> visits)
+    {
+        if (visits.Count == 0)
+        {
+            return;
+        }
+
+        database.Write(c =>
+        {
+            foreach (var (id, visit) in visits)
+            {
+                c.Execute(
+                    "UPDATE devices SET last_seen_at = $t, last_address = COALESCE($a, last_address) WHERE id = $id",
+                    ("$id", id), ("$t", visit.At), ("$a", visit.Address));
+            }
+        });
+    }
 
     public bool Delete(string id) => database.Write(c => c.Execute("DELETE FROM devices WHERE id = $id", ("$id", id))) > 0;
 

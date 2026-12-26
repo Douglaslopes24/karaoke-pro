@@ -168,6 +168,28 @@ public sealed class PairingTests
     }
 
     [Fact]
+    public async Task Quem_so_acompanhou_foi_visto_ate_a_hora_em_que_saiu()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(configure: services => Replace(services, time));
+        using var panel = await server.PairAsync(DeviceRole.Admin, "Painel", DeviceKind.Computer);
+        using var phone = await server.PairAsync(DeviceRole.Guest, "Celular da Bia", DeviceKind.Phone);
+        await using var list = await panel.ConnectAsync("devices");
+        await using (await phone.ConnectAsync("queue"))
+        {
+            await list.StateAsync("devices", s => Phone(s).GetProperty("online").GetBoolean());
+            list.Forget();
+            time.Advance(TimeSpan.FromHours(3));
+        }
+
+        var state = await list.StateAsync("devices", s => !Phone(s).GetProperty("online").GetBoolean());
+        Assert.Equal(time.GetUtcNow(), Phone(state).GetProperty("lastSeenAt").GetDateTimeOffset(), TimeSpan.FromSeconds(1));
+        Assert.Equal("127.0.0.1", Phone(state).GetProperty("address").GetString()!.Replace("::ffff:", "", StringComparison.Ordinal));
+
+        static JsonElement Phone(JsonElement devices) => devices.EnumerateArray().Single(d => d.GetProperty("name").GetString() == "Celular da Bia");
+    }
+
+    [Fact]
     public async Task O_banco_nao_guarda_o_token_do_aparelho()
     {
         await using var server = await TestServer.StartAsync();

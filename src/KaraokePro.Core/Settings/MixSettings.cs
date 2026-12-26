@@ -12,6 +12,8 @@ public sealed record MixSettings : ISettingsSection<MixSettings>
 
     public static string SectionName => "mix";
 
+    public static bool AppliesAtOnce => true;
+
     /// <summary>Graves da música, em decibéis.</summary>
     public int Bass { get; init; }
 

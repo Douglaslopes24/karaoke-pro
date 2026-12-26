@@ -75,17 +75,17 @@ O que faz diferença:
 ## Uma noite inteira
 
 Uma hora de festa em tempo real, com 40 aparelhos ligados, cinco telas abertas e dois microfones cantando,
-enquanto gente pausa, pula, recomeça, troca o som, sai do Wi-Fi e puxa o cabo do microfone. Foram 88
+enquanto gente pausa, pula, recomeça, troca o som, sai do Wi-Fi e puxa o cabo do microfone. Foram 87
 músicas, e em nenhuma faltou som:
 
 | | aos 10 minutos | aos 60 minutos |
 | --- | --- | --- |
-| memória do servidor | 491 MB | 545 MB |
-| — em uso | 67 MB | 76 MB |
-| linhas de execução | 32 | 33 |
-| arquivos e conexões abertos | 330 | 325 |
-| memória da tela da televisão | 3,1 MB | 3,2 MB |
-| memória da tela do tablet | 3,3 MB | 3,6 MB |
+| memória do servidor | 367 MB | 364 MB |
+| — em uso | 58 MB | 57 MB |
+| linhas de execução | 33 | 34 |
+| arquivos e conexões abertos | 325 | 328 |
+| memória da tela da televisão | 3,1 MB | 3,3 MB |
+| memória da tela do tablet | 3,3 MB | 3,5 MB |
 
 O que um aparelho muda aparece nos outros em 2 a 6 ms, e a letra foi pintada no máximo 16 ms fora da hora.
 

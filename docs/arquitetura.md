@@ -44,6 +44,13 @@ pelo painel. Se o programa abre e o banco está estragado, ele troca pela cópia
 arquivo estragado ao lado e conta isso no painel. Se o estrago acontece com o programa aberto, a música
 continua e o painel pede para reiniciar.
 
+**O som não espera o disco.** Volumes, efeitos e ajustes de microfone valem na hora, e só o último valor vai
+para o banco, logo depois (`AppliesAtOnce`, em `SettingsStore`). Com o disco cheio, ou com outro programa
+segurando o arquivo, ainda dá para baixar a música; o que faltou gravar é tentado de novo a cada dez
+segundos e quando o programa fecha. As outras configurações só valem depois de gravadas, e a recusa diz
+por quê. Reconhecer quem faz um pedido também não grava nada: quando cada aparelho apareceu fica na memória
+e vai para o banco a cada dez minutos (`DeviceDirectory`).
+
 **Nada morre calado.** Todo trabalho de fundo herda de `LastingService`: um erro inesperado vai para o
 registro e o serviço recomeça em cinco segundos. O FFmpeg roda em processos separados, amarrados ao do
 programa: se um morre ou o disco falha no meio da música, ele é reaberto no ponto em que parou, e se não

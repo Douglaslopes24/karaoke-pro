@@ -30,7 +30,8 @@ public sealed class RealtimeHub(IMonotonicClock clock, ILogger<RealtimeHub> log)
     /// <summary>Muda a cada vez que o servidor inicia; avisa os clientes de que as revisões recomeçaram.</summary>
     public string Epoch { get; } = Guid.NewGuid().ToString("N")[..12];
 
-    public event Action? PresenceChanged;
+    /// <summary>Um aparelho conectou ou desconectou.</summary>
+    public event Action<DeviceIdentity>? PresenceChanged;
 
     /// <summary>Alguém passou a ouvir, ou deixou de ouvir, algum tópico.</summary>
     public event Action? AudienceChanged;
@@ -117,7 +118,7 @@ public sealed class RealtimeHub(IMonotonicClock clock, ILogger<RealtimeHub> log)
         }));
         _clients[client.Id] = client;
         log.LogInformation("{Device} conectou ({Role})", device.Name, device.Role);
-        PresenceChanged?.Invoke();
+        PresenceChanged?.Invoke(device);
 
         var sending = Task.CompletedTask;
         try
@@ -134,7 +135,7 @@ public sealed class RealtimeHub(IMonotonicClock clock, ILogger<RealtimeHub> log)
             await IgnoreErrors(sending);
             client.Dispose();
             log.LogInformation("{Device} desconectou", device.Name);
-            PresenceChanged?.Invoke();
+            PresenceChanged?.Invoke(device);
             AudienceChanged?.Invoke();
         }
     }

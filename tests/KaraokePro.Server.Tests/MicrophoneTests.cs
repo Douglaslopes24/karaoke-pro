@@ -3,6 +3,7 @@ using System.Text.Json;
 using KaraokePro.Audio.Capture;
 using KaraokePro.Audio.Devices;
 using KaraokePro.Audio.Dsp;
+using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Microphones;
 using KaraokePro.Core.Settings;
@@ -44,6 +45,32 @@ public sealed class MicrophoneTests : SimulatedRoom
         await Panel.DeleteAsync($"/api/microphones/{first}");
         await Panel.DeleteAsync($"/api/microphones/{first}", HttpStatusCode.NotFound);
         Assert.Equal(second, Assert.Single(Profiles()).Id);
+    }
+
+    [Fact]
+    public async Task Com_o_disco_cheio_ainda_da_para_baixar_o_som_e_calar_um_microfone()
+    {
+        Sound.AddMicrophone("usb", Silence, "Microfone USB");
+        var id = await AddAsync("usb");
+        var person = (await Tablet.PostAsync("/api/participants", new { name = "Marina" })).GetProperty("id").GetInt64();
+        await Panel.PatchAsync($"/api/microphones/{id}", new { participantId = person });
+        Server.Get<SettingsStore>().SaveRest();
+        await using var socket = await Tablet.ConnectAsync("sound", "microphones");
+        Server.Get<Database>().Write(c => c.Execute("CREATE TRIGGER cheio BEFORE INSERT ON settings BEGIN SELECT RAISE(ABORT, 'sem espaço'); END;"));
+
+        await Tablet.PutAsync("/api/sound/volume", new { music = 15 });
+        await Tablet.PatchAsync("/api/settings/mix", new { echo = 0 });
+        await Tablet.PatchAsync($"/api/microphones/{id}", new { volume = 0 });
+        await socket.StateAsync("sound", s => s.GetProperty("musicVolume").GetInt32() == 15 && s.GetProperty("mix").GetProperty("echo").GetInt32() == 0);
+        await socket.StateAsync("microphones", s => Mic(s, id).GetProperty("volume").GetInt32() == 0);
+        Server.Get<SettingsStore>().SaveRest();
+
+        // Com espaço de novo, o que estava valendo é gravado, no máximo quando o programa fecha.
+        Server.Get<Database>().Write(c => c.Execute("DROP TRIGGER cheio;"));
+        await StopAsync();
+        await StartAsync(sound => sound.AddMicrophone("usb", Silence, "Microfone USB"));
+        var settings = Server.Get<SettingsStore>();
+        Assert.Equal((15, 0, 0), (settings.Get<SoundSettings>().MusicVolume, settings.Get<MixSettings>().Echo, Assert.Single(Profiles()).Volume));
     }
 
     [Fact]

@@ -56,7 +56,12 @@ public sealed class ServerTopics : LastingService
         discovery.StatusChanged += () => hub.Publish(Topics.Server);
         devices.ListChanged += () => hub.Publish(Topics.Devices);
         devices.AccessChanged += hub.Disconnect;
-        hub.PresenceChanged += () => hub.Publish(Topics.Devices);
+        hub.PresenceChanged += device =>
+        {
+            // Um celular passa horas só acompanhando a fila: ao sair, foi visto agora, e não no último toque.
+            devices.See(device.Id);
+            hub.Publish(Topics.Devices);
+        };
         shell.StateChanged += () => hub.Publish(Topics.Shell);
     }
 

@@ -1,12 +1,16 @@
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Performances;
+using KaraokePro.Server.Security;
 using KaraokePro.Server.Stage;
 using Microsoft.Data.Sqlite;
 
 namespace KaraokePro.Server.Diagnostics;
 
-/// <summary>A arrumação da casa, com o palco vazio: a cópia diária dos dados e o descarte do que quase não se consulta mais.</summary>
-public sealed class Housekeeping(Database database, PerformanceRepository performances, StageService stage, ILogger<Housekeeping> log) : LastingService(log)
+/// <summary>
+/// A arrumação da casa: guarda quando cada aparelho apareceu e, com o palco vazio, faz a cópia diária dos dados
+/// e descarta o que quase não se consulta mais.
+/// </summary>
+public sealed class Housekeeping(Database database, DeviceDirectory devices, PerformanceRepository performances, StageService stage, ILogger<Housekeeping> log) : LastingService(log)
 {
     /// <summary>
     /// O detalhe de uma apresentação, com tudo o que o microfone mediu, ocupa cem vezes mais que a nota. Estas
@@ -28,11 +32,12 @@ public sealed class Housekeeping(Database database, PerformanceRepository perfor
         {
             try
             {
+                devices.SaveVisits();
                 Tidy();
             }
             catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException)
             {
-                Log.LogError(error, "A cópia diária dos dados não pôde ser feita. {Reason}", DatabaseTrouble.Explain(error));
+                Log.LogError(error, "A arrumação dos dados não pôde ser feita. {Reason}", DatabaseTrouble.Explain(error));
             }
 
             await Task.Delay(Every, stopping);

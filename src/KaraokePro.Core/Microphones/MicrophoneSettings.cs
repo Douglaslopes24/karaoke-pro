@@ -77,6 +77,8 @@ public sealed record MicrophoneSettings : ISettingsSection<MicrophoneSettings>
 
     public static string SectionName => "microphones";
 
+    public static bool AppliesAtOnce => true;
+
     public IReadOnlyList<MicrophoneProfile> Microphones { get; init; } = [];
 
     public MicrophoneSettings Normalize() => new()

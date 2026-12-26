@@ -5,6 +5,8 @@ public sealed record SoundSettings : ISettingsSection<SoundSettings>
 {
     public static string SectionName => "sound";
 
+    public static bool AppliesAtOnce => true;
+
     /// <summary>Nulo acompanha a saída padrão do Windows.</summary>
     public string? OutputDevice { get; init; }
 

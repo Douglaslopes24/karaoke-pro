@@ -2,8 +2,11 @@ using System.Net;
 using System.Text.Json;
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
+using KaraokePro.Core.Settings;
 using KaraokePro.Server.Diagnostics;
+using KaraokePro.Server.Security;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace KaraokePro.Server.Tests;
@@ -81,6 +84,34 @@ public sealed class RecoveryTests : IDisposable
         using var tablet = await again.PairAsync();
         Assert.Equal(["Ana"], await NamesAsync(tablet));
         Assert.NotNull(again.Get<Database>().Restoration);
+    }
+
+    [Fact]
+    public async Task Com_outro_programa_segurando_o_banco_quem_esta_na_festa_ainda_manda()
+    {
+        var time = new FakeTime();
+        TestClient tablet;
+        await using (var server = await TestServer.StartAsync(_folder, configure: services => services.AddSingleton<TimeProvider>(time)))
+        {
+            tablet = await server.PairAsync(name: "Tablet da sala");
+            time.Advance(TimeSpan.FromMinutes(7));
+            using var other = new SqliteConnection($"Data Source={server.Get<Database>().FilePath};Pooling=False");
+            other.Open();
+            other.Execute("BEGIN IMMEDIATE;");
+
+            await tablet.PutAsync("/api/sound/volume", new { music = 15 });
+            await tablet.PostAsync("/api/stage/stop");
+            Assert.Equal(time.GetUtcNow(), Seen(server), TimeSpan.FromSeconds(1));
+
+            other.Execute("COMMIT;");
+        }
+
+        await using var again = await TestServer.StartAsync(_folder);
+        Assert.Equal(time.GetUtcNow(), Seen(again), TimeSpan.FromSeconds(1));
+        Assert.Equal(15, again.Get<SettingsStore>().Get<SoundSettings>().MusicVolume);
+        tablet.Dispose();
+
+        static DateTimeOffset Seen(TestServer server) => Assert.Single(server.Get<DeviceDirectory>().List()).LastSeenAt;
     }
 
     [Fact]

@@ -54,10 +54,10 @@ npm run gasto
 
 `noite` é uma festa em tempo real: televisão, dois tablets, celular e painel abertos, dois microfones
 cantando, dezenas de aparelhos ligados (dois deles travados, sem ler nada) e gente pausando, pulando,
-trocando o som, saindo do Wi-Fi e puxando o cabo do microfone. A cada minuto recolhe o que não tem mais
-uso e mede memória, linhas de execução, arquivos abertos, o atraso com que os aparelhos sabem de uma
-mudança e a hora em que a letra é pintada na televisão. Reprova se algo cresce, atrasa ou é registrado
-como erro. A mesma `--semente` repete a mesma noite.
+trocando o som, saindo do Wi-Fi e puxando o cabo do microfone. O volume muda sem parar, e cada aparelho é
+cronometrado até ficar sabendo. A cada minuto recolhe o que não tem mais uso e mede memória, linhas de
+execução, arquivos abertos e a hora em que a letra é pintada na televisão. Reprova se algo cresce,
+atrasa, não chega a alguém ou é registrado como erro. A mesma `--semente` repete a mesma noite.
 
 `gasto` mede quanto o programa usa do computador, parado e cantando, e quantos quadros por segundo a
 televisão mostra num processador várias vezes mais lento. Com `--musicas 50000`, cria uma biblioteca desse
@@ -70,6 +70,7 @@ mostraram está em [desempenho](desempenho.md).
 | --- | --- |
 | pausa, pulo, microfone que cai, caixa trocada, computador que dorme, arquivo que some, programa fechado: depois de cada um, a mesma voz tira a mesma nota | `NightTests` |
 | banco estragado ao abrir, estragado durante o uso, sem espaço para gravar | `RecoveryTests` |
+| disco cheio, ou banco preso por outro programa, na hora de baixar o som | `SettingsTests`, `MicrophoneTests.Com_o_disco_cheio_ainda_da_para_baixar_o_som_e_calar_um_microfone` e `RecoveryTests.Com_outro_programa_segurando_o_banco_quem_esta_na_festa_ainda_manda` |
 | programa morto à força enquanto grava | `tests/e2e/quedas.spec.ts` |
 | rede do Windows que não responde, programa que não consegue abrir: o motivo fica no registro e nada fica preso | `NetworkTests`, `ShutdownTests` |
 | programa antigo diante de dados de uma versão mais nova | `DatabaseTests.Dados_de_uma_versao_mais_nova_nao_sao_abertos_nem_alterados` |

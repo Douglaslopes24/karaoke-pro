@@ -173,6 +173,8 @@ Uma apresentação vale para a competição quando o pedido na fila leva `compet
 
 `GET` devolve a seção inteira. `PATCH` recebe só os campos que mudam e devolve o resultado, já
 trazido para dentro dos limites: dois aparelhos mexendo ao mesmo tempo não desfazem um ao outro.
+`sound`, `mix`, os volumes e os microfones valem na hora, mesmo que o banco ainda não aceite; as outras
+seções respondem 503 e continuam como estavam.
 
 | Rota | Papel | Campos |
 | --- | --- | --- |

@@ -82,7 +82,7 @@ public sealed class MicrophoneTests
     {
         using var folder = new TempFolder();
         var database = folder.CreateDatabase();
-        var settings = new SettingsStore(database);
+        using var settings = new SettingsStore(database);
         var changes = 0;
         settings.Changed += _ => changes++;
         var delay = new MeasuredDelay("tv", "TV da sala", 132.4, 0.8, new DateTimeOffset(2026, 12, 25, 20, 0, 0, TimeSpan.Zero));
@@ -92,6 +92,7 @@ public sealed class MicrophoneTests
         settings.Update<MicrophoneSettings>(s => s with { Microphones = [.. s.Microphones] });
 
         Assert.Equal(1, changes);
+        settings.SaveRest();
         var read = new SettingsStore(database).Get<MicrophoneSettings>().Microphones;
         Assert.Equal(2, read.Count);
         Assert.Equal(("Microfone 1", 40, 100, 0, 3L), (read[0].Name, read[0].GainDb, read[0].Volume, read[0].Channel, read[0].ParticipantId!.Value));

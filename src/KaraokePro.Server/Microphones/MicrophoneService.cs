@@ -197,7 +197,7 @@ public sealed class MicrophoneService : LastingService
             }
 
             RequireFree(s.Microphones, updated.DeviceId, updated.Channel, id);
-            if (updated.ParticipantId is { } owner && _people.Find(owner) is null)
+            if (updated.ParticipantId is { } owner && owner != current.ParticipantId && _people.Find(owner) is null)
             {
                 throw new MicrophoneException("Participante não encontrado.");
             }

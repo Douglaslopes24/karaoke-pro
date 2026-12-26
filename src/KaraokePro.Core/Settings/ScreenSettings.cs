@@ -29,6 +29,8 @@ public sealed record KnownScreen : ISettingsSection<KnownScreen>
 {
     public static string SectionName => "screen-codecs";
 
+    public static bool AppliesAtOnce => true;
+
     public VideoCodecs Plays { get; init; } = VideoPlan.Baseline;
 
     public KnownScreen Normalize() => this;

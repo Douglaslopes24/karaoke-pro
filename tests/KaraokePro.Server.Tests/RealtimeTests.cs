@@ -66,7 +66,7 @@ public sealed class RealtimeTests
         var socket = await tablet.ConnectAsync("demorado");
         await socket.StateAsync("demorado");
         using var gone = new ManualResetEventSlim();
-        hub.PresenceChanged += gone.Set;
+        hub.PresenceChanged += _ => gone.Set();
         leave = () =>
         {
             _ = socket.DisposeAsync().AsTask();

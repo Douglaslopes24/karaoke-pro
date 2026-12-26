@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using KaraokePro.Core.Devices;
+using Microsoft.Data.Sqlite;
 
 namespace KaraokePro.Server.Security;
 
@@ -9,21 +10,24 @@ namespace KaraokePro.Server.Security;
 /// Aparelhos pareados. O token fica só no aparelho; aqui e no banco existe apenas o hash dele,
 /// então uma cópia do banco não serve para entrar no servidor.
 /// </summary>
-public sealed class DeviceDirectory(DeviceRepository repository, TimeProvider time)
+public sealed class DeviceDirectory(DeviceRepository repository, TimeProvider time) : IDisposable
 {
-    private static readonly TimeSpan TouchInterval = TimeSpan.FromMinutes(1);
-
     private readonly ConcurrentDictionary<string, Device> _byTokenHash = new();
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _lastTouch = new();
+
+    /// <summary>
+    /// Quando cada um apareceu, enquanto não vai para o banco. Todo pedido passa por aqui, e nenhum pode esperar
+    /// o disco, ou ser recusado por ele, só para a lista dizer "visto ontem".
+    /// </summary>
+    private readonly ConcurrentDictionary<string, DeviceVisit> _visits = new();
 
     /// <summary>O aparelho perdeu o acesso ou mudou de papel: as conexões dele precisam ser refeitas.</summary>
     public event Action<string>? AccessChanged;
 
     public event Action? ListChanged;
 
-    public IReadOnlyList<Device> List() => repository.List();
+    public IReadOnlyList<Device> List() => [.. repository.List().Select(Latest).OrderByDescending(d => d.LastSeenAt)];
 
-    public Device? Find(string id) => repository.Find(id);
+    public Device? Find(string id) => repository.Find(id) is { } device ? Latest(device) : null;
 
     public Device? Authenticate(string? token, string? address)
     {
@@ -45,15 +49,15 @@ public sealed class DeviceDirectory(DeviceRepository repository, TimeProvider ti
             _byTokenHash[key] = device;
         }
 
-        var now = time.GetUtcNow();
-        if (!_lastTouch.TryGetValue(device.Id, out var last) || now - last > TouchInterval)
-        {
-            _lastTouch[device.Id] = now;
-            repository.Touch(device.Id, now, address);
-        }
-
+        See(device.Id, address);
         return device;
     }
+
+    /// <summary>O aparelho está aqui agora: fez um pedido, ou a conexão dele abriu ou caiu neste instante.</summary>
+    public void See(string id, string? address = null) => _visits.AddOrUpdate(
+        id,
+        _ => new DeviceVisit(time.GetUtcNow(), address),
+        (_, visit) => new DeviceVisit(time.GetUtcNow(), address ?? visit.Address));
 
     /// <summary>Registra um aparelho e devolve o token dele. Só existe neste momento em texto claro.</summary>
     public (Device Device, string Token) Register(string? fixedId, string name, DeviceKind kind, string platform, DeviceRole role, string pairedBy, string? address)
@@ -75,7 +79,7 @@ public sealed class DeviceDirectory(DeviceRepository repository, TimeProvider ti
 
         Forget(device.Id);
         repository.Save(device, Hash(token));
-        _lastTouch[device.Id] = now;
+        _visits.TryRemove(device.Id, out _);
         ListChanged?.Invoke();
         return (device, token);
     }
@@ -96,7 +100,7 @@ public sealed class DeviceDirectory(DeviceRepository repository, TimeProvider ti
         }
 
         ListChanged?.Invoke();
-        return repository.Find(id);
+        return Find(id);
     }
 
     public bool Remove(string id)
@@ -111,6 +115,34 @@ public sealed class DeviceDirectory(DeviceRepository repository, TimeProvider ti
 
         return removed;
     }
+
+    /// <summary>Leva para o banco quando cada um apareceu.</summary>
+    public void SaveVisits()
+    {
+        var visits = _visits.ToArray();
+        repository.Touch(visits);
+        foreach (var visit in visits)
+        {
+            // Quem apareceu de novo durante a gravação fica para a próxima.
+            _visits.TryRemove(visit);
+        }
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            SaveVisits();
+        }
+        catch (SqliteException)
+        {
+            // Fica no banco a última vez que deu para gravar.
+        }
+    }
+
+    private Device Latest(Device device) => _visits.TryGetValue(device.Id, out var visit)
+        ? device with { LastSeenAt = visit.At, LastAddress = visit.Address ?? device.LastAddress }
+        : device;
 
     private void Forget(string deviceId)
     {

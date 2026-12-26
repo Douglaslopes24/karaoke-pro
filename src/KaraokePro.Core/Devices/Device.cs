@@ -47,3 +47,6 @@ public sealed record Device
     /// <summary>Aparelhos internos são o próprio painel e a própria TV do PC; não aparecem para remover.</summary>
     public bool IsInternal => PairedBy == "local";
 }
+
+/// <summary>Quando um aparelho fez o último pedido, e de onde.</summary>
+public sealed record DeviceVisit(DateTimeOffset At, string? Address);

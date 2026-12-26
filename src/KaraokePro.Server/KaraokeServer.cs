@@ -116,7 +116,7 @@ public sealed class KaraokeServer : IAsyncDisposable
             });
         }
 
-        var settings = new SettingsStore(database);
+        var settings = new SettingsStore(database, fileLog.CreateLogger(nameof(SettingsStore)));
         var serverSettings = settings.Get<ServerSettings>();
 
         var addresses = new ServerAddresses(options.HostLabel, fileLog.CreateLogger(nameof(ServerAddresses)))
@@ -183,8 +183,9 @@ public sealed class KaraokeServer : IAsyncDisposable
             // Conexões presas não impedem o encerramento.
         }
 
-        var database = Services.GetRequiredService<Database>();
+        var (settings, database) = (Services.GetRequiredService<SettingsStore>(), Services.GetRequiredService<Database>());
         await _app.DisposeAsync();
+        settings.Dispose();
         database.Dispose();
         // Por último, para registrar também o encerramento e soltar o arquivo.
         _fileLog.Dispose();
