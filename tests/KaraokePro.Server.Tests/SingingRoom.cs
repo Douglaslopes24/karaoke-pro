@@ -128,7 +128,10 @@ public abstract class SingingRoom : SimulatedRoom
         }
 
         var result = judge.State!.Result!;
-        Assert.Equivalent(result, Server.Get<PerformanceRepository>().Find(result.Id));
+        var saved = Server.Get<PerformanceRepository>().Find(result.Id)!;
+
+        // O palco conta mais uma vez tocada enquanto a nota é gravada: tanto faz qual dos dois chega primeiro.
+        Assert.Equivalent(result with { Song = result.Song with { PlayCount = saved.Song.PlayCount } }, saved);
         return result;
     }
 }

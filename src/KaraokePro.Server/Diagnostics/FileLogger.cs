@@ -167,7 +167,14 @@ public sealed class FileLoggerProvider : ILoggerProvider
             }
 
             var message = formatter(state, exception);
-            provider.Add(logLevel, source, exception is null ? message : $"{message} | {exception.GetType().Name}: {exception.Message}{Environment.NewLine}{exception.StackTrace}");
+            provider.Add(logLevel, source, exception is null ? message : $"{message} | {Describe(exception)}");
+        }
+
+        /// <summary>O erro e o que o causou: o motivo de verdade costuma ser o de dentro.</summary>
+        private static string Describe(Exception error)
+        {
+            var text = $"{error.GetType().Name}: {error.Message}{Environment.NewLine}{error.StackTrace}";
+            return error.InnerException is { } cause ? $"{text}{Environment.NewLine}Causa: {Describe(cause)}" : text;
         }
     }
 }

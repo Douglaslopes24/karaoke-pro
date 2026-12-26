@@ -27,6 +27,9 @@ public sealed class MdnsResponder(ServerAddresses addresses, SettingsStore setti
     private volatile bool _conflict;
     private volatile string _probedName = "";
 
+    /// <summary>De quanto em quanto tempo olha de novo quando a rede não ajuda.</summary>
+    internal TimeSpan Patience { get; init; } = TimeSpan.FromSeconds(30);
+
     /// <summary>Verdadeiro quando o nome está anunciado. O painel mostra um aviso quando não está.</summary>
     public bool IsActive { get; private set; }
 
@@ -56,7 +59,7 @@ public sealed class MdnsResponder(ServerAddresses addresses, SettingsStore setti
                     SetActive(false);
                     Log.LogWarning(error, "Não foi possível anunciar {Name} na rede. O acesso por IP e QR Code continua funcionando", addresses.LocalName);
                     // Tenta de novo quando a rede mudar ou depois de um tempo.
-                    await _networkChanged.WaitAsync(TimeSpan.FromSeconds(30), stopping);
+                    await _networkChanged.WaitAsync(Patience, stopping);
                 }
             }
         }
@@ -73,7 +76,12 @@ public sealed class MdnsResponder(ServerAddresses addresses, SettingsStore setti
         if (lan.Count == 0)
         {
             SetActive(false);
-            await _networkChanged.WaitAsync(stopping);
+            // O aviso do Windows pode não vir, e sem endereço nenhum aparelho entra.
+            if (!await _networkChanged.WaitAsync(Patience, stopping))
+            {
+                addresses.Refresh();
+            }
+
             return;
         }
 

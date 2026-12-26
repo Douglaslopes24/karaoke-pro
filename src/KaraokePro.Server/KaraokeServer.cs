@@ -58,7 +58,50 @@ public sealed class KaraokeServer : IAsyncDisposable
 
         Directory.CreateDirectory(options.DataDirectory);
         var fileLog = new FileLoggerProvider(Path.Combine(options.DataDirectory, "registros"));
+        using var startupLogs = LoggerFactory.Create(l => l.Services.AddSingleton<ILoggerProvider>(fileLog));
+        var database = new Database(Path.Combine(options.DataDirectory, "karaokepro.db"), startupLogs.CreateLogger<Database>());
+        WebApplication? app = null;
+        try
+        {
+            // O banco abre antes de tudo: as portas e os serviços dependem das configurações.
+            database.Migrate();
+            app = Build(options, database, fileLog);
+            var services = app.Services;
+            services.GetRequiredService<ServerTopics>();
+            services.GetRequiredService<CatalogTopics>();
+            services.GetRequiredService<StageTopics>();
+            services.GetRequiredService<MicrophoneService>();
+            services.GetRequiredService<PerformanceJudge>();
+            await app.StartAsync(cancellation);
 
+            var log = services.GetRequiredService<ILogger<KaraokeServer>>();
+            var addresses = services.GetRequiredService<ServerAddresses>();
+            log.LogInformation("Karaokê Pro {Version} no ar em {Url}", services.GetRequiredService<ServerIdentity>().Version, addresses.PrimaryUrl);
+            var wanted = services.GetRequiredService<SettingsStore>().Get<ServerSettings>().HttpPort;
+            if (options.HttpPort is null && addresses.HttpPort != wanted)
+            {
+                log.LogWarning("A porta {Wanted} está ocupada por outro programa; usando a {Port}", wanted, addresses.HttpPort);
+            }
+
+            return new KaraokeServer(app, fileLog);
+        }
+        catch (Exception error)
+        {
+            // Quem abriu o programa vê só uma frase. A causa inteira fica no registro, e nada fica aberto.
+            startupLogs.CreateLogger<KaraokeServer>().LogCritical(error, "O servidor não conseguiu abrir");
+            if (app is not null)
+            {
+                await app.DisposeAsync();
+            }
+
+            database.Dispose();
+            fileLog.Dispose();
+            throw;
+        }
+    }
+
+    private static WebApplication Build(KaraokeServerOptions options, Database database, FileLoggerProvider fileLog)
+    {
         var webRoot = options.WebRoot ?? Path.Combine(AppContext.BaseDirectory, "wwwroot");
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
@@ -73,14 +116,10 @@ public sealed class KaraokeServer : IAsyncDisposable
             });
         }
 
-        // O banco abre antes de tudo: as portas e os serviços dependem das configurações.
-        using var startupLogs = LoggerFactory.Create(l => l.Services.AddSingleton<ILoggerProvider>(fileLog));
-        var database = new Database(Path.Combine(options.DataDirectory, "karaokepro.db"), startupLogs.CreateLogger<Database>());
-        database.Migrate();
         var settings = new SettingsStore(database);
         var serverSettings = settings.Get<ServerSettings>();
 
-        var addresses = new ServerAddresses(options.HostLabel)
+        var addresses = new ServerAddresses(options.HostLabel, fileLog.CreateLogger(nameof(ServerAddresses)))
         {
             HttpPort = PortFinder.Choose(options.HttpPort ?? serverSettings.HttpPort, 8080, 8088, 5080),
         };
@@ -107,21 +146,7 @@ public sealed class KaraokeServer : IAsyncDisposable
 
         var app = builder.Build();
         ConfigurePipeline(app, webRoot);
-
-        var log = app.Services.GetRequiredService<ILogger<KaraokeServer>>();
-        app.Services.GetRequiredService<ServerTopics>();
-        app.Services.GetRequiredService<CatalogTopics>();
-        app.Services.GetRequiredService<StageTopics>();
-        app.Services.GetRequiredService<MicrophoneService>();
-        app.Services.GetRequiredService<PerformanceJudge>();
-        await app.StartAsync(cancellation);
-        log.LogInformation("Karaokê Pro {Version} no ar em {Url}", app.Services.GetRequiredService<ServerIdentity>().Version, addresses.PrimaryUrl);
-        if (options.HttpPort is null && addresses.HttpPort != serverSettings.HttpPort)
-        {
-            log.LogWarning("A porta {Wanted} está ocupada por outro programa; usando a {Port}", serverSettings.HttpPort, addresses.HttpPort);
-        }
-
-        return new KaraokeServer(app, fileLog);
+        return app;
     }
 
     /// <summary>Endereço de uma tela já autorizada para este PC. O bilhete vale uma vez, por dois minutos.</summary>

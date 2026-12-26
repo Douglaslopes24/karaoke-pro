@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace KaraokePro.Server.Discovery;
 
@@ -12,15 +13,32 @@ public sealed class ServerAddresses : IDisposable
     /// <summary>Adaptadores de máquina virtual e VPN: existem, mas os celulares não chegam por eles.</summary>
     private static readonly string[] VirtualHints = ["vethernet", "virtualbox", "vmware", "hyper-v", "docker", "br-", "veth", "wsl", "tailscale", "zerotier", "wireguard", "tap-", "loopback"];
 
-    private volatile IReadOnlyList<LanAddress> _lan;
+    private readonly ILogger _log;
+    private readonly Func<NetworkInterface[]> _adapters;
+    private volatile IReadOnlyList<LanAddress> _lan = [];
     private volatile string _localName;
+    private volatile bool _isUnreadable;
 
-    public ServerAddresses(string hostLabel = "karaoke")
+    public ServerAddresses(string hostLabel = "karaoke", ILogger? log = null)
+        : this(hostLabel, log, NetworkInterface.GetAllNetworkInterfaces)
+    {
+    }
+
+    internal ServerAddresses(string hostLabel, ILogger? log, Func<NetworkInterface[]> adapters)
     {
         HostLabel = hostLabel;
         _localName = $"{hostLabel}.local";
-        _lan = ReadLan();
-        NetworkChange.NetworkAddressChanged += OnNetworkChanged;
+        _log = log ?? NullLogger.Instance;
+        _adapters = adapters;
+        Refresh();
+        try
+        {
+            NetworkChange.NetworkAddressChanged += OnNetworkChanged;
+        }
+        catch (Exception error) when (error is NetworkInformationException or SocketException)
+        {
+            _log.LogWarning(error, "O Windows não vai avisar quando a rede mudar. Se o endereço deste PC trocar, abra o programa de novo");
+        }
     }
 
     public event Action? Changed;
@@ -91,9 +109,28 @@ public sealed class ServerAddresses : IDisposable
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    private void OnNetworkChanged(object? sender, EventArgs e)
+    private void OnNetworkChanged(object? sender, EventArgs e) => Refresh();
+
+    /// <summary>Lê os endereços outra vez. Se o Windows não souber dizer, valem os de antes: o PC e a televisão não dependem da rede.</summary>
+    internal void Refresh()
     {
-        var updated = ReadLan();
+        List<LanAddress> updated;
+        try
+        {
+            updated = Read(_adapters());
+        }
+        catch (NetworkInformationException error)
+        {
+            if (!_isUnreadable)
+            {
+                _isUnreadable = true;
+                _log.LogWarning(error, "O Windows não informou os endereços de rede deste PC");
+            }
+
+            return;
+        }
+
+        _isUnreadable = false;
         if (!updated.SequenceEqual(_lan))
         {
             _lan = updated;
@@ -101,10 +138,10 @@ public sealed class ServerAddresses : IDisposable
         }
     }
 
-    private static List<LanAddress> ReadLan()
+    private static List<LanAddress> Read(NetworkInterface[] adapters)
     {
         var found = new List<(LanAddress Address, int Rank)>();
-        foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+        foreach (var adapter in adapters)
         {
             if (adapter.OperationalStatus != OperationalStatus.Up || adapter.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
             {

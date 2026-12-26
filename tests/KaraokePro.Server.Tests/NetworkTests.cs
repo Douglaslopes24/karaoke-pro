@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 using KaraokePro.Core.Data;
@@ -27,6 +29,46 @@ public sealed class NetworkTests
     {
         using var addresses = new ServerAddresses();
         Assert.Equal(expected, addresses.IsOwnHost(host));
+    }
+
+    [Fact]
+    public void Se_o_windows_nao_sabe_dizer_os_enderecos_o_programa_abre_e_nao_esquece_os_que_tinha()
+    {
+        var isBroken = true;
+        using var addresses = new ServerAddresses("karaoke", null, () => isBroken ? throw new NetworkInformationException(50) : NetworkInterface.GetAllNetworkInterfaces()) { HttpPort = 8080 };
+        Assert.Empty(addresses.Lan);
+        Assert.Equal("http://localhost:8080", addresses.PrimaryUrl);
+
+        isBroken = false;
+        addresses.Refresh();
+        using var healthy = new ServerAddresses();
+        Assert.Equal(healthy.Lan, addresses.Lan);
+
+        // Os aparelhos já usam este endereço: uma leitura que falha no meio da festa não o tira da tela.
+        isBroken = true;
+        addresses.Refresh();
+        Assert.Equal(healthy.Lan, addresses.Lan);
+    }
+
+    [Fact]
+    public async Task Sem_endereco_nenhum_olha_de_novo_de_tempos_em_tempos()
+    {
+        var readings = 0;
+        using var addresses = new ServerAddresses("karaoke", null, () =>
+        {
+            Interlocked.Increment(ref readings);
+            throw new NetworkInformationException(50);
+        });
+        using var setup = new MdnsSetup(addresses);
+        await setup.Responder.StartAsync(CancellationToken.None);
+        var watch = Stopwatch.StartNew();
+        while (Volatile.Read(ref readings) < 4)
+        {
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"Só olhou {readings} vezes.");
+            await Task.Delay(5);
+        }
+
+        await setup.Responder.StopAsync(CancellationToken.None);
     }
 
     [Fact]
@@ -142,14 +184,15 @@ public sealed class NetworkTests
     private sealed class MdnsSetup : IDisposable
     {
         private readonly string _folder = Directory.CreateTempSubdirectory("karaokepro-mdns-").FullName;
-        private readonly ServerAddresses _addresses = new() { HttpPort = 8080 };
+        private readonly ServerAddresses _addresses;
         private readonly Database _database;
 
-        public MdnsSetup()
+        public MdnsSetup(ServerAddresses? addresses = null)
         {
+            _addresses = addresses ?? new ServerAddresses { HttpPort = 8080 };
             _database = new Database(Path.Combine(_folder, "t.db"));
             _database.Migrate();
-            Responder = new MdnsResponder(_addresses, new SettingsStore(_database), NullLogger<MdnsResponder>.Instance);
+            Responder = new MdnsResponder(_addresses, new SettingsStore(_database), NullLogger<MdnsResponder>.Instance) { Patience = TimeSpan.FromMilliseconds(20) };
         }
 
         public MdnsResponder Responder { get; }
