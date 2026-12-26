@@ -74,7 +74,7 @@ aparelho e a do servidor: o cliente fica com a medida de menor ida e volta do ú
 | `playlists` | controles | listas guardadas |
 | `library` | todos | total de músicas e versão do catálogo |
 | `stage` | todos | fase, música, cantores, de quem é a vez no duelo em rodadas, posição; eventos `song-failed` e `sheet-changed` |
-| `sound` | todos | volumes, tom da música, efeitos das vozes, saída em uso, atraso, problema |
+| `sound` | todos | volumes, tom da música, efeitos das vozes, saída em uso, atraso da placa e o acertado à mão, problema |
 | `output-level` | operador | o que sai nas caixas, 20 vezes por segundo: o pico e quanto a proteção segurou, em decibéis |
 | `screen` | todos | tamanho da letra, margem, adiantamento da imagem, teste de imagem e som no ar |
 | `microphones` | todos | microfones cadastrados, estado, quem canta com qual, medição em andamento |

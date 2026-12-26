@@ -50,6 +50,71 @@ body {
   inset: 0;
 }
 
+/* Teste de imagem e som: uma bola de tinta, um chão de papel ---------------- */
+.sync-test {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  justify-items: center;
+  padding: calc(var(--margin-y) + 6rem) var(--margin-x) 0;
+  text-align: center;
+}
+
+.sync-test h1 {
+  font-size: 8.4rem;
+}
+
+.sync-test p {
+  margin-top: 1.4rem;
+  color: var(--text-2);
+  font-size: 3rem;
+}
+
+.sync-court {
+  position: relative;
+  align-self: end;
+  display: grid;
+  justify-items: center;
+  width: 100%;
+}
+
+.sync-ball {
+  width: 16rem;
+  height: 16rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(20 16 19 / 0.16) 30%, transparent 33%) 0 0 / 1.5rem 1.5rem, linear-gradient(150deg, var(--yellow), var(--orange) 60%, var(--pink));
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+.sync-wave {
+  position: absolute;
+  bottom: 10rem;
+  width: 70rem;
+  height: 12rem;
+  border: 1rem solid var(--yellow);
+  border-radius: 50%;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* O chão clareia inteiro na batida: dá para ver de canto de olho, sem seguir a bola. */
+.sync-floor {
+  position: relative;
+  width: 100%;
+  height: calc(var(--margin-y) + 16rem);
+  background: repeating-linear-gradient(-45deg, #2a2429 0 3rem, #1c171b 3rem 6rem);
+}
+
+.sync-floor > span {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(-45deg, var(--yellow) 0 3rem, var(--paper) 3rem 6rem);
+  opacity: 0;
+  will-change: opacity;
+}
+
 /* Espera: o muro de cartazes -------------------------------------------- */
 .idle {
   display: grid;

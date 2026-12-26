@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { cents, height, silentMicrophone, SoundCheck, stageMicrophone } from '@/microphones';
+import { cents, height, lit, silentMicrophone, SoundCheck, stageMicrophone } from '@/microphones';
 import type { Meter, Microphone, MicrophonesState } from '@/protocol';
 
-const reading = (change: Partial<Meter>): Meter => ({ id: 'a', peakDb: -14, levelDb: -20, noiseDb: -60, clipped: false, voice: true, note: 57, noteName: 'Lá 3', wobble: 8, load: 0.01, ...change });
+const reading = (change: Partial<Meter>): Meter => ({ id: 'a', peakDb: -14, levelDb: -20, noiseDb: -60, clipped: false, voice: true, note: 57, noteName: 'Lá 3', wobble: 8, load: 0.01, cuts: 0, loweredDb: 0, ...change });
 
 /** Ouve a mesma leitura por um tempo e diz o veredito no fim. */
 function listen(check: SoundCheck, from: number, ms: number, change: Partial<Meter> = {}) {
@@ -16,6 +16,10 @@ function listen(check: SoundCheck, from: number, ms: number, change: Partial<Met
 describe('medidor', () => {
   it('vai do silêncio ao máximo sem sair da escala', () => {
     expect([-120, -60, -30, 0, 6].map(height)).toEqual([0, 0, 0.5, 1, 1]);
+  });
+
+  it('acende luzes inteiras, nunca meia luz', () => {
+    expect([-90, -58, -30.4, -30, 0, 6].map((db) => lit(db, 30) * 30)).toEqual([0, 1, 15, 15, 30, 30]);
   });
 
   it('mostra quanto falta para a nota mais próxima', () => {

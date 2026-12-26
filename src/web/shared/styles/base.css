@@ -349,7 +349,9 @@ a {
 
 /* Controle deslizante --------------------------------------------------- */
 .slider {
-  --value: 0%;
+  --from: 0%;
+  --to: 0%;
+  --track: linear-gradient(to right, var(--hover) var(--from), var(--accent) var(--from) var(--to), var(--hover) var(--to));
   appearance: none;
   width: 100%;
   height: 40px;
@@ -362,13 +364,13 @@ a {
 .slider::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 3px;
-  background: linear-gradient(to right, var(--accent) var(--value), var(--hover) var(--value));
+  background: var(--track);
 }
 
 .slider::-moz-range-track {
   height: 6px;
   border-radius: 3px;
-  background: linear-gradient(to right, var(--accent) var(--value), var(--hover) var(--value));
+  background: var(--track);
 }
 
 .slider::-webkit-slider-thumb {

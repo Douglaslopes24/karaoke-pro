@@ -1,8 +1,7 @@
-import { ChevronLeft } from 'lucide-preact';
 import { realtime } from '@/realtime';
-import { navigate } from '@/router';
 import { Channel } from '@/ui/channel';
 import { useMeters } from '@/ui/meters';
+import { BackHeader } from '../parts/BackHeader';
 
 /** Passagem de som: quem está com o tablet anda até a caixa, ouve e ajusta dali mesmo. */
 export function MicrophonesPage() {
@@ -10,12 +9,7 @@ export function MicrophonesPage() {
   const state = realtime.topic('microphones').value;
   return (
     <>
-      <header class="back-header">
-        <button type="button" class="icon-button" aria-label="Voltar" onClick={() => navigate('/mais')}>
-          <ChevronLeft size={28} />
-        </button>
-        <h1>Microfones</h1>
-      </header>
+      <BackHeader title="Microfones" />
       {state?.microphones.length === 0 && <NoMicrophones />}
       {!!state?.microphones.length && (
         <>

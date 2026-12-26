@@ -7,9 +7,9 @@ const HOLD = 1200;
  * Valor que a pessoa arrasta, como um volume. Aparece na hora, vai ao servidor um pedido de cada
  * vez, e o último sempre chega.
  */
-export function useLive(value: number, send: (value: number) => Promise<unknown>, every = 90): readonly [number, (value: number) => void] {
-  const [local, setLocal] = useState<number | null>(null);
-  const state = useRef({ next: null as number | null, busy: false, hold: 0 });
+export function useLive<T extends number | number[]>(value: T, send: (value: T) => Promise<unknown>, every = 90): readonly [T, (value: T) => void] {
+  const [local, setLocal] = useState<T | null>(null);
+  const state = useRef({ next: null as T | null, busy: false, hold: 0 });
   useEffect(() => () => clearTimeout(state.current.hold), []);
 
   const flush = async (): Promise<void> => {
@@ -26,7 +26,7 @@ export function useLive(value: number, send: (value: number) => Promise<unknown>
     void flush();
   };
 
-  const change = (next: number) => {
+  const change = (next: T) => {
     setLocal(next);
     state.current.next = next;
     clearTimeout(state.current.hold);

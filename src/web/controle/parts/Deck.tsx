@@ -9,6 +9,7 @@ import { match, navigate } from '@/router';
 import { isOperator } from '@/session';
 import { countdown, onTurn, positionAt, useServerClock } from '@/stage';
 import { confirm, run, Sheet, Slider, toast } from '@/ui/controls';
+import { PlacePicker } from '@/ui/mixer';
 import { Avatar, Poster } from '@/ui/visuals';
 import { lineupText } from '@/lineup';
 import { silentMicrophone } from '@/microphones';
@@ -198,6 +199,7 @@ function SeeResult({ stage }: { stage: StageState }) {
 
 /** O palco inteiro numa folha: no celular é aqui que ficam os comandos. */
 function StageSheet({ stage, item, now }: { stage: StageState; item: QueueItem; now: number }) {
+  const voices = microphonesTopic.value?.microphones.filter((m) => m.monitor) ?? [];
   const close = () => {
     sheetOpen.value = false;
   };
@@ -238,14 +240,18 @@ function StageSheet({ stage, item, now }: { stage: StageState; item: QueueItem; 
                 <GuideVolume />
               </div>
             )}
-            {microphonesTopic.value?.microphones
-              .filter((m) => m.monitor)
-              .map((m) => (
-                <div key={m.id}>
-                  <span class="hint">Voz no {m.name}</span>
-                  <VoiceVolume microphone={m} />
-                </div>
-              ))}
+            {voices.map((m) => (
+              <div key={m.id}>
+                <span class="hint">Voz no {m.name}</span>
+                <VoiceVolume microphone={m} />
+              </div>
+            ))}
+            {voices.length > 0 && (
+              <div>
+                <span class="hint">Lugar das vozes</span>
+                <PlacePicker />
+              </div>
+            )}
           </div>
           {stage.phase !== 'idle' && (
             <button type="button" class="button small quiet" onClick={() => void stop()}>

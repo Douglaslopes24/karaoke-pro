@@ -58,6 +58,18 @@ do WebSocket; o catálogo é lido em páginas de 60 músicas e relido quando `li
   endereço seguro, por isso o servidor tem um certificado próprio que o aparelho instala uma vez.
   O service worker guarda só a casca, para explicar quando o computador está desligado.
 
+## O painel e o assistente inicial
+
+`src/web/painel` é a cabine de som: uma página para cada assunto e, na primeira vez, um roteiro de seis
+passos (músicas, som, microfones, atraso, televisão e tablet) montado com as mesmas peças dessas
+páginas. Um passo está pronto quando a coisa funciona, não quando alguém aperta "Continuar": a pasta
+tem músicas, a saída toca, o microfone responde, a televisão e o tablet entraram. Quem termina ou
+dispensa o assistente grava `setup.isDone`, e ele fica em **Sistema** para quando a sala mudar.
+
+As peças da mesa de som (medidores, volumes, tom, lugar das vozes, tira de cada microfone) moram em
+`src/web/shared/ui` e são iguais no painel e no tablet. Quem mexe num deles vê o outro mudar, porque os
+dois só mostram o que o servidor publicou.
+
 ## O palco
 
 `StageService` é o único que decide o que toca. Pedidos de aparelhos, fim de música, troca de

@@ -94,6 +94,7 @@ public sealed class StageTopics
             connection = status.Device?.Connection,
             exclusive = status.IsExclusive,
             latencyMs = Math.Round(status.LatencyMs),
+            outputDelayMs = settings.OutputDelayMs,
             problem = status.Problem,
         };
     }

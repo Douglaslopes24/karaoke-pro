@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
-import { AudioLines, ChevronRight, Heart, ListMusic, LogOut, MicVocal, SlidersHorizontal, Users } from 'lucide-preact';
+import { AudioLines, ChevronRight, Heart, ListMusic, LogOut, MicVocal, SlidersHorizontal, SlidersVertical, Users } from 'lucide-preact';
 import { realtime } from '@/realtime';
 import { navigate } from '@/router';
 import { isOperator, leave, renameDevice, session } from '@/session';
 import { confirm, run } from '@/ui/controls';
+import { PlacePicker } from '@/ui/mixer';
 import { FullscreenButton, InstallGuide } from '../parts/Install';
 import { PartySettings } from '../parts/PartySettings';
 
@@ -46,6 +47,7 @@ export function MorePage() {
       {isOperator.value && (
         <>
           <PartySettings />
+          <Sound />
           <Microphones />
           <section class="block">
             <h2>Pontuação</h2>
@@ -91,6 +93,26 @@ export function MorePage() {
         </p>
       )}
     </div>
+  );
+}
+
+function Sound() {
+  const hasVoices = realtime.topic('microphones').value?.microphones.some((m) => m.monitor);
+  return (
+    <section class="block">
+      <h2>Som</h2>
+      {hasVoices ? (
+        <div class="field">
+          <span>Lugar das vozes</span>
+          <PlacePicker />
+        </div>
+      ) : (
+        <p class="hint">Graves, agudos, equalizador e o que está saindo nas caixas.</p>
+      )}
+      <button type="button" class="button" onClick={() => navigate('/mais/som')}>
+        <SlidersVertical size={20} /> Abrir a mesa de som
+      </button>
+    </section>
   );
 }
 

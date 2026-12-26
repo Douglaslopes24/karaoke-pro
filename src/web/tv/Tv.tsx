@@ -11,6 +11,7 @@ import { Idle } from './scenes/Idle';
 import { Pair } from './scenes/Pair';
 import { Performance } from './scenes/Performance';
 import { Result } from './scenes/Result';
+import { SyncTest } from './scenes/SyncTest';
 import { Strip } from './Strip';
 
 /** Uma queda curta nem aparece: a letra continua, porque a tela calcula o tempo sozinha. */
@@ -23,7 +24,8 @@ const LEAVING = 650;
 
 export function Tv() {
   const stage = realtime.topic('stage').value;
-  const margin = realtime.topic('screen').value?.margin ?? 0;
+  const settings = realtime.topic('screen').value;
+  const margin = settings?.margin ?? 0;
   const isAwake = usePointer();
   const isLost = useDelayed(realtime.status.value !== 'online', PATIENCE);
   const silent = silentMicrophone(realtime.topic('microphones').value);
@@ -50,7 +52,7 @@ export function Tv() {
       </>
     );
   } else if (!item) {
-    scene = <Idle stage={stage} />;
+    scene = settings?.syncTest ? <SyncTest /> : <Idle stage={stage} />;
   }
 
   return (

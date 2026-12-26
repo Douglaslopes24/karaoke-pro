@@ -1,6 +1,6 @@
 import type { StageSettings } from '@/protocol';
 import { Segmented, Switch } from '@/ui/controls';
-import { useSettings } from '@/ui/scoring';
+import { useSettings } from '@/ui/settings';
 import { MusicVolume } from './Volume';
 
 const PAUSES = [

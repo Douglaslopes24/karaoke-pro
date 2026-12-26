@@ -332,12 +332,8 @@
   flex: none;
 }
 
-.deck .slider::-webkit-slider-runnable-track {
-  background: linear-gradient(to right, var(--black) var(--value), #d6ccbb var(--value));
-}
-
-.deck .slider::-moz-range-track {
-  background: linear-gradient(to right, var(--black) var(--value), #d6ccbb var(--value));
+.deck .slider {
+  --track: linear-gradient(to right, var(--black) var(--to), #d6ccbb var(--to));
 }
 
 .deck .slider::-webkit-slider-thumb {
@@ -415,12 +411,8 @@
   background: var(--raised);
 }
 
-.stage-sheet .slider::-webkit-slider-runnable-track {
-  background: linear-gradient(to right, var(--accent) var(--value), var(--hover) var(--value));
-}
-
-.stage-sheet .slider::-moz-range-track {
-  background: linear-gradient(to right, var(--accent) var(--value), var(--hover) var(--value));
+.stage-sheet .slider {
+  --track: linear-gradient(to right, var(--accent) var(--to), var(--hover) var(--to));
 }
 
 .stage-sheet .slider::-webkit-slider-thumb {
@@ -450,6 +442,10 @@
 .stage-volumes {
   display: grid;
   gap: 8px;
+}
+
+.stage-volumes .places-sound {
+  margin-top: 8px;
 }
 
 .offline {

@@ -13,6 +13,7 @@ import { ScoringPage } from './pages/Scoring';
 import { SoundPage } from './pages/Sound';
 import { SystemPage } from './pages/System';
 import { TelevisionPage } from './pages/Television';
+import { isSetup, Setup, useFirstTime } from './setup/Setup';
 
 interface Section {
   path: string;
@@ -37,6 +38,11 @@ export function App() {
     return <Locked />;
   }
 
+  return isSetup() ? <Setup /> : <Desk />;
+}
+
+function Desk() {
+  const isFirstTime = useFirstTime();
   const current = SECTIONS.find((s) => s.path === path.value.replace(/\/$/, '')) ?? SECTIONS[0]!;
   const Page = current.page;
   return (
@@ -66,9 +72,7 @@ export function App() {
         </nav>
         <Status />
       </aside>
-      <main key={current.path}>
-        <Page />
-      </main>
+      <main key={current.path}>{!isFirstTime && <Page />}</main>
       <Overlays />
     </div>
   );

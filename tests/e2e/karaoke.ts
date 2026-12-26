@@ -281,12 +281,15 @@ export class Devices {
     return page;
   }
 
-  async panel(): Promise<Page> {
+  /** O painel do PC. Na primeira vez ele abre pelo assistente, que os outros testes já dão por visto. */
+  async panel({ isFirstTime = false } = {}): Promise<Page> {
     const page = await this.open(TV);
-    const [name, value] = (await this.karaoke.owner()).cookie.split('=') as [string, string];
+    const owner = await this.karaoke.owner();
+    await owner.call('PATCH', '/api/settings/setup', { isDone: !isFirstTime });
+    const [name, value] = owner.cookie.split('=') as [string, string];
     await page.context().addCookies([{ name, value, url: this.karaoke.url }]);
     await page.goto(`${this.karaoke.url}/painel`);
-    await expect(page.getByRole('link', { name: 'Televisão' })).toBeVisible();
+    await expect(isFirstTime ? page.getByRole('heading', { name: 'Roteiro' }) : page.getByRole('link', { name: 'Televisão' })).toBeVisible();
     return page;
   }
 

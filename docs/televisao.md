@@ -24,8 +24,19 @@ O som sai pela placa do PC, e a imagem o segue. A corrente inteira:
 A posição não é enviada a cada instante. Se a conexão cair, a letra e o vídeo continuam no tempo;
 depois de 3 segundos aparece um aviso, que some sozinho na volta.
 
-O atraso da própria televisão ao processar a imagem não é visível para o computador. Ele é
-compensado em **Painel › Televisão › Adiantar a imagem**.
+O atraso da própria televisão ao processar a imagem não é visível para o computador, e o de um
+receiver ou de uma caixa Bluetooth também não. Os dois são acertados num controle só, em **Painel ›
+Televisão › Imagem e som juntos**: para um lado ele adianta a imagem (`pictureLagMs`), para o outro
+conta a demora do som (`outputDelayMs`), que a [análise da voz](audio.md) também usa.
+
+### Teste de imagem e som
+
+Uma bola quica na televisão e as caixas estalam. O estalo sai em cada segundo inteiro do relógio do
+servidor, na hora em que é ouvido; a bola toca o chão no mesmo segundo, na hora em que é vista. Quem
+olha mexe no controle até os dois baterem juntos.
+
+O teste para sozinho depois de três minutos, quando alguém é chamado ao palco ou quando se sai da
+página do painel. `tests/e2e/som.spec.ts` confere a hora da batida pela altura da bola em cada quadro.
 
 ### Vídeo
 

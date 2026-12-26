@@ -8,7 +8,7 @@ televisão, ligada por HDMI, mostra vídeo, letra e resultado. Funciona sem inte
 | --- | --- | --- |
 | Controle | tablet ou celular, em `http://karaoke.local` | escolher músicas, montar a fila, controlar a reprodução |
 | Televisão | segundo monitor do PC, em tela cheia | letra sincronizada, vídeo, quem canta, pontuação |
-| Painel | janela do Karaokê Pro no PC | microfones, som, biblioteca, aparelhos, configurações |
+| Painel | janela do Karaokê Pro no PC | assistente inicial, microfones, som, biblioteca, aparelhos, configurações |
 
 ## Situação
 
@@ -23,7 +23,7 @@ O projeto é construído em etapas; cada uma só entra na `main` depois de compi
 | 5. Captura e processamento de voz | pronta |
 | 6. Pontuação vocal | pronta |
 | 7. Participantes, rankings, histórico e competições | pronta |
-| 8. Efeitos de áudio e configurações | a fazer |
+| 8. Efeitos de áudio e configurações | pronta |
 | 9. Testes de estabilidade, desempenho e sincronização | a fazer |
 | 10. Instalador | a fazer |
 

@@ -55,7 +55,7 @@ export function strengthText(criteria: Criteria): string {
 export const ISSUES: Record<ScoreIssue, string> = {
   tooLittleVoice: 'A voz quase não apareceu no microfone.',
   missingSound: 'Faltou som do microfone em parte da música.',
-  distorted: 'O som do microfone chegou estourado.',
+  distorted: 'O som do microfone chegou estourado ou com microfonia.',
   songSkipped: 'Parte da música foi pulada.',
   songRepeated: 'Um trecho da música foi cantado duas vezes.',
 };

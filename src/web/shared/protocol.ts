@@ -233,15 +233,38 @@ export interface ScreenSettings {
   pictureLagMs: number;
 }
 
+export interface ScreenState extends ScreenSettings {
+  /** Um estalo e uma batida na tela a cada segundo, para acertar imagem e som. */
+  syncTest: boolean;
+}
+
+/** O tom da música e o lugar em que as vozes das caixas parecem estar. A nota de ninguém depende disto. */
+export interface Mix {
+  /** Da música, em decibéis, como as sete faixas do equalizador, da mais grave à mais aguda. */
+  bass: number;
+  treble: number;
+  equalizer: number[];
+  /** Forças de 0 a 100; repetições em porcentagem do que sobra de uma para a outra. */
+  echo: number;
+  echoMs: number;
+  echoRepeats: number;
+  reverb: number;
+  reverbSeconds: number;
+  cutsHowl: boolean;
+}
+
 export type AudioConnection = 'unknown' | 'jack' | 'usb' | 'bluetooth' | 'hdmi' | 'asio' | 'virtual';
 
 export interface SoundState {
   musicVolume: number;
   guideVolume: number;
+  mix: Mix;
   device: string | null;
   connection: AudioConnection | null;
   exclusive: boolean;
   latencyMs: number;
+  /** Demora depois da placa: televisão, receiver, caixa Bluetooth. */
+  outputDelayMs: number;
   problem: string | null;
 }
 
@@ -253,6 +276,8 @@ export interface AudioDevice {
   sampleRate: number;
   isDefault: boolean;
 }
+
+export type NoiseReduction = 'off' | 'light' | 'strong';
 
 export interface Microphone {
   id: string;
@@ -270,6 +295,12 @@ export interface Microphone {
   /** A voz sai também nas caixas. */
   monitor: boolean;
   volume: number;
+  /** Tom, redução de ruído e parte do eco e do reverb desta voz nas caixas. */
+  bass: number;
+  mid: number;
+  treble: number;
+  noise: NoiseReduction;
+  effects: number;
   participantId: number | null;
   state: 'idle' | 'listening' | 'missing' | 'failed';
   problem: string | null;
@@ -301,6 +332,9 @@ export interface Meter {
   wobble: number | null;
   /** Parte de um núcleo do PC que a análise usa. */
   load: number;
+  /** Frequências cortadas agora por microfonia, e quanto a voz está mais baixa por causa dela. */
+  cuts: number;
+  loweredDb: number;
 }
 
 export type NoteKind = 'normal' | 'golden' | 'freestyle' | 'rap';
@@ -591,7 +625,9 @@ export interface Topics {
   library: { songs: number; version: number };
   stage: StageState;
   sound: SoundState;
-  screen: ScreenSettings;
+  /** O que sai nas caixas: o maior pico e quanto a proteção segurou, em decibéis. */
+  'output-level': { peakDb: number; heldDb: number } | null;
+  screen: ScreenState;
   import: ImportState;
   'audio-devices': { outputs: AudioDevice[]; inputs: AudioDevice[] };
   microphones: MicrophonesState;

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
-import { DatabaseBackup } from 'lucide-preact';
+import { DatabaseBackup, ListChecks } from 'lucide-preact';
 import { api } from '@/api';
 import { ago } from '@/format';
 import { realtime } from '@/realtime';
+import { navigate } from '@/router';
 import { run, Switch, toast } from '@/ui/controls';
 import { Module, Page } from '../layout';
 
@@ -72,6 +73,12 @@ export function SystemPage() {
           )}
           <button type="button" class="button small" onClick={backup}>
             <DatabaseBackup size={16} /> Fazer cópia agora
+          </button>
+        </Module>
+        <Module label="Assistente inicial" class="span">
+          <p>Músicas, som, microfones, televisão e tablet, um passo de cada vez. Útil quando a sala ou os aparelhos mudam.</p>
+          <button type="button" class="button small" onClick={() => navigate('/painel/comecar')}>
+            <ListChecks size={16} /> Abrir o assistente
           </button>
         </Module>
         {shell?.available && (

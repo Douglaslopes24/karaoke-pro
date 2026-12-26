@@ -130,9 +130,294 @@
   background: var(--bg);
 }
 
+.text-link {
+  color: var(--text-2);
+  font-weight: 620;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.readout-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.readout-line strong {
+  font: 800 1.7rem/1 var(--display);
+}
+
+/* O que se mexe de vez em quando fica recolhido. */
+.folded {
+  border-top: 1px solid var(--line);
+}
+
+.folded > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--touch);
+  color: var(--text-2);
+  font-weight: 620;
+  cursor: pointer;
+  list-style: none;
+}
+
+.folded > summary::-webkit-details-marker {
+  display: none;
+}
+
+.folded > summary::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin: 0 3px 0 2px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+  transition: transform 0.18s var(--ease);
+}
+
+.folded[open] > summary::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.folded > * + * {
+  margin-top: 14px;
+}
+
+/* Luzes de nível: deitadas na saída, em pé nos microfones. Cada uma acende inteira. */
+.lights {
+  --light: calc(100% / var(--count));
+  --cells: repeating-linear-gradient(var(--to), #000 0 calc(var(--light) - 2px), transparent calc(var(--light) - 2px) var(--light));
+  position: relative;
+  -webkit-mask-image: var(--cells);
+  mask-image: var(--cells);
+}
+
+.lights::before,
+.lights i,
+.lights b {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--to), var(--bands));
+}
+
+.lights::before {
+  opacity: 0.14;
+}
+
+/* O que sai nas caixas --------------------------------------------------- */
+.output-level {
+  display: grid;
+  gap: 5px;
+}
+
+.output-lights {
+  --to: to right;
+  --bands: #2f9e5d 70%, var(--good) 0 92%, var(--warn) 0;
+  height: 20px;
+}
+
+.output-lights i {
+  clip-path: inset(0 calc((1 - var(--level)) * 100%) 0 0);
+}
+
+.output-lights b {
+  clip-path: inset(0 calc((1 - var(--peak)) * 100%) 0 calc(var(--peak) * 100% - var(--light)));
+}
+
+/* A proteção puxa da direita para a esquerda, como nos compressores de estúdio. */
+.output-held {
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(255 122 31 / 0.16);
+  overflow: hidden;
+}
+
+.output-held i {
+  display: block;
+  height: 100%;
+  background: var(--orange);
+  transform-origin: right;
+  transition: transform 90ms linear;
+}
+
+.output-level .verdict {
+  margin-top: 5px;
+}
+
+/* Equalizador ------------------------------------------------------------ */
+.equalizer {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 14px 4px 11px;
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.fader {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+
+.fader b {
+  font: 800 1.25rem/1 var(--display);
+}
+
+.fader small {
+  color: var(--text-3);
+  font-size: 0.76rem;
+}
+
+/* Um controle deitado que se levanta. O curso vai do meio da tampa, no alto, ao meio dela embaixo. */
+.fader > span {
+  --travel: 168px;
+  position: relative;
+  width: 100%;
+  height: var(--travel);
+  background:
+    linear-gradient(var(--text-3), var(--text-3)) center / 30px 1px no-repeat,
+    repeating-linear-gradient(to bottom, var(--line-strong) 0 1px, transparent 1px 38.5px) center / 22px 155px no-repeat;
+}
+
+.fader .slider {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--travel);
+  transform: translate(-50%, -50%) rotate(-90deg);
+  touch-action: none;
+}
+
+.fader .slider::-webkit-slider-thumb {
+  width: 14px;
+  height: 30px;
+  margin-top: -12px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--paper) 42%, var(--black) 0 58%, var(--paper) 0);
+}
+
+.fader .slider::-moz-range-thumb {
+  width: 14px;
+  height: 30px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--paper) 42%, var(--black) 0 58%, var(--paper) 0);
+}
+
+.equalizer + .segmented {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.equalizer + .segmented button {
+  flex: 1 0 auto;
+  padding: 0 12px;
+}
+
+/* O lugar das vozes ------------------------------------------------------- */
+.places-sound {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.places-sound button {
+  display: grid;
+  gap: 8px;
+  padding: 11px 11px 9px;
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-2);
+  font-weight: 650;
+  text-align: left;
+}
+
+.places-sound button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--text);
+}
+
+.trail svg {
+  display: block;
+  width: 100%;
+  height: 40px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.trail.scaled svg {
+  height: 96px;
+}
+
+.trail ol {
+  position: relative;
+  height: 1.3em;
+  margin-top: 4px;
+  color: var(--text-3);
+  font-size: 0.76rem;
+}
+
+.trail li {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.trail li:first-child {
+  transform: none;
+}
+
+.trail-voice {
+  fill: var(--paper);
+}
+
+.trail-echo {
+  fill: var(--yellow);
+}
+
+.trail-reverb {
+  fill: rgb(242 41 107 / 0.55);
+}
+
+/* A legenda do desenho fica no nome de cada ajuste. */
+.mark-echo,
+.mark-reverb {
+  font-style: normal;
+}
+
+.mark-echo::before,
+.mark-reverb::before {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 12px;
+  margin-right: 7px;
+  border-radius: 1px;
+  background: var(--yellow);
+  vertical-align: -1px;
+}
+
+.mark-reverb::before {
+  width: 14px;
+  background: linear-gradient(to bottom left, transparent 50%, rgb(242 41 107 / 0.8) 51%);
+}
+
+.howl {
+  color: #ffcb75;
+  font-size: 0.92rem;
+}
+
 /* Cada microfone é uma tira da mesa */
 .channel {
   container-type: inline-size;
+}
+
+.channel .folded {
+  border-top: 0;
+  margin-top: -10px;
 }
 
 .channel > header {
@@ -203,33 +488,16 @@
 
 .ladder-lights {
   /* As faixas do veredito: fraco até -26 dB, bom, forte a partir de -9 dB e demais acima de -3 dB. */
-  --lights: linear-gradient(to top, #2f9e5d 56.7%, var(--good) 0 85%, var(--warn) 0 95%, var(--bad) 0);
-  --cells: repeating-linear-gradient(to top, #000 0 6px, transparent 6px 8px);
-  position: relative;
-  -webkit-mask-image: var(--cells);
-  mask-image: var(--cells);
-}
-
-.ladder-lights::before,
-.ladder-lights i,
-.ladder-lights b {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--lights);
-}
-
-.ladder-lights::before {
-  opacity: 0.14;
+  --to: to top;
+  --bands: #2f9e5d 56.7%, var(--good) 0 85%, var(--warn) 0 95%, var(--bad) 0;
 }
 
 .ladder-lights i {
   clip-path: inset(calc((1 - var(--level)) * 100%) 0 0 0);
-  transition: clip-path 70ms linear;
 }
 
 .ladder-lights b {
-  clip-path: inset(calc((1 - var(--peak)) * 100%) 0 calc(var(--peak) * 100% - 8px) 0);
+  clip-path: inset(calc((1 - var(--peak)) * 100%) 0 calc(var(--peak) * 100% - var(--light)) 0);
 }
 
 .tuner {

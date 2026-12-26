@@ -3,11 +3,11 @@
 | Conjunto | O que verifica | Como rodar |
 | --- | --- | --- |
 | `tests/KaraokePro.Core.Tests` | formatos musicais, banco, busca, fila, planos de vídeo, recordes, rankings, chave e classificação | `dotnet test` |
-| `tests/KaraokePro.Audio.Tests` | reprodução, relógio, volume, troca de saída, captura, análise da voz, medida do atraso | `dotnet test` |
+| `tests/KaraokePro.Audio.Tests` | reprodução, relógio, volume, troca de saída, captura, análise da voz, medida do atraso; filtros, eco, reverb e salas simuladas que apitam | `dotnet test` |
 | `tests/KaraokePro.Scoring.Tests` | a conta da nota: cada critério, duetos, confiança, arquivo de análise | `dotnet test` |
 | `tests/KaraokePro.Server.Tests` | servidor de verdade por HTTP e WebSocket: permissões, palco, vídeos, microfones, pessoas simuladas cantando até o resultado | `dotnet test` |
-| `src/web/tests` | cálculo da letra, do vídeo e do CD+G; medidores; textos e gráficos da nota; listas; textos das competições | `npm test`, em `src/web` |
-| `tests/e2e` | tablet, celular, televisão e painel no navegador, contra o programa real | ver abaixo |
+| `src/web/tests` | cálculo da letra, do vídeo e do CD+G; medidores; curvas e lugares prontos; textos e gráficos da nota; listas; textos das competições | `npm test`, em `src/web` |
+| `tests/e2e` | tablet, celular, televisão e painel no navegador, contra o programa real: a festa, as quedas, a mesa de som e o assistente inicial | ver abaixo |
 | `tests/janela` | janelas do Windows: painel, segundo monitor, segunda execução | só no CI |
 | categoria `SomDeVerdade` | tocar e ouvir pelo Windows | ver [áudio](audio.md) |
 

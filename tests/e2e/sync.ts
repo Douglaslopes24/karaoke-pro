@@ -57,6 +57,34 @@ export async function videoError(page: Page, remote: Remote, clock: number, seco
   return { frames: errors.length, typical: median(errors) };
 }
 
+/** Quanto a bola do teste está adiantada em relação ao segundo do servidor, pela altura dela em cada quadro. */
+export async function ballError(page: Page, clock: number, seconds: number): Promise<number> {
+  const errors = await page.evaluate(
+    async ({ clock, seconds }) => {
+      const ball = document.querySelector('.sync-ball')!;
+      const seen: { time: number; height: number }[] = [];
+      for (const until = performance.now() + seconds * 1000; performance.now() < until; ) {
+        const time = await new Promise<number>(requestAnimationFrame);
+        seen.push({ time, height: -new DOMMatrix(getComputedStyle(ball).transform).m42 });
+      }
+
+      const top = Math.max(...seen.map((s) => s.height));
+      const refresh = seen.slice(1).map((s, i) => s.time - seen[i]!.time);
+      const frame = [...refresh].sort((a, b) => a - b)[refresh.length >> 1]!;
+      return seen.slice(1).map(({ time, height }, i) => {
+        // Quem é jogado para cima sobe e desce numa parábola: a altura e o sentido dizem em que ponto está.
+        const side = Math.sqrt(Math.max(0, 1 - height / top));
+        const turn = (1 + (height < seen[i]!.height ? side : -side)) / 2;
+        // O que é desenhado agora aparece no quadro seguinte.
+        const error = turn * 1000 - ((time + frame + clock) % 1000);
+        return ((((error + 500) % 1000) + 1000) % 1000) - 500;
+      });
+    },
+    { clock, seconds },
+  );
+  return median(errors);
+}
+
 export interface InkSample {
   text: string;
   /** Diferença, em milissegundos, entre a tinta e o tempo escrito na letra; positivo, atrasada. */

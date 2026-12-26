@@ -45,6 +45,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
 }
 
 interface SliderProps {
+  class?: string;
   label: string;
   value: number;
   min?: number;
@@ -56,12 +57,14 @@ interface SliderProps {
   onChange?: (value: number) => void;
 }
 
-export function Slider({ label, value, min = 0, max = 100, step = 1, disabled, text, onInput, onChange }: SliderProps) {
-  const filled = max > min ? ((value - min) / (max - min)) * 100 : 0;
+/** A tinta vai do zero até o valor: num ajuste que sobe e desce, o meio é o repouso. */
+export function Slider({ class: extra = '', label, value, min = 0, max = 100, step = 1, disabled, text, onInput, onChange }: SliderProps) {
+  const at = (level: number) => (max > min ? ((level - min) / (max - min)) * 100 : 0);
+  const zero = Math.min(Math.max(min, 0), max);
   return (
     <input
       type="range"
-      class="slider"
+      class={`slider ${extra}`}
       aria-label={label}
       aria-valuetext={text}
       min={min}
@@ -69,10 +72,31 @@ export function Slider({ label, value, min = 0, max = 100, step = 1, disabled, t
       step={step}
       value={value}
       disabled={disabled}
-      style={{ '--value': `${filled}%` }}
+      style={{ '--from': `${at(Math.min(zero, value))}%`, '--to': `${at(Math.max(zero, value))}%` }}
       onInput={(event) => onInput(Number(event.currentTarget.value))}
       onChange={(event) => onChange?.(Number(event.currentTarget.value))}
     />
+  );
+}
+
+interface DialProps extends SliderProps {
+  hint?: ComponentChildren;
+  /** O valor em destaque. */
+  text: string;
+  /** Como o valor é lido em voz alta, quando o texto é abreviado. */
+  spoken?: string;
+}
+
+/** Um ajuste com nome, o que ele faz e o valor grande ao lado. */
+export function Dial({ label, hint, text, spoken = text, ...slider }: DialProps) {
+  return (
+    <div class="dial">
+      <span>
+        {label} {hint && <small>{hint}</small>}
+      </span>
+      <b>{text}</b>
+      <Slider {...slider} label={label} text={spoken} />
+    </div>
   );
 }
 

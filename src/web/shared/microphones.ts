@@ -10,6 +10,11 @@ export function height(db: number): number {
   return Math.min(1, Math.max(0, 1 - db / LOWEST_DB));
 }
 
+/** A mesma altura numa escada de luzes, em que cada luz acende inteira. */
+export function lit(db: number, lights: number): number {
+  return Math.round(height(db) * lights) / lights;
+}
+
 /** Distância até a nota mais próxima, em centésimos de semitom, de -50 a 50. */
 export function cents(note: number): number {
   return Math.round((note - Math.round(note)) * 100);

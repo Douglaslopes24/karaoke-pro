@@ -19,6 +19,7 @@ import { PlaylistPage, PlaylistsPage } from './pages/Playlists';
 import { ScorePage } from './pages/Score';
 import { PerformancesPage, RankingPage } from './pages/Scores';
 import { ScoringPage } from './pages/Scoring';
+import { SoundPage } from './pages/Sound';
 import { ChoosingBar } from './parts/ChoosingBar';
 import { Deck } from './parts/Deck';
 import { QueueList } from './parts/Queue';
@@ -140,6 +141,7 @@ const PAGES: readonly (readonly [pattern: string, page: (params: Record<string, 
   ['/cantores/:id', ({ id }) => <PersonPage key={id} id={Number(id)} />],
   ['/mais', () => <MorePage />],
   ['/mais/microfones', () => (isOperator.value ? <MicrophonesPage /> : <MorePage />)],
+  ['/mais/som', () => (isOperator.value ? <SoundPage /> : <MorePage />)],
   ['/mais/pontuacao', () => (isOperator.value ? <ScoringPage /> : <MorePage />)],
 ];
 

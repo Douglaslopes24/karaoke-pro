@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { cents, height, SoundCheck, VERDICTS } from '../microphones';
+import { cents, height, lit, SoundCheck, VERDICTS } from '../microphones';
 import type { Meter } from '../protocol';
 import { realtime } from '../realtime';
 
+const LIGHTS = 30;
 const PEAK_STAYS = 1300;
 const CLIP_STAYS = 2000;
 
@@ -14,7 +15,7 @@ export function useMeters(): void {
   }, []);
 }
 
-function useMeter(id: string): Meter | undefined {
+export function useMeter(id: string): Meter | undefined {
   return realtime.topic('meters').value?.find((m) => m.id === id);
 }
 
@@ -40,7 +41,6 @@ export function Ladder({ id, label }: { id: string; label: string }) {
     }
   }
 
-  const level = meter ? height(meter.peakDb) : 0;
   return (
     <div
       class="ladder"
@@ -48,11 +48,11 @@ export function Ladder({ id, label }: { id: string; label: string }) {
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(level * 100)}
-      style={{ '--level': level.toFixed(3), '--peak': (meter ? height(peak.current.db) : 0).toFixed(3) }}
+      aria-valuenow={meter ? Math.round(height(meter.peakDb) * 100) : 0}
+      style={{ '--count': LIGHTS, '--level': meter ? lit(meter.peakDb, LIGHTS) : 0, '--peak': meter ? lit(peak.current.db, LIGHTS) : 0 }}
     >
       <span class={now - peak.current.clippedAt < CLIP_STAYS ? 'ladder-clip on' : 'ladder-clip'} />
-      <span class="ladder-lights">
+      <span class="lights ladder-lights">
         <i />
         <b />
       </span>
