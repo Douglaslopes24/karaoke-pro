@@ -80,6 +80,8 @@ A melodia é repartida entre os microfones pela mesma regra que pinta a letra (`
 - **Alternado**: cada um responde só pelas suas linhas.
 - **Juntos** e **duelo**: os dois cantam a melodia inteira, cada um com a sua nota.
 - **Partes**: cada um segue a parte escrita para ele.
+- **Grupo**: de 2 a 12 pessoas em volta de um microfone só. A nota é do grupo e fica no histórico; ninguém
+  recebe nota própria, por isso ela não entra em [recordes nem rankings](placar.md#que-notas-contam).
 
 A nota da dupla é a média das duas, na proporção da melodia que coube a cada uma.
 

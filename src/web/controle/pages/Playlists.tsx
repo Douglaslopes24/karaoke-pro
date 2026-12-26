@@ -36,7 +36,11 @@ export function PlaylistsPage() {
       {playlists?.length === 0 && (
         <div class="empty">
           <h2>Nenhuma lista ainda</h2>
-          <p>Monte uma lista para cada festa, ou salve a fila de hoje para repetir depois.</p>
+          <p>
+            {isOperator.value
+              ? 'Monte uma lista para cada festa, ou salve a fila de hoje para repetir depois.'
+              : 'As listas montadas por quem cuida da festa aparecem aqui.'}
+          </p>
         </div>
       )}
       <ul class="playlists">
