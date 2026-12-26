@@ -119,7 +119,8 @@ test('outra letra e outra busca começam do começo, sem a tela piscar', async (
   await scrollTo(tablet, 1500);
   await tablet.getByLabel('Buscar música').pressSequentially('exilio', { delay: 90 });
   await expect.poll(() => titles(tablet)).toEqual(['Canção do Exílio']);
-  expect(await tablet.evaluate(() => (window as any).fewest.rows)).toBe(1);
+  // O quadro com a lista nova pode ainda não ter sido pintado. Uma lista que ficou vazia continua contada.
+  await expect.poll(() => tablet.evaluate(() => (window as any).fewest.rows)).toBe(1);
 });
 
 test('artistas aparecem conforme a rolagem, e a favorita some da tela quando deixa de ser', async ({ devices, karaoke, remote }) => {

@@ -8,7 +8,7 @@
 | `tests/KaraokePro.Server.Tests` | servidor de verdade por HTTP e WebSocket: permissões, palco, vídeos, microfones, pessoas simuladas cantando até o resultado, banco estragado e uma noite de tropeços | `dotnet test` |
 | `src/web/tests` | cálculo da letra, do vídeo e do CD+G; medidores; curvas e lugares prontos; textos e gráficos da nota; listas; textos das competições | `npm test`, em `src/web` |
 | `tests/e2e` | tablet, celular, televisão e painel no navegador, contra o programa real: a festa, as quedas, a mesa de som, o assistente inicial e a lista de músicas que cresce sem tirar ninguém do lugar | ver abaixo |
-| `tests/janela` | janelas do Windows: painel, segundo monitor, segunda execução | só no CI |
+| `tests/janela` | janelas do Windows: painel inteiro na tela, televisão, segunda execução | só no CI |
 | `tests/instalador` | o instalador num Windows que nunca viu o programa: instalar pelo assistente, atualizar com o karaokê aberto, desinstalar e voltar | só no CI; ver [instalador](instalador.md) |
 | categoria `SomDeVerdade` | tocar e ouvir pelo Windows | ver [áudio](audio.md) |
 

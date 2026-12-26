@@ -8,7 +8,8 @@ funciona sem internet.
 
 Abra o arquivo e siga o assistente: a pasta, os atalhos e pronto. O instalador não tem assinatura
 digital paga, então o Windows pergunta antes de abrir um arquivo baixado da internet: **Mais informações**
-e depois **Executar assim mesmo**.
+e depois **Executar assim mesmo**. Se ele [bloquear sem perguntar](#se-o-windows-11-bloquear-sem-perguntar), é
+outra proteção.
 
 | O que ele faz | Por quê |
 | --- | --- |
@@ -28,6 +29,14 @@ não instala por cima.
 
 **Desinstalar** é pelo próprio Windows, em Aplicativos instalados. O desinstalador pergunta se guarda os
 dados da festa, e a resposta de quem não lê é guardar. As músicas ficam sempre.
+
+### Se o Windows 11 bloquear sem perguntar
+
+É o **Controle Inteligente de Aplicativos**, que vem ligado em alguns computadores com Windows 11. Ele barra
+programas sem assinatura e [não abre exceção para um só](https://support.microsoft.com/pt-br/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions).
+Fica em **Segurança do Windows**, na parte de controle de aplicativos e do navegador. Desligá-lo tira essa
+proteção do computador inteiro, e a escolha é de quem o usa; ligado de novo, ele volta a barrar o karaokê. O
+que resolve de vez é assinar o programa com um certificado digital.
 
 ## Para quem administra
 

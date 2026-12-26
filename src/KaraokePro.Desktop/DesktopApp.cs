@@ -160,7 +160,9 @@ internal sealed class DesktopApp : ApplicationContext, IDesktopShell
 
         if (_panel is null)
         {
-            _panel = new PanelWindow(_browser.Value, _server.CreatePanelUrl, _log);
+            // Se a televisão ficou no monitor principal e há outro, o painel não vai para baixo dela.
+            var free = _tv is { ForcedOnPrimary: true } ? Screen.AllScreens.FirstOrDefault(s => !s.Primary) : null;
+            _panel = new PanelWindow(_browser.Value, _server.CreatePanelUrl, free ?? Screen.PrimaryScreen!, _log);
             _panel.Unavailable += error => OnBrowserUnavailable(error, _panel, _server.CreatePanelUrl());
             _panel.FormClosed += (_, _) =>
             {

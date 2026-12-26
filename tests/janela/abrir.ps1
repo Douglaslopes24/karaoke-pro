@@ -13,6 +13,30 @@ $dados = Join-Path ([IO.Path]::GetTempPath()) "karaokepro-janela-$PID"
 $porta = 8123
 $opcoes = @('--dados', $dados, '--porta', $porta, '--porta-https', ($porta + 1))
 
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class Janela
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Area { public int Esquerda, Alto, Direita, Pe; }
+
+    [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr janela, out Area area);
+    [DllImport("user32.dll")] private static extern int MapWindowPoints(IntPtr de, IntPtr para, ref Area area, int pontos);
+
+    // Onde fica, no monitor, o que a janela mostra, sem a moldura: esquerda, alto, direita e pé.
+    public static int[] Conteudo(IntPtr janela)
+    {
+        Area area;
+        GetClientRect(janela, out area);
+        MapWindowPoints(janela, IntPtr.Zero, ref area, 2);
+        return new[] { area.Esquerda, area.Alto, area.Direita, area.Pe };
+    }
+}
+'@
+
 function Falhar([string]$mensagem) {
     Get-ChildItem (Join-Path $dados 'registros') -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName }
     Write-Output "::error title=Janela do Windows::$mensagem"
@@ -38,6 +62,14 @@ foreach ($i in 1..60) {
 Start-Sleep -Seconds 2
 Fotografar $Saida 'painel'
 if (-not $conectado) { Falhar 'A janela do painel não se conectou ao servidor.' }
+
+# No pé da página ficam os botões: numa tela pequena, eles não podem parar atrás da barra de tarefas.
+$processo.Refresh()
+$livre = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$esquerda, $alto, $direita, $pe = [Janela]::Conteudo($processo.MainWindowHandle)
+if ($esquerda -lt $livre.Left -or $alto -lt $livre.Top -or $direita -gt $livre.Right -or $pe -gt $livre.Bottom -or $pe -le $alto) {
+    Falhar "O painel vai de ($esquerda, $alto) a ($direita, $pe), e o espaço livre da tela é $livre."
+}
 
 # Segunda execução não abre outro servidor.
 $segunda = Start-Process $Programa -ArgumentList $opcoes -PassThru
@@ -77,4 +109,4 @@ if (-not $conectado) { Falhar 'A janela da televisão não se conectou ao servid
 
 $erros = Get-ChildItem (Join-Path $dados 'registros') | ForEach-Object { Get-Content $_.FullName } | Select-String ' (ERRO|GRAVE) '
 if ($erros) { Falhar "O registro tem erros: $($erros[0])" }
-Write-Output "::notice title=Janela do Windows::Painel, televisão, queda do navegador, segunda execução e encerramento conferidos."
+Write-Output "::notice title=Janela do Windows::Painel inteiro na tela, televisão, queda do navegador, segunda execução e encerramento conferidos."

@@ -9,6 +9,7 @@ internal static partial class WindowsIntegration
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValue = "KaraokePro";
+    private const int RestoreCommand = 9;
 
     [Flags]
     private enum ExecutionState : uint
@@ -46,8 +47,15 @@ internal static partial class WindowsIntegration
         ? ExecutionState.Continuous | ExecutionState.SystemRequired | ExecutionState.DisplayRequired
         : ExecutionState.Continuous);
 
+    /// <summary>Tira uma janela da barra de tarefas do jeito que ela estava, inclusive ocupando a tela toda.</summary>
+    public static void Restore(nint window) => ShowWindow(window, RestoreCommand);
+
     public static void OpenInBrowser(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
 
     [LibraryImport("kernel32.dll")]
     private static partial ExecutionState SetThreadExecutionState(ExecutionState state);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ShowWindow(nint window, int command);
 }

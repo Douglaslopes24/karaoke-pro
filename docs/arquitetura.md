@@ -121,7 +121,9 @@ nenhum total gravado à parte: [placar](placar.md).
 
 `DesktopApp` cuida do ícone ao lado do relógio e de duas janelas com WebView2:
 
-- **Painel**: fechar a janela não encerra o karaokê.
+- **Painel**: fechar a janela não encerra o karaokê. Ela nasce no monitor principal, ou no outro se a
+  televisão estiver nele, com o tamanho corrigido pela ampliação do Windows. Quando não cabe, como num
+  notebook pequeno, ocupa a tela toda: os botões ficam no pé da página.
 - **Televisão**: sem bordas, no primeiro monitor que não seja o principal (ou no escolhido). Se o
   cabo HDMI sair, ela fecha; quando voltar, reabre no mesmo lugar. Enquanto está aberta, o Windows
   não apaga a tela.

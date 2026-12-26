@@ -225,7 +225,7 @@ jobs:
           {
             echo "Baixe o $arquivo e abra no computador que fica ligado à televisão. Precisa do Windows 10 ou 11 de 64 bits."
             echo
-            echo "O instalador não tem assinatura digital paga, então o Windows pergunta antes de abrir: clique em **Mais informações** e em **Executar assim mesmo**."
+            echo "O instalador não tem assinatura digital paga, então o Windows pergunta antes de abrir: clique em **Mais informações** e em **Executar assim mesmo**. Se ele bloquear sem perguntar, [o guia explica](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/instalador.md#se-o-windows-11-bloquear-sem-perguntar)."
             echo
             echo "SHA-256: \`$(sha256sum "$arquivo" | cut -d' ' -f1)\`"
           } > novidades.md
