@@ -87,7 +87,8 @@ músicas, e em nenhuma faltou som:
 | memória da tela da televisão | 3,1 MB | 3,3 MB |
 | memória da tela do tablet | 3,3 MB | 3,5 MB |
 
-O que um aparelho muda aparece nos outros em 2 a 6 ms, e a letra foi pintada no máximo 16 ms fora da hora.
+O que um aparelho muda aparece nos outros em 3 ms. Noutra festa, de 15 minutos, com o volume mudando sem
+parar, o mais demorado de 1.105 ajustes levou 18 ms. A letra foi pintada no máximo 16 ms fora da hora.
 
 ## Como medir
 
