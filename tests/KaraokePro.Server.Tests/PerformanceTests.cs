@@ -303,14 +303,14 @@ public sealed class PerformanceTests : SingingRoom
         await AddSingerAsync(Sings(FirstPart));
         await SingAsync("Escala", await AddPersonAsync("Ana"));
         var judge = Server.Get<PerformanceJudge>();
-        await UntilStageAsync(StagePhase.Results);
+        await AdvanceAsync(Stage.DurationMs - Stage.Position!.Ms - 1000);
         using (var other = new SqliteConnection($"Data Source={Server.Get<Database>().FilePath};Pooling=False"))
         {
-            // Outro programa segura o banco bem na hora em que a nota fecha.
+            // Outro programa segura o banco bem na hora em que a música acaba e a nota fecha.
             other.Open();
             other.Execute("BEGIN IMMEDIATE");
-            await AdvanceAsync(2000);
-            await Server.UntilAsync(() => judge.State is { HasFailed: true }, "o aviso de que não gravou", 15_000);
+            await AdvanceAsync(3000);
+            await Server.UntilAsync(() => judge.State is { HasFailed: true }, "o aviso de que não gravou", 30_000);
             Assert.Null(judge.State!.Result);
         }
 

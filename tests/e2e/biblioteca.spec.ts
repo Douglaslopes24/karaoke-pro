@@ -2,17 +2,21 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { fillLibrary, Reading } from './biblioteca.ts';
+import { fillLibrary, Reading, writeSong } from './biblioteca.ts';
 import { expect, type Karaoke, type Remote, test } from './karaoke.ts';
 
 const folders: string[] = [];
 test.afterAll(() => Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true }))));
 
-/** Acrescenta uma pasta com tantas músicas e espera o karaokê ler. */
-async function addFolder(karaoke: Karaoke, songs: number): Promise<void> {
+/** Acrescenta uma pasta com tantas músicas, e mais uma com este nome, e espera o karaokê ler. */
+async function addFolder(karaoke: Karaoke, songs: number, title?: string): Promise<void> {
   const folder = await mkdtemp(join(tmpdir(), 'karaokepro-pasta-'));
   folders.push(folder);
   await fillLibrary(folder, songs);
+  if (title) {
+    await writeSong(folder, 'Banda Nova', title);
+  }
+
   const reading = new Reading(await karaoke.owner());
   await reading.add(folder);
   reading.close();
@@ -31,6 +35,13 @@ const topRow = (page: Page) =>
     const row = [...content.querySelectorAll('.song-rows li')].find((item) => item.getBoundingClientRect().top >= edge)!;
     return { title: row.querySelector('strong')!.textContent, height: Math.round(row.getBoundingClientRect().top) };
   });
+
+/** A mesma música na mesma altura. Um ponto é o arredondamento da rolagem. */
+async function expectToStay(page: Page, before: { title: string | null; height: number }): Promise<void> {
+  const now = await topRow(page);
+  expect(now.title).toBe(before.title);
+  expect(Math.abs(now.height - before.height)).toBeLessThanOrEqual(1);
+}
 
 /** A claridade média da capa de uma música, de 0 a 255, tirada da imagem da tela. */
 async function coverLight(page: Page, title: string): Promise<number> {
@@ -61,15 +72,15 @@ test('músicas chegam aos montes e quem está escolhendo não perde o lugar', as
   const before = await topRow(tablet);
   expect(await coverLight(tablet, before.title!)).toBeGreaterThan(80);
 
-  // Poucas novas: a lista muda em volta da música que a pessoa está olhando.
-  await addFolder(karaoke, 30);
+  // Poucas novas, uma delas logo acima da que a pessoa está olhando: a lista muda em volta dela.
+  await addFolder(karaoke, 30, before.title!.slice(0, -1).trim());
   await expect.poll(() => titles(tablet)).toEqual(await stored(remote, 'limit=120'));
-  expect(await topRow(tablet)).toEqual(before);
+  await expectToStay(tablet, before);
 
   // Milhares: na lista nova esta altura já é outra coisa. Fica tudo como estava, e a rolagem segue dali.
   await addFolder(karaoke, 3000);
   await tablet.waitForTimeout(500);
-  expect(await topRow(tablet)).toEqual(before);
+  await expectToStay(tablet, before);
   await scrollTo(tablet, 7500);
   await expect.poll(async () => (await titles(tablet)).length).toBeGreaterThan(130);
   const keys = (await titles(tablet)).map(sortKey);

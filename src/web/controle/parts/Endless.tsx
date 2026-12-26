@@ -23,7 +23,7 @@ export function Endless<T extends { id: number }>({ list, version, class: kind, 
   const drawn = useRef(new WeakMap<T, ComponentChildren>());
   const items = shown.items.value;
   const isOnline = realtime.status.value === 'online';
-  const refresh = () => void list.refresh(version, () => (before.current === list ? findPlace(rows.current, list.items.peek()) : null));
+  const refresh = () => void list.refresh(version, () => (before.current === list ? findPlace(start.current!, rows.current, list.items.peek()) : null));
 
   // Numa lista de milhares, desenhar tudo de novo a cada página faria a rolagem engasgar.
   const draw = (item: T) => {
@@ -78,13 +78,14 @@ export function Endless<T extends { id: number }>({ list, version, class: kind, 
   );
 }
 
-/** O primeiro item inteiro na tela; nada, se a pessoa está no começo da lista. */
-function findPlace(rows: HTMLUListElement | null, items: readonly { id: number }[]): Place | null {
+/** O primeiro item inteiro à vista; nada, se a pessoa está no começo da lista. */
+function findPlace(start: HTMLElement, rows: HTMLUListElement | null, items: readonly { id: number }[]): Place | null {
   if (!rows) {
     return null;
   }
 
-  const edge = rows.closest('.content')!.getBoundingClientRect().top;
+  // O cabeçalho da busca fica parado e cobre os itens que passam por baixo dele.
+  const edge = Math.max(start.closest('.content')!.getBoundingClientRect().top, start.previousElementSibling?.getBoundingClientRect().bottom ?? 0);
   const index = Array.from(rows.children).findIndex((row) => row.getBoundingClientRect().top >= edge);
   return index > 0 ? { id: items[index]!.id, top: rows.children[index]!.getBoundingClientRect().top } : null;
 }

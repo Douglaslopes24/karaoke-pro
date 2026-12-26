@@ -27,14 +27,17 @@ export async function fillLibrary(folder: string, songs: number): Promise<void> 
     await Promise.all(
       Array.from({ length: Math.min(200, songs - i) }, async () => {
         const { name, genre } = artists[Math.floor(share() ** 2 * artists.length)]!;
-        const place = join(folder, genre, name);
-        const file = `${name} - ${title(2 + next(3))} ${next(1000)}.kar`;
+        const song = `${title(2 + next(3))} ${next(1000)}`;
         const lyrics = some(120);
-        await mkdir(place, { recursive: true });
-        await writeFile(join(place, file), karaoke(lyrics, 48 + next(12)));
+        await writeSong(join(folder, genre, name), name, song, lyrics, 48 + next(12));
       }),
     );
   }
+}
+
+export async function writeSong(folder: string, artist: string, title: string, lyrics = ['la'], lowest = 60): Promise<void> {
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, `${artist} - ${title}.kar`), karaoke(lyrics, lowest));
 }
 
 interface Import {
