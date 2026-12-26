@@ -85,8 +85,10 @@ internal sealed class RehearsalStage
                 plug();
                 return true;
             case ["limpar"]:
-                // Ao lado do programa, como as limpezas que ele faz sozinho: a música não pode parar por causa da medida.
+                // A parte demorada corre ao lado do programa, como nas limpezas que ele faz sozinho: a música não pode
+                // parar por causa da medida. O que acabou de nascer sai antes, porque ela não olha para isso.
                 var before = GC.GetGCMemoryInfo(GCKind.Background).Index;
+                GC.Collect(1, GCCollectionMode.Forced, blocking: true);
                 GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: false);
                 return SpinWait.SpinUntil(() => GC.GetGCMemoryInfo(GCKind.Background).Index > before, 10_000);
             default:

@@ -60,9 +60,12 @@ public sealed class RealCaptureTests(ITestOutputHelper log)
             heard = [.. frames];
         }
 
-        var sung = heard.Select(f => (Frame: f, Wanted: voice.NoteAt(f.TimeMs - delay.DelayMs.Value, 60))).Where(p => p.Wanted is not null).ToList();
+        // A voz soa no passo da placa, e as virtuais às vezes andam bem fora do passo do computador.
+        var pace = (heard[^1].TimeMs - heard[0].TimeMs) / ((heard.Count - 1) * EchoCanceller.Block * 1000.0 / VoiceAnalyzer.SampleRate);
+        var begins = voice.Notes[0].StartMs;
+        var sung = heard.Select(f => (Frame: f, Wanted: voice.NoteAt(begins + ((f.TimeMs - delay.DelayMs.Value - begins) / pace), 60))).Where(p => p.Wanted is not null).ToList();
         var errors = sung.Where(p => p.Frame.HasNote).Select(p => 100 * Math.Abs(p.Frame.Note - p.Wanted!.Value)).Order().ToList();
-        log.WriteLine($"{sung.Count} quadros cantados, {errors.Count} com nota; erro do meio {errors.ElementAtOrDefault(errors.Count / 2):0.0} centésimos; carga {microphone.Load:P1}; falhas {microphone.Breaks}; perdidos {microphone.DroppedBlocks}");
+        log.WriteLine($"placa {1e6 * (pace - 1):+0;-0} partes por milhão fora do relógio; {sung.Count} quadros cantados, {errors.Count} com nota; erro do meio {errors.ElementAtOrDefault(errors.Count / 2):0.0} centésimos; carga {microphone.Load:P1}; falhas {microphone.Breaks}; perdidos {microphone.DroppedBlocks}");
         Assert.InRange(sung.Count, 150, 400);
         Assert.InRange(errors.Count(e => e < 30) / (double)sung.Count, 0.95, 1);
         Assert.InRange(errors[errors.Count / 2], 0, 6);
@@ -139,14 +142,20 @@ public sealed class RealCaptureTests(ITestOutputHelper log)
         Assert.True(condition(), state());
     }
 
-    /// <summary>Toca uma voz pronta, na hora marcada.</summary>
+    /// <summary>
+    /// Toca uma voz pronta, na hora marcada e sem emendas, como o programa toca as músicas. Acertar a hora a cada
+    /// bloco mudaria a altura da voz numa placa que anda fora do passo do computador.
+    /// </summary>
     private sealed class Singer(SungVoice voice) : IMixerInput
     {
         private readonly float[] _samples = VoiceTests.Block(voice.At, voice.Notes[0].StartMs, (int)(voice.Notes[^1].EndMs - voice.Notes[0].StartMs));
 
+        private int? _next;
+
         public void Mix(Span<float> stereo, double playsAtMs)
         {
-            var first = (int)Math.Round((playsAtMs - voice.Notes[0].StartMs) * AudioFormat.FramesPerMs);
+            var first = _next ?? (int)Math.Round((playsAtMs - voice.Notes[0].StartMs) * AudioFormat.FramesPerMs);
+            _next = first + (stereo.Length / 2);
             for (var i = 0; i < stereo.Length / 2; i++)
             {
                 if (first + i >= 0 && first + i < _samples.Length)
