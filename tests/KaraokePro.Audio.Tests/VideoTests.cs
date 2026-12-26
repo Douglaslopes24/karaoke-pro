@@ -168,7 +168,7 @@ public sealed class VideoTests : IDisposable
     /// <summary>Quando a imagem clareia, na linha de tempo que o navegador usa.</summary>
     private static double FlashAt(string path)
     {
-        using var process = Process.Start(MediaTools.StartInfo(Signal.Tools.Ffmpeg!, ["-hide_banner", "-nostdin", "-loglevel", "error", "-copyts", "-i", path, "-vf", "fps=200:start_time=0,scale=1:1,format=gray", "-f", "rawvideo", "pipe:1"]))!;
+        using var process = MediaTools.Start(Signal.Tools.Ffmpeg!, ["-hide_banner", "-nostdin", "-loglevel", "error", "-copyts", "-i", path, "-vf", "fps=200:start_time=0,scale=1:1,format=gray", "-f", "rawvideo", "pipe:1"]);
         using var frames = new MemoryStream();
         process.StandardOutput.BaseStream.CopyTo(frames);
         process.WaitForExit();

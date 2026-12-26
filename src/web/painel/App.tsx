@@ -5,6 +5,7 @@ import { navigate, path } from '@/router';
 import { isAdmin, session, sessionError } from '@/session';
 import { Overlays } from '@/ui/controls';
 import { Logo } from '@/ui/visuals';
+import { DataNotice } from './parts/DataNotice';
 import { ConnectionPage } from './pages/Connection';
 import { DevicesPage } from './pages/Devices';
 import { LibraryPage } from './pages/Library';
@@ -72,7 +73,10 @@ function Desk() {
         </nav>
         <Status />
       </aside>
-      <main key={current.path}>{!isFirstTime && <Page />}</main>
+      <main key={current.path}>
+        <DataNotice />
+        {!isFirstTime && <Page />}
+      </main>
       <Overlays />
     </div>
   );

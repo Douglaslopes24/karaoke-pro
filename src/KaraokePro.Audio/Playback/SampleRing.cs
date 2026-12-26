@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace KaraokePro.Audio.Playback;
 
 /// <summary>Fila circular de amostras para um escritor e um leitor, sem travas: nenhum lado espera o outro.</summary>
@@ -16,6 +18,9 @@ public sealed class SampleRing
     }
 
     public int Capacity => _data.Length;
+
+    /// <summary>Esvazia, para outro uso. Só quando ninguém mais escreve nem lê.</summary>
+    public void Reset() => _written = _read = 0;
 
     public int Available => (int)(Volatile.Read(ref _written) - Volatile.Read(ref _read));
 
@@ -43,5 +48,34 @@ public sealed class SampleRing
         _data.AsSpan(0, count - first).CopyTo(samples[first..]);
         Volatile.Write(ref _read, _read + count);
         return count;
+    }
+}
+
+/// <summary>Filas para reaproveitar: as da música são grandes, e uma nova a cada salto viraria lixo durante a festa.</summary>
+internal sealed class RingPool(int capacity, int mostSpare)
+{
+    private readonly ConcurrentQueue<SampleRing> _spare = new();
+    private int _created;
+
+    public int Created => _created;
+
+    public SampleRing Rent()
+    {
+        if (_spare.TryDequeue(out var ring))
+        {
+            return ring;
+        }
+
+        Interlocked.Increment(ref _created);
+        return new SampleRing(capacity);
+    }
+
+    public void Return(SampleRing ring)
+    {
+        if (_spare.Count < mostSpare)
+        {
+            ring.Reset();
+            _spare.Enqueue(ring);
+        }
     }
 }

@@ -1,10 +1,13 @@
 using System.Threading.Channels;
 using KaraokePro.Audio.Playback;
+using KaraokePro.Core.Data;
 using KaraokePro.Core.Library;
 using KaraokePro.Core.Queue;
 using KaraokePro.Core.Settings;
 using KaraokePro.Core.Time;
+using KaraokePro.Server.Diagnostics;
 using KaraokePro.Server.Library;
+using Microsoft.Data.Sqlite;
 
 namespace KaraokePro.Server.Stage;
 
@@ -89,12 +92,18 @@ public sealed class StageException(string message) : Exception(message);
 /// Conduz a festa: chama a próxima, conta o tempo, toca, pausa e passa adiante. Todos os comandos
 /// entram numa fila e são atendidos um a um, então dois tablets apertando juntos não se atropelam.
 /// </summary>
-public sealed class StageService : BackgroundService
+public sealed class StageService : LastingService
 {
     private const int TickMs = 40;
     private const double PublishDriftMs = 12;
     private const double ProblemPauseMs = 5000;
     private const int VideoCheckMs = 150;
+
+    /// <summary>Um intervalo destes entre dois tiques não é demora: o computador dormiu.</summary>
+    private const double SleptMs = 10_000;
+
+    /// <summary>Faltando menos que isto, um arquivo que para de ser lido só tinha lixo no fim: a música acabou.</summary>
+    private const double TailMs = 2000;
 
     /// <summary>Ler por que não houve nota leva menos tempo que ver o resultado.</summary>
     private const int LongestExplanationSeconds = 8;
@@ -110,7 +119,6 @@ public sealed class StageService : BackgroundService
     private readonly VideoStore _videos;
     private readonly Screens _screens;
     private readonly IMonotonicClock _clock;
-    private readonly ILogger<StageService> _log;
     private readonly Channel<Func<Task>> _commands = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
 
     // Só a linha dos comandos altera os campos abaixo.
@@ -129,6 +137,7 @@ public sealed class StageService : BackgroundService
     private Task<bool>? _nextCommand;
 
     public StageService(QueueRepository queue, SongRepository songs, SettingsStore settings, SongPlayer player, SongSounds sounds, SongPreparer preparer, VideoStore videos, Screens screens, IMonotonicClock clock, ILogger<StageService> log)
+        : base(log)
     {
         _queue = queue;
         _songs = songs;
@@ -138,7 +147,6 @@ public sealed class StageService : BackgroundService
         _videos = videos;
         _screens = screens;
         _clock = clock;
-        _log = log;
         queue.Changed += () => Post(OnQueueChanged);
         preparer.Measured += songId => Post(() => OnMeasured(songId));
         settings.Changed += section =>
@@ -227,17 +235,7 @@ public sealed class StageService : BackgroundService
     /// <summary>Pausa a música, ou segura a contagem até alguém tocar.</summary>
     public Task PauseAsync() => Ask(() =>
     {
-        switch (_state.Phase)
-        {
-            case StagePhase.Playing:
-                _player.Pause();
-                Set(_state with { Phase = StagePhase.Paused });
-                break;
-            case StagePhase.Announcing or StagePhase.Results:
-                Set(_state with { ContinuesAt = null });
-                break;
-        }
-
+        Hold();
         return Task.CompletedTask;
     });
 
@@ -300,16 +298,25 @@ public sealed class StageService : BackgroundService
         return Task.CompletedTask;
     });
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task RunAsync(CancellationToken stopping)
     {
         // O servidor caiu no meio de uma música: ela volta a ser a próxima, e só toca quando pedirem.
         _queue.ReturnOnStage();
+        Set(new StageState { Phase = StagePhase.Idle, Take = _take });
         ApplyVolume();
         try
         {
-            while (!stoppingToken.IsCancellationRequested)
+            // Encerrando, a música no palco fica marcada e volta ao topo na próxima abertura.
+            while (!stopping.IsCancellationRequested)
             {
-                await WaitAsync(stoppingToken);
+                var (since, isResting) = (_clock.NowMs, IsResting);
+                await WaitAsync(stopping);
+                if (!isResting && _clock.NowMs - since > SleptMs)
+                {
+                    Log.LogInformation("O computador ficou {Seconds:0} segundos parado; o palco espera alguém continuar", (_clock.NowMs - since) / 1000);
+                    Hold();
+                }
+
                 while (_commands.Reader.TryRead(out var command))
                 {
                     await RunAsync(command);
@@ -322,13 +329,28 @@ public sealed class StageService : BackgroundService
                 });
             }
         }
-        catch (OperationCanceledException)
-        {
-            // Encerrando: a música no palco fica marcada e volta ao topo na próxima abertura.
-        }
         finally
         {
             Unload();
+        }
+    }
+
+    /// <summary>Palco vazio e nada marcado para começar.</summary>
+    private bool IsResting => _state.Phase == StagePhase.Idle && _nextAt is null;
+
+    /// <summary>Para a música, ou a contagem, até alguém mandar seguir.</summary>
+    private void Hold()
+    {
+        _nextAt = null;
+        switch (_state.Phase)
+        {
+            case StagePhase.Playing:
+                _player.Pause();
+                Set(_state with { Phase = StagePhase.Paused });
+                break;
+            case StagePhase.Announcing or StagePhase.Results:
+                Set(_state with { ContinuesAt = null });
+                break;
         }
     }
 
@@ -336,7 +358,7 @@ public sealed class StageService : BackgroundService
     private async Task WaitAsync(CancellationToken stopping)
     {
         _nextCommand ??= _commands.Reader.WaitToReadAsync(stopping).AsTask();
-        if (_state.Phase == StagePhase.Idle && _nextAt is null)
+        if (IsResting)
         {
             await _nextCommand;
         }
@@ -361,7 +383,7 @@ public sealed class StageService : BackgroundService
         catch (Exception error)
         {
             // Um defeito aqui não pode calar o karaokê para sempre.
-            _log.LogError(error, "Falha na condução do palco");
+            Log.LogError(error, "Falha na condução do palco");
         }
 
         if (!ReferenceEquals(_shown, _state))
@@ -391,7 +413,8 @@ public sealed class StageService : BackgroundService
                 break;
 
             case StagePhase.Playing when _player.HasEnded:
-                EndSong(hasEnded: true);
+                var cut = _state.DurationMs - _player.PositionAt(now).Ms > TailMs ? _player.Error : null;
+                EndSong(hasEnded: cut is null, cut);
                 break;
 
             case StagePhase.Playing or StagePhase.Paused:
@@ -410,13 +433,20 @@ public sealed class StageService : BackgroundService
     }
 
     /// <summary>A música acabou ou foi pulada: mostra o resultado, se houver, e segue.</summary>
-    private void EndSong(bool hasEnded)
+    /// <param name="cut">O que fez o som parar antes do fim.</param>
+    private void EndSong(bool hasEnded, Exception? cut = null)
     {
         var item = _state.Item;
         var outcome = LeaveStage(hasEnded, canGoOn: true);
         if (outcome == Outcome.NextTurn)
         {
             Call(item!, 1);
+            return;
+        }
+
+        if (cut is not null && outcome != Outcome.Score)
+        {
+            Fail(item!, (cut as SongSoundException)?.Message ?? "O som parou no meio da música.");
             return;
         }
 
@@ -439,15 +469,37 @@ public sealed class StageService : BackgroundService
     /// <summary>Segue para a próxima da fila, ou descansa se ela acabou ou se é para esperar.</summary>
     private void Continue()
     {
-        _nextAt = null;
-        if (ShouldGoOn())
+        try
         {
-            StartNext(null);
+            if (ShouldGoOn())
+            {
+                StartNext(null);
+            }
+            else
+            {
+                _nextAt = null;
+                Set(new StageState { Phase = StagePhase.Idle, Take = _take });
+            }
         }
-        else
+        catch (SqliteException error)
         {
-            Set(new StageState { Phase = StagePhase.Idle, Take = _take });
+            Log.LogError(error, "A próxima música não pôde ser chamada");
+            Explain(DatabaseTrouble.Explain(error)!);
         }
+    }
+
+    /// <summary>A música não toca, ou parou de tocar. Ela já saiu da fila, para não travar a festa.</summary>
+    private void Fail(QueueItem item, string problem)
+    {
+        Explain($"{item.Song.Title}: {problem}");
+        SongFailed?.Invoke(item, problem);
+    }
+
+    /// <summary>Palco vazio, com o motivo na tela. Daqui a pouco a festa tenta seguir.</summary>
+    private void Explain(string problem)
+    {
+        Set(new StageState { Phase = StagePhase.Idle, Take = _take, Problem = problem });
+        _nextAt = _clock.NowMs + ProblemPauseMs;
     }
 
     private void StartNext(long? itemId)
@@ -455,10 +507,13 @@ public sealed class StageService : BackgroundService
         if (_state.Phase is not (StagePhase.Idle or StagePhase.Results))
         {
             LeaveStage(hasEnded: false, canGoOn: false);
+            _nextAt = _clock.NowMs + ProblemPauseMs;
         }
 
+        // Se a fila não puder ser lida nem gravada agora, continua marcado tentar de novo daqui a pouco.
+        var next = _queue.TakeNext(itemId);
         _nextAt = null;
-        if (_queue.TakeNext(itemId) is not { } item)
+        if (next is not { } item)
         {
             Set(new StageState { Phase = StagePhase.Idle, Take = _take });
             throw new StageException(_queue.Waiting().Count == 0
@@ -485,7 +540,7 @@ public sealed class StageService : BackgroundService
             ContinuesAt = _clock.NowMs + (Math.Max(pause, turn == 1 ? HandOverSeconds : 0) * 1000),
             Loading = true,
         });
-        _log.LogInformation("No palco: {Title}, de {Artist}", item.Song.Title, item.Song.Artist);
+        Log.LogInformation("No palco: {Title}, de {Artist}", item.Song.Title, item.Song.Artist);
         _ = LoadAsync(_take, _media);
     }
 
@@ -513,12 +568,12 @@ public sealed class StageService : BackgroundService
         catch (SongSoundException error)
         {
             problem = error.Message;
-            _log.LogWarning(error, "A música {Id} não abriu", media?.Id);
+            Log.LogWarning(error, "A música {Id} não abriu", media?.Id);
         }
         catch (Exception error)
         {
             problem = "A música não abriu. O detalhe está no registro do PC.";
-            _log.LogError(error, "A música {Id} não abriu", media?.Id);
+            Log.LogError(error, "A música {Id} não abriu", media?.Id);
         }
 
         Post(() => OnLoaded(take, problem));
@@ -564,12 +619,9 @@ public sealed class StageService : BackgroundService
             return Task.CompletedTask;
         }
 
-        // Sai da fila para não travar a festa; o aviso fica na tela até a próxima começar.
         Unload();
-        _queue.FinishOnStage();
-        Set(new StageState { Phase = StagePhase.Idle, Take = _take, Problem = $"{item.Song.Title}: {problem}" });
-        _nextAt = _clock.NowMs + ProblemPauseMs;
-        SongFailed?.Invoke(item, problem);
+        Save(_queue.FinishOnStage);
+        Fail(item, problem);
         return Task.CompletedTask;
     }
 
@@ -586,18 +638,18 @@ public sealed class StageService : BackgroundService
             if ((wasPlayed || _state.Turn == 1) && outcome != Outcome.NextTurn)
             {
                 // Quem canta na segunda vez pode desistir logo: a música já tocou inteira para a primeira pessoa.
-                _songs.CountPlay(item.Song.Id, DateTimeOffset.UtcNow);
+                Save(() => _songs.CountPlay(item.Song.Id, DateTimeOffset.UtcNow));
             }
 
             if (_player.Error is { } error)
             {
-                _log.LogWarning(error, "O áudio de {Title} terminou antes da hora", item.Song.Title);
+                Log.LogWarning(error, "O áudio de {Title} terminou antes da hora", item.Song.Title);
             }
 
             if (_player.Underruns - _reportedUnderruns is > 0 and var missed)
             {
                 _reportedUnderruns = _player.Underruns;
-                _log.LogWarning("Faltou áudio em {Count} blocos durante {Title}: o disco ou o computador não acompanhou", missed, item.Song.Title);
+                Log.LogWarning("Faltou áudio em {Count} blocos durante {Title}: o disco ou o computador não acompanhou", missed, item.Song.Title);
             }
         }
 
@@ -605,10 +657,23 @@ public sealed class StageService : BackgroundService
         _state = new StageState { Phase = StagePhase.Idle, Take = _take };
         if (outcome != Outcome.NextTurn)
         {
-            _queue.FinishOnStage();
+            Save(_queue.FinishOnStage);
         }
 
         return outcome;
+    }
+
+    /// <summary>Com o disco cheio ou o banco preso, a festa segue: o que ficar na fila sai dela quando a próxima for chamada.</summary>
+    private void Save(Action write)
+    {
+        try
+        {
+            write();
+        }
+        catch (SqliteException error)
+        {
+            Log.LogError(error, "O fim da música não pôde ser gravado");
+        }
     }
 
     private void Unload()
@@ -640,7 +705,7 @@ public sealed class StageService : BackgroundService
         }
         catch (Exception error)
         {
-            _log.LogWarning(error, "Não foi possível ir para {Position:0} ms", target);
+            Log.LogWarning(error, "Não foi possível ir para {Position:0} ms", target);
         }
 
         Post(() =>
@@ -667,7 +732,7 @@ public sealed class StageService : BackgroundService
     private Task OnQueueChanged()
     {
         // A festa já começou e a fila tinha acabado: quem pede uma música é atendido na hora.
-        if (_state.Phase == StagePhase.Idle && _nextAt is null && ShouldGoOn())
+        if (IsResting && ShouldGoOn())
         {
             StartNext(null);
         }
@@ -757,7 +822,7 @@ public sealed class StageService : BackgroundService
             }
             catch (Exception error)
             {
-                _log.LogError(error, "Falha ao acompanhar o palco");
+                Log.LogError(error, "Falha ao acompanhar o palco");
             }
         }
     }
@@ -770,7 +835,7 @@ public sealed class StageService : BackgroundService
         }
         catch (Exception error)
         {
-            _log.LogError(error, "Falha na avaliação");
+            Log.LogError(error, "Falha na avaliação");
             return otherwise;
         }
     }

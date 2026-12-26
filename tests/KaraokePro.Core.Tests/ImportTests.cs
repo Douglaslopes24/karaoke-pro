@@ -154,6 +154,25 @@ public sealed class ImportTests : IDisposable
     }
 
     [Fact]
+    public async Task Arquivo_mais_curto_do_que_diz_perde_a_nota_e_consertado_volta_a_ter()
+    {
+        // Baixada pela metade, a música ainda declara a duração inteira: só ouvindo se sabe.
+        Wav("Banda - Cortada.wav", 25);
+        Write("Banda - Cortada.txt", SampleFiles.UltraStar("Cortada", "Banda", "Banda - Cortada.wav"));
+        await ScanAsync();
+        var id = _songs.Search(new SongQuery()).Items.Single().Id;
+        Assert.Null(_songs.Reference(id)!.Problem);
+
+        _songs.SetMeasured(id, 12_000, 0);
+        Assert.Contains("mais longa que a música", _songs.Reference(id)!.Problem, StringComparison.Ordinal);
+        Assert.Equal(0, _songs.Search(new SongQuery()).Items.Single().Parts);
+
+        _songs.SetMeasured(id, 24_000, 0);
+        Assert.Null(_songs.Reference(id)!.Problem);
+        Assert.Equal(1, _songs.Search(new SongQuery()).Items.Single().Parts);
+    }
+
+    [Fact]
     public async Task Pasta_ausente_guarda_as_musicas_ate_ela_voltar()
     {
         Wav("Artista - Título.wav", 12);

@@ -1,4 +1,3 @@
-using System.Numerics;
 using KaraokePro.Audio.Dsp;
 
 namespace KaraokePro.Audio.Voice;
@@ -30,11 +29,14 @@ public sealed class PitchDetector
     // Entre períodos quase tão bons quanto o melhor, vale o mais curto: os outros são múltiplos dele.
     private const double Tolerance = 0.07;
 
+    private static readonly double[] Whole = [.. Spectrum.Values(1025).Select(_ => 1.0)];
+
     private readonly double _rate;
     private readonly Fft _fft = new(2048);
     private readonly float[] _time = new float[2048];
-    private readonly Complex[] _head = new Complex[1025];
-    private readonly Complex[] _all = new Complex[1025];
+    private readonly Spectrum _head = new(1025);
+    private readonly Spectrum _all = new(1025);
+    private readonly Spectrum _match = new(1025);
     private readonly double[] _difference = new double[MaxLag + 1];
     private readonly double[] _normalized = new double[MaxLag + 1];
 
@@ -76,12 +78,9 @@ public sealed class PitchDetector
         _fft.Forward(_time, _all);
         _time.AsSpan(Window).Clear();
         _fft.Forward(_time, _head);
-        for (var k = 0; k < _all.Length; k++)
-        {
-            _all[k] *= Complex.Conjugate(_head[k]);
-        }
-
-        _fft.Inverse(_all, _time);
+        _match.Clear();
+        _match.AddMatch(Whole, _head, _all);
+        _fft.Inverse(_match, _time);
     }
 
     private int Choose()

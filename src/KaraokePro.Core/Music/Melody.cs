@@ -34,6 +34,11 @@ public sealed record MelodyPart(string? Name, IReadOnlyList<MelodyNote> Notes);
 /// </summary>
 public sealed record Melody(IReadOnlyList<MelodyPart> Parts)
 {
+    /// <summary>O quanto as notas podem passar do fim da música: gravações cortadas logo depois do último verso são comuns.</summary>
+    public const double MostBeyondMs = 5000;
+
+    public const string TooLong = "A melodia de referência é mais longa que a música.";
+
     private const int Version = 1;
 
     public int NoteCount => Parts.Sum(p => p.Notes.Count);
@@ -88,6 +93,19 @@ public sealed record Melody(IReadOnlyList<MelodyPart> Parts)
                 n[0].GetDouble(), n[1].GetDouble(), n[2].GetInt32(), (NoteKind)n[3].GetInt32(), n[4].GetInt32(), n[5].GetString() ?? ""))]))]);
     }
 
+    /// <returns>Nulo quando o que foi guardado não se entende.</returns>
+    public static Melody? TryFromJson(string text)
+    {
+        try
+        {
+            return FromJson(text);
+        }
+        catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Identifica a referência usada numa apresentação, para poder conferir a nota depois.</summary>
     public string Hash() => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ToJson())))[..32];
 
@@ -118,8 +136,8 @@ public sealed record Melody(IReadOnlyList<MelodyPart> Parts)
             return "O arquivo não tem melodia.";
         }
 
-        return songDurationMs is { } duration && EndMs > duration + 5000
-            ? "A melodia de referência é mais longa que a música."
+        return songDurationMs is { } duration && EndMs > duration + MostBeyondMs
+            ? TooLong
             : null;
     }
 }

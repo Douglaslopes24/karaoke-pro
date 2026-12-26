@@ -50,7 +50,7 @@ internal static class ScreenApi
         app.MapGet("/api/screen/wall", (SongRepository songs) =>
         {
             // Os cartazes da tela de espera: os mais cantados da casa e os que chegaram por último.
-            var popular = songs.Search(new SongQuery { Sort = SongSort.Popular, Limit = WallPosters }).Items.Where(s => s.PlayCount > 0);
+            var popular = songs.Search(new SongQuery { OnlyPlayed = true, Sort = SongSort.Popular, Limit = WallPosters }).Items;
             var added = songs.Search(new SongQuery { Sort = SongSort.Added, Limit = WallPosters }).Items;
             return popular.Concat(added).DistinctBy(s => s.Id).Take(WallPosters).Select(s => new { s.Id, s.Title, s.Artist, s.Cover });
         }).RequireRole(DeviceRole.Operator, allowDisplay: true);

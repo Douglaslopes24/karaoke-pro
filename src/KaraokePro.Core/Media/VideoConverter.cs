@@ -106,7 +106,7 @@ public sealed class VideoConverter(MediaTools tools)
         arguments.AddRange(["-an", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1"]);
         arguments.AddRange(plan.IsWebM ? ["-f", "webm", output] : ["-movflags", "+faststart", "-f", "mp4", output]);
 
-        using var process = Process.Start(MediaTools.StartInfo(tools.Ffmpeg!, arguments)) ?? throw new VideoException("O FFmpeg não abriu.");
+        using var process = MediaTools.Start(tools.Ffmpeg!, arguments);
         using var kill = cancellation.Register(() => MediaTools.KillQuietly(process));
         MediaTools.LowerPriority(process);
         process.StandardInput.Close();

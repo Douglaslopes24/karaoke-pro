@@ -16,6 +16,9 @@ internal sealed class CountingSound(double seconds) : ISongSound
     /// <summary>Falha depois desta quantidade de quadros.</summary>
     public long FailAfter { get; init; } = long.MaxValue;
 
+    /// <summary>Quantas leituras falham antes de o disco voltar.</summary>
+    public int Failures { get; set; } = int.MaxValue;
+
     public int Opened { get; private set; }
 
     /// <summary>O valor da amostra num ponto da música: sobe de 0,1 a 0,6 a cada segundo.</summary>
@@ -34,8 +37,9 @@ internal sealed class CountingSound(double seconds) : ISongSound
         public int Read(Span<float> stereo)
         {
             owner.Gate?.Wait();
-            if (_frame >= owner.FailAfter)
+            if (_frame >= owner.FailAfter && owner.Failures > 0)
             {
+                owner.Failures--;
                 throw new SongSoundException("Acabou a energia do disco.");
             }
 

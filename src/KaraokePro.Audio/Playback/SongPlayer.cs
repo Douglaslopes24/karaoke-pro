@@ -21,6 +21,9 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
     private const int FadeFrames = AudioFormat.SampleRate * 12 / 1000;
     private const int ReadyFrames = AudioFormat.SampleRate / 4;
 
+    // Cinco segundos e meio: dá tempo de um disco parado voltar a girar.
+    private const int BufferSamples = 1 << 19;
+
     private readonly PositionTrack _track = new();
     private readonly ConcurrentQueue<Feed> _retired = new();
     private readonly Lock _control = new();
@@ -33,6 +36,8 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
     private float _appliedGain = 1;
     private double _endedAtMs = double.NaN;
     private long _underruns;
+
+    internal RingPool Rings { get; } = new(BufferSamples, mostSpare: 2);
 
     /// <summary>Quantas vezes faltou áudio decodificado na hora de tocar.</summary>
     public long Underruns => Interlocked.Read(ref _underruns);
@@ -186,7 +191,7 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
     {
         Clean();
         // Abrir pode demorar (processo novo, disco dormindo): nunca na linha de quem pediu.
-        var feed = await Task.Run(() => new Feed(sound, startMs, isNewSong), cancellation);
+        var feed = await Task.Run(() => new Feed(sound, startMs, isNewSong, Rings), cancellation);
         try
         {
             await feed.Ready.WaitAsync(cancellation);
@@ -267,25 +272,32 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
     /// <summary>Um trecho contínuo da música, decodificado com antecedência a partir de um ponto.</summary>
     private sealed class Feed : IDisposable
     {
-        // Cinco segundos e meio: dá tempo de um disco parado voltar a girar.
-        private const int BufferSamples = 1 << 19;
         private const int ChunkFrames = 2048;
 
+        // O pen drive mexeu, a rede piscou, o antivírus segurou o arquivo: tenta de novo com o que está guardado
+        // tocando. Esperando mais do que isto, quem canta já desistiu.
+        private static readonly int[] RetryMs = [100, 300, 800, 1500, 3000];
+
         private readonly SampleRing _ring;
+        private readonly RingPool? _rings;
         private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly IAudioSource? _source;
+        private readonly ISongSound? _sound;
         private readonly Thread? _reader;
+        private volatile IAudioSource? _source;
         private volatile bool _stop;
         private volatile bool _complete;
         private volatile Exception? _error;
         private long _taken;
+        private int _users = 2;
 
-        public Feed(ISongSound sound, double startMs, bool isNewSong)
+        public Feed(ISongSound sound, double startMs, bool isNewSong, RingPool rings)
         {
             StartMs = startMs;
             IsNewSong = isNewSong;
-            _ring = new SampleRing(BufferSamples);
+            _sound = sound;
             _source = sound.Open(startMs);
+            _rings = rings;
+            _ring = rings.Rent();
             _reader = new Thread(ReadAhead) { Name = "Decodificação", IsBackground = true, Priority = ThreadPriority.AboveNormal };
             _reader.Start();
         }
@@ -325,58 +337,137 @@ public sealed class SongPlayer(IMonotonicClock clock) : IMixerInput, IDisposable
 
         public void Dispose()
         {
+            if (_stop)
+            {
+                return;
+            }
+
             _stop = true;
             _source?.Dispose();
             _ready.TrySetCanceled();
+            Release();
+        }
+
+        /// <summary>Quem lê o arquivo e quem toca avisam que acabaram. O último devolve a memória.</summary>
+        private void Release()
+        {
+            if (Interlocked.Decrement(ref _users) == 0)
+            {
+                _rings?.Return(_ring);
+            }
         }
 
         private void ReadAhead()
         {
             var chunk = new float[ChunkFrames * 2];
             var total = 0L;
-            try
+            var failures = 0;
+            Exception? reason = null;
+            while (!_stop)
             {
-                while (!_stop)
+                int frames;
+                try
                 {
-                    var frames = _source!.Read(chunk);
-                    if (frames == 0)
-                    {
-                        break;
-                    }
-
-                    foreach (ref var sample in chunk.AsSpan(0, frames * 2))
-                    {
-                        sample = AudioFormat.Sane(sample);
-                    }
-
-                    ReadOnlySpan<float> samples = chunk.AsSpan(0, frames * 2);
-                    while (samples.Length > 0 && !_stop)
-                    {
-                        samples = samples[_ring.Write(samples)..];
-                        if (samples.Length > 0)
-                        {
-                            Thread.Sleep(40);
-                        }
-                    }
-
-                    total += frames;
-                    if (total >= ReadyFrames)
-                    {
-                        _ready.TrySetResult();
-                    }
+                    frames = _source!.Read(chunk);
                 }
-            }
-            catch (Exception error)
-            {
-                _error = error;
-                if (!_stop)
+                catch (Exception error)
                 {
-                    _ready.TrySetException(error);
+                    // O primeiro erro é o que explica: os seguintes só dizem que ainda não voltou.
+                    reason ??= error;
+                    if (total > 0 && failures < RetryMs.Length && Reopen(StartMs + (total / AudioFormat.FramesPerMs), RetryMs[failures]))
+                    {
+                        failures++;
+                        continue;
+                    }
+
+                    _error = reason;
+                    if (!_stop)
+                    {
+                        _ready.TrySetException(reason);
+                    }
+
+                    break;
+                }
+
+                if (frames == 0)
+                {
+                    break;
+                }
+
+                (failures, reason) = (0, null);
+                total += frames;
+                Keep(chunk.AsSpan(0, frames * 2));
+                if (total >= ReadyFrames)
+                {
+                    _ready.TrySetResult();
                 }
             }
 
             _complete = true;
             _ready.TrySetResult();
+            Release();
+        }
+
+        /// <summary>Guarda o trecho, esperando abrir espaço.</summary>
+        private void Keep(Span<float> chunk)
+        {
+            foreach (ref var sample in chunk)
+            {
+                sample = AudioFormat.Sane(sample);
+            }
+
+            ReadOnlySpan<float> samples = chunk;
+            while (samples.Length > 0 && !_stop)
+            {
+                samples = samples[_ring.Write(samples)..];
+                if (samples.Length > 0)
+                {
+                    Thread.Sleep(40);
+                }
+            }
+        }
+
+        /// <summary>Abre a música outra vez no ponto em que a leitura parou.</summary>
+        /// <returns>Falso se ela não está mais sendo ouvida.</returns>
+        private bool Reopen(double atMs, int afterMs)
+        {
+            _source!.Dispose();
+            for (var waited = 0; waited < afterMs && !_stop; waited += 50)
+            {
+                Thread.Sleep(50);
+            }
+
+            if (_stop)
+            {
+                return false;
+            }
+
+            try
+            {
+                _source = _sound!.Open(atMs);
+            }
+            catch (Exception error)
+            {
+                // Quem ler descobre que ainda não deu, e conta mais uma tentativa.
+                _source = new Unavailable(error);
+            }
+
+            if (_stop)
+            {
+                // Fecharam este trecho enquanto a música reabria.
+                _source.Dispose();
+            }
+
+            return true;
+        }
+
+        private sealed class Unavailable(Exception reason) : IAudioSource
+        {
+            public int Read(Span<float> stereo) => throw reason;
+
+            public void Dispose()
+            {
+            }
         }
     }
 }

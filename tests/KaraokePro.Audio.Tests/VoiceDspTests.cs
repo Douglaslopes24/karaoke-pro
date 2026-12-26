@@ -15,15 +15,39 @@ public sealed class VoiceDspTests
     {
         var fft = new Fft(1024);
         var samples = Enumerable.Range(0, 1024).Select(i => (float)(0.5 * Math.Sin(Math.Tau * 100 * i / 1024))).ToArray();
-        var spectrum = new Complex[fft.Bins];
+        var spectrum = new Spectrum(fft.Bins);
         fft.Forward(samples, spectrum);
 
-        Assert.Equal(100, Array.IndexOf(spectrum, spectrum.MaxBy(c => c.Magnitude)));
-        Assert.Equal(0.5 * 1024 / 2, spectrum[100].Magnitude, 2);
+        Assert.Equal(100, Enumerable.Range(0, fft.Bins).MaxBy(spectrum.Power));
+        Assert.Equal(0.5 * 1024 / 2, Math.Sqrt(spectrum.Power(100)), 2);
 
         var back = new float[1024];
         fft.Inverse(spectrum, back);
         Assert.All(back.Zip(samples), p => Assert.Equal(p.Second, p.First, 5));
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(16)]
+    [InlineData(64)]
+    [InlineData(512)]
+    public void Transformada_da_o_mesmo_que_a_definicao(int size)
+    {
+        var random = new Random(size);
+        var samples = Enumerable.Range(0, size).Select(_ => (float)(random.NextDouble() - 0.5)).ToArray();
+        var fft = new Fft(size);
+        var spectrum = new Spectrum(fft.Bins);
+        fft.Forward(samples, spectrum);
+        for (var k = 0; k < fft.Bins; k++)
+        {
+            var expected = samples.Select((s, i) => s * Complex.FromPolarCoordinates(1, -Math.Tau * i * k / size)).Aggregate((a, b) => a + b);
+            Assert.Equal(expected.Real, spectrum.Real[k], 1e-9);
+            Assert.Equal(expected.Imaginary, spectrum.Imaginary[k], 1e-9);
+        }
+
+        var back = new float[size];
+        fft.Inverse(spectrum, back);
+        Assert.All(back.Zip(samples), p => Assert.Equal(p.Second, p.First, 1e-6f));
     }
 
     [Theory]
@@ -226,7 +250,7 @@ public sealed class VoiceDspTests
     {
         var size = (int)BitOperations.RoundUpToPowerOf2((uint)(signal.Length + path.Length));
         var fft = new Fft(size);
-        var (time, a, b) = (new float[size], new Complex[fft.Bins], new Complex[fft.Bins]);
+        var (time, a, b, product) = (new float[size], new Spectrum(fft.Bins), new Spectrum(fft.Bins), new Spectrum(fft.Bins));
         signal.CopyTo(time, 0);
         fft.Forward(time, a);
         Array.Clear(time);
@@ -236,12 +260,8 @@ public sealed class VoiceDspTests
         }
 
         fft.Forward(time, b);
-        for (var k = 0; k < a.Length; k++)
-        {
-            a[k] *= b[k];
-        }
-
-        fft.Inverse(a, time);
+        product.AddProduct(a, b);
+        fft.Inverse(product, time);
         return [.. time.Take(signal.Length).Select(v => (double)v)];
     }
 }

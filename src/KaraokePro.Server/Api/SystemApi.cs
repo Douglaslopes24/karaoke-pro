@@ -21,9 +21,16 @@ internal static class SystemApi
                 version = identity.Version,
                 startedAt = process.StartTime.ToUniversalTime(),
                 memoryMb = Math.Round(process.WorkingSet64 / 1048576.0),
+                // O que restava em uso na última limpeza da memória: se cresce a noite toda, algo não está sendo solto.
+                heapMb = Math.Round(GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0, 1),
+                threads = process.Threads.Count,
+                handles = process.HandleCount,
                 cpuSeconds = Math.Round(process.TotalProcessorTime.TotalSeconds, 1),
                 dataDirectory = Path.GetDirectoryName(database.FilePath),
                 databaseMb = Math.Round(new FileInfo(database.FilePath).Length / 1048576.0, 2),
+                copiedAt = database.LastCopyAt(),
+                isDamaged = database.IsDamaged,
+                restoration = database.Restoration,
                 system = Environment.OSVersion.VersionString,
                 processors = Environment.ProcessorCount,
             };
@@ -31,7 +38,7 @@ internal static class SystemApi
 
         app.MapGet("/api/system/log", (FileLoggerProvider logger) => logger.Recent()).RequireRole(DeviceRole.Admin);
 
-        app.MapPost("/api/system/backup", (Database database) => new { path = database.Backup("manual") }).RequireRole(DeviceRole.Admin);
+        app.MapPost("/api/system/backup", (Database database) => new { path = database.Backup(Database.ManualCopy) }).RequireRole(DeviceRole.Admin);
 
         // Certificado da raiz local, para instalar o app no Android.
         app.MapGet("/api/certificate", (LocalCertificates certificates) =>

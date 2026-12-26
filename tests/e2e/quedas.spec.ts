@@ -73,3 +73,30 @@ test('o servidor cai e volta: a fila continua e ninguém precisa entrar de novo'
   await tablet.getByRole('button', { name: 'Começar', exact: true }).click();
   await expect(tv.getByText('Agora no palco')).toBeVisible();
 });
+
+test('morto à força no meio das gravações, o que ele confirmou continua guardado', async ({ karaoke, remote }) => {
+  const confirmed: string[] = [];
+  for (let fall = 1; fall <= 4; fall++) {
+    const already = confirmed.length;
+    const devices = Array.from({ length: 4 }, async (_, device) => {
+      for (let i = 0; ; i++) {
+        const name = `Pessoa ${fall}-${device}-${i}`;
+        try {
+          await remote.call('POST', '/api/participants', { name });
+          confirmed.push(name);
+        } catch {
+          return; // Ele morreu antes de responder: esta pode ter sido guardada ou não.
+        }
+      }
+    });
+    await expect.poll(() => confirmed.length - already).toBeGreaterThan(40);
+    await karaoke.kill();
+    await Promise.all(devices);
+    await karaoke.launch();
+  }
+
+  const people = new Set((await remote.call<{ name: string }[]>('GET', '/api/participants')).map((person) => person.name));
+  expect(confirmed.filter((name) => !people.has(name))).toEqual([]);
+  const { isDamaged, restoration } = await (await karaoke.owner()).call<{ isDamaged: boolean; restoration: unknown }>('GET', '/api/system');
+  expect({ isDamaged, restoration }).toEqual({ isDamaged: false, restoration: null });
+});

@@ -31,7 +31,7 @@ export function Boards() {
   const [turn, setTurn] = useState(0);
   const competitions = (scoreboard?.competitions ?? []).filter((c) => isCurrent(c, night));
   // Quem acabou de vencer uma competição é a primeira notícia.
-  const news = competitions.filter((c) => c.endedAt !== null && realtime.serverNow() - Date.parse(c.endedAt) < NEWS);
+  const news = competitions.filter((c) => c.endedAt !== null && Date.now() - Date.parse(c.endedAt) < NEWS);
   const boards = [
     ...news.map(competitionBoard),
     ...(night && night.singers.length > 0 ? [nightBoard(night)] : []),

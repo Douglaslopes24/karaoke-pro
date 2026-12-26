@@ -31,7 +31,7 @@ public sealed class TuningMeter
     private readonly Fft _fft = new(Size);
     private readonly float[] _window = [.. Enumerable.Range(0, Size).Select(i => (float)(0.5 - (0.5 * Math.Cos(Math.Tau * i / Size))))];
     private readonly float[] _mono = new float[Size];
-    private readonly Complex[] _spectrum = new Complex[(Size / 2) + 1];
+    private readonly Spectrum _spectrum = new((Size / 2) + 1);
     private readonly double[] _levels = new double[(Size / 2) + 1];
     private Complex _sum;
     private double _weight;
@@ -61,7 +61,7 @@ public sealed class TuningMeter
         var loudest = 0.0;
         for (var k = first - 1; k <= last + 1; k++)
         {
-            _levels[k] = _spectrum[k].Magnitude;
+            _levels[k] = Math.Sqrt(_spectrum.Power(k));
             loudest = Math.Max(loudest, _levels[k]);
         }
 

@@ -280,6 +280,8 @@ public sealed class KaraokeServer : IAsyncDisposable
         services.AddHostedService(p => p.GetRequiredService<MicrophoneService>());
         services.AddSingleton<PerformanceJudge>();
         services.AddHostedService(p => p.GetRequiredService<PerformanceJudge>());
+        services.AddSingleton<Housekeeping>();
+        services.AddHostedService(p => p.GetRequiredService<Housekeeping>());
     }
 
     private static VirtualBackend SilentBackend(IMonotonicClock clock)
@@ -348,7 +350,9 @@ public sealed class KaraokeServer : IAsyncDisposable
             context.RequestServices.GetRequiredService<ILogger<KaraokeServer>>().LogError(error, "Falha em {Method} {Path}", context.Request.Method, context.Request.Path);
             if (!context.Response.HasStarted)
             {
-                await ApiErrors.Write(context, StatusCodes.Status500InternalServerError, "erro_interno", "O servidor encontrou um erro. O detalhe está no registro do PC.");
+                await (DatabaseTrouble.Explain(error) is { } trouble
+                    ? ApiErrors.Write(context, StatusCodes.Status503ServiceUnavailable, "dados_indisponiveis", trouble)
+                    : ApiErrors.Write(context, StatusCodes.Status500InternalServerError, "erro_interno", "O servidor encontrou um erro. O detalhe está no registro do PC."));
             }
         }
     }

@@ -6,8 +6,9 @@ import { realtime } from '@/realtime';
 import { navigate } from '@/router';
 import { run, Switch, toast } from '@/ui/controls';
 import { Module, Page } from '../layout';
+import type { DataState } from '../parts/DataNotice';
 
-interface SystemInfo {
+interface SystemInfo extends DataState {
   version: string;
   startedAt: string;
   memoryMb: number;
@@ -43,6 +44,7 @@ export function SystemPage() {
     run(async () => {
       const { path } = await api.post<{ path: string }>('/api/system/backup');
       toast(`Cópia salva em ${path}`);
+      setInfo(await api.get('/api/system'));
     });
 
   return (
@@ -69,8 +71,11 @@ export function SystemPage() {
               <dd class="path">{info.dataDirectory}</dd>
               <dt>Banco</dt>
               <dd>{info.databaseMb.toLocaleString('pt-BR')} MB</dd>
+              <dt>Última cópia</dt>
+              <dd>{info.copiedAt ? ago(info.copiedAt) : 'ainda não há'}</dd>
             </dl>
           )}
+          <p class="hint">Uma vez por dia, com o palco vazio, o programa copia sozinho participantes, notas e ajustes.</p>
           <button type="button" class="button small" onClick={backup}>
             <DatabaseBackup size={16} /> Fazer cópia agora
           </button>

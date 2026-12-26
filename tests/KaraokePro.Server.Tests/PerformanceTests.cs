@@ -1,12 +1,15 @@
 using System.Net;
 using System.Text.Json;
 using KaraokePro.Audio.Capture;
+using KaraokePro.Audio.Playback;
 using KaraokePro.Audio.Voice;
 using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Performances;
 using KaraokePro.Server.Performances;
 using KaraokePro.Server.Stage;
+using KaraokePro.Tests;
+using Microsoft.Data.Sqlite;
 
 namespace KaraokePro.Server.Tests;
 
@@ -279,6 +282,42 @@ public sealed class PerformanceTests : SingingRoom
         await AdvanceAsync(2000);
         Assert.Equal(2, (await Tablet.GetJsonAsync("/api/performances")).GetProperty("total").GetInt32());
         Assert.Null(Server.Get<PerformanceJudge>().State);
+    }
+
+    [Fact]
+    public async Task Musica_que_o_computador_cortou_nao_vira_nota_baixa()
+    {
+        await AddSingerAsync(Sings(FirstPart));
+        SampleFiles.CutShort(Path.Combine(Server.Music, "Banda - Escala.wav"), 9);
+        await SingAsync("Escala", await AddPersonAsync("Ana"));
+        await AdvanceAsync(8500);
+        await Server.UntilAsync(() => Server.Get<SongPlayer>().Error is not null, "o fim das tentativas", 20_000);
+        var interrupted = await ResultAsync();
+        Assert.Equal((UnscoredReason.Interrupted, 0), (interrupted.Unscored, interrupted.Voices.Count));
+        Assert.Contains("parou de ser lido", Stage.Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Nota_que_nao_pode_ser_gravada_espera_e_aparece_depois()
+    {
+        await AddSingerAsync(Sings(FirstPart));
+        await SingAsync("Escala", await AddPersonAsync("Ana"));
+        var judge = Server.Get<PerformanceJudge>();
+        await UntilStageAsync(StagePhase.Results);
+        using (var other = new SqliteConnection($"Data Source={Server.Get<Database>().FilePath};Pooling=False"))
+        {
+            // Outro programa segura o banco bem na hora em que a nota fecha.
+            other.Open();
+            other.Execute("BEGIN IMMEDIATE");
+            await AdvanceAsync(2000);
+            await Server.UntilAsync(() => judge.State is { HasFailed: true }, "o aviso de que não gravou", 15_000);
+            Assert.Null(judge.State!.Result);
+        }
+
+        await AdvanceAsync(5000);
+        await Server.UntilAsync(() => judge.State is { HasFailed: false, Result: not null }, "a nota gravada");
+        Assert.InRange(judge.State!.Result!.Voices.Single().Total!.Value, 90, 100);
+        Assert.Equal(1, (await Tablet.GetJsonAsync("/api/performances")).GetProperty("total").GetInt32());
     }
 
     [Fact]

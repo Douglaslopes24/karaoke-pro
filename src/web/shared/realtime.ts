@@ -1,4 +1,5 @@
 import { signal, type Signal } from '@preact/signals';
+import { ServerClock } from './clock';
 import type { Topics } from './protocol';
 
 export type ConnectionStatus = 'connecting' | 'online' | 'offline';
@@ -9,12 +10,6 @@ type Listener = (data: unknown) => void;
 const PING_EVERY = 4000;
 const SILENCE_LIMIT = 13000;
 const MAX_BACKOFF = 5000;
-
-interface ClockSample {
-  roundTrip: number;
-  offset: number;
-  at: number;
-}
 
 /**
  * Conexão com o servidor. Reconecta sozinha, assina de novo os mesmos tópicos e recebe o estado
@@ -31,9 +26,7 @@ class Realtime {
   private readonly revisions = new Map<string, number>();
   private readonly listeners = new Map<string, Set<Listener>>();
   private epoch = '';
-  private samples: ClockSample[] = [];
-  private offset = 0;
-  private roundTrip = 0;
+  private readonly clock = new ServerClock();
   private attempts = 0;
   private lastHeard = 0;
   private retryTimer = 0;
@@ -52,6 +45,7 @@ class Realtime {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         this.reconnectNow();
+        this.pingBurst();
       }
     });
   }
@@ -99,12 +93,12 @@ class Realtime {
 
   /** A hora do servidor num instante do relógio deste aparelho (o de `performance.now()`). */
   toServer(time: number): number {
-    return time + this.offset;
+    return this.clock.toServer(time);
   }
 
   /** Dúvida sobre a hora do servidor, em milissegundos. */
   get clockError(): number {
-    return this.roundTrip / 2;
+    return this.clock.doubtAt(performance.now());
   }
 
   private connect(): void {
@@ -116,17 +110,13 @@ class Realtime {
 
     socket.onopen = () => {
       this.attempts = 0;
-      this.samples = [];
+      this.clock.reset();
       this.clockReady.value = false;
       if (this.topics.size > 0) {
         this.send({ t: 'subscribe', topics: [...this.topics.keys()] });
       }
 
-      // Uma rajada curta mede bem o relógio logo de início; depois basta manter.
-      for (let i = 0; i < 6; i++) {
-        setTimeout(() => this.ping(), i * 120);
-      }
-
+      this.pingBurst();
       clearInterval(this.pingTimer);
       this.pingTimer = window.setInterval(() => this.heartbeat(), PING_EVERY);
     };
@@ -177,6 +167,13 @@ class Realtime {
     this.ping();
   }
 
+  /** Mede bem o relógio logo ao conectar ou acordar; depois basta manter. */
+  private pingBurst(): void {
+    for (let i = 0; i < 6; i++) {
+      setTimeout(() => this.ping(), i * 120);
+    }
+  }
+
   private ping(): void {
     this.send({ t: 'ping', c: performance.now() });
   }
@@ -213,7 +210,8 @@ class Realtime {
       }
 
       case 'pong':
-        this.measureClock(message.c as number, message.s as number);
+        this.clock.measure(message.c as number, message.s as number, performance.now());
+        this.clockReady.value ||= this.clock.measures >= 3;
         break;
 
       case 'event':
@@ -223,23 +221,6 @@ class Realtime {
       case 'access-changed':
         this.listeners.get('access-changed')?.forEach((listener) => listener(undefined));
         break;
-    }
-  }
-
-  /**
-   * Quanto menor a ida e volta, menos dúvida sobre a hora do servidor; por isso vale a melhor
-   * medida recente, e não a média, que os atrasos do Wi-Fi distorcem.
-   */
-  private measureClock(sentAt: number, serverTime: number): void {
-    const now = performance.now();
-    const roundTrip = now - sentAt;
-    this.samples = this.samples.filter((s) => now - s.at < 60000).slice(-24);
-    this.samples.push({ roundTrip, offset: serverTime + roundTrip / 2 - now, at: now });
-    const best = this.samples.reduce((a, b) => (b.roundTrip < a.roundTrip ? b : a));
-    this.offset = best.offset;
-    this.roundTrip = best.roundTrip;
-    if (!this.clockReady.value && this.samples.length >= 3) {
-      this.clockReady.value = true;
     }
   }
 }

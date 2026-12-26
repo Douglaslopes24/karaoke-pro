@@ -5,7 +5,7 @@
 | `tests/KaraokePro.Core.Tests` | formatos musicais, banco, busca, fila, planos de vídeo, recordes, rankings, chave e classificação | `dotnet test` |
 | `tests/KaraokePro.Audio.Tests` | reprodução, relógio, volume, troca de saída, captura, análise da voz, medida do atraso; filtros, eco, reverb e salas simuladas que apitam | `dotnet test` |
 | `tests/KaraokePro.Scoring.Tests` | a conta da nota: cada critério, duetos, confiança, arquivo de análise | `dotnet test` |
-| `tests/KaraokePro.Server.Tests` | servidor de verdade por HTTP e WebSocket: permissões, palco, vídeos, microfones, pessoas simuladas cantando até o resultado | `dotnet test` |
+| `tests/KaraokePro.Server.Tests` | servidor de verdade por HTTP e WebSocket: permissões, palco, vídeos, microfones, pessoas simuladas cantando até o resultado, banco estragado e uma noite de tropeços | `dotnet test` |
 | `src/web/tests` | cálculo da letra, do vídeo e do CD+G; medidores; curvas e lugares prontos; textos e gráficos da nota; listas; textos das competições | `npm test`, em `src/web` |
 | `tests/e2e` | tablet, celular, televisão e painel no navegador, contra o programa real: a festa, as quedas, a mesa de som e o assistente inicial | ver abaixo |
 | `tests/janela` | janelas do Windows: painel, segundo monitor, segunda execução | só no CI |
@@ -40,6 +40,40 @@ dotnet run --project ferramentas/Ensaio -- --porta 8123
 
 Os comandos vão na entrada padrão, um por linha: `cantar 1 +40 120` (voz 1, 40 centésimos acima do
 tom, 120 ms atrasada), `calar 2`, `desligar usb`, `ligar usb`.
+
+## Noite de festa
+
+Os testes de cada envio duram segundos. Dois programas à parte conferem o que só aparece com o tempo:
+
+```powershell
+cd tests/e2e
+npm run noite -- --minutos 60 --aparelhos 40 --medidas medidas.csv
+npm run gasto
+```
+
+`noite` é uma festa em tempo real: televisão, dois tablets, celular e painel abertos, dois microfones
+cantando, dezenas de aparelhos ligados (dois deles travados, sem ler nada) e gente pausando, pulando,
+trocando o som, saindo do Wi-Fi e puxando o cabo do microfone. A cada minuto mede memória, linhas de
+execução, arquivos abertos, o atraso com que os aparelhos sabem de uma mudança e a hora em que a letra é
+pintada na televisão. Reprova se algo cresce, atrasa ou é registrado como erro. A mesma `--semente`
+repete a mesma noite.
+
+`gasto` mede quanto o programa usa do computador, parado e cantando, e quantos quadros por segundo a
+televisão mostra num processador várias vezes mais lento. Com `--musicas 50000`, cria uma biblioteca desse
+tamanho e mede a leitura, as buscas, a rolagem no tablet e o tempo de abrir de novo.
+
+## Coisas que dão errado
+
+| O que acontece | Onde |
+| --- | --- |
+| pausa, pulo, microfone que cai, caixa trocada, computador que dorme, arquivo que some, programa fechado: depois de cada um, a mesma voz tira a mesma nota | `NightTests` |
+| banco estragado ao abrir, estragado durante o uso, sem espaço para gravar | `RecoveryTests` |
+| programa morto à força enquanto grava | `tests/e2e/quedas.spec.ts` |
+| arquivo que some ou disco que falha no meio da música | `PlayerTests`, `StageTests` |
+| placas de som com relógios que se afastam | `CaptureTests.Caixa_e_microfone_com_relogios_que_se_afastam_nao_tiram_nada_do_lugar` |
+| aparelho que dorme e acorda com outra hora | `src/web/tests/clock.test.ts` |
+| aparelho que manda mensagens sem parar, ou não lê as que recebe | `RealtimeTests` |
+| dezenas de milhares de músicas | `CatalogTests.Busca_continua_rapida_com_vinte_mil_musicas` e `npm run gasto -- --musicas 50000` |
 
 ## Os dez testes obrigatórios
 

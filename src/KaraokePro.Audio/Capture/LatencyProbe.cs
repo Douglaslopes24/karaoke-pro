@@ -1,4 +1,3 @@
-using System.Numerics;
 using KaraokePro.Audio.Devices;
 using KaraokePro.Audio.Dsp;
 using KaraokePro.Audio.Playback;
@@ -170,7 +169,7 @@ public sealed class LatencyProbe : IMixerInput
         const int Size = 1 << 16;
         var span = (int)((LongestDelayMs - EarliestMs) * AudioFormat.FramesPerMs);
         var fft = new Fft(Size);
-        var (time, spectrum, wanted) = (new float[Size], new Complex[fft.Bins], new Complex[fft.Bins]);
+        var (time, spectrum, wanted) = (new float[Size], new Spectrum(fft.Bins), new Spectrum(fft.Bins));
         Sweep.CopyTo(time, 0);
         fft.Forward(time, wanted);
 
@@ -184,19 +183,16 @@ public sealed class LatencyProbe : IMixerInput
         fft.Forward(time, spectrum);
 
         // A parte real e a defasada em 90 graus, juntas, dão a força da semelhança sem a oscilação do som.
-        var shifted = new float[Size];
-        for (var k = 0; k < spectrum.Length; k++)
+        var (match, turned, shifted) = (new Spectrum(fft.Bins), new Spectrum(fft.Bins), new float[Size]);
+        for (var k = 0; k < fft.Bins; k++)
         {
-            spectrum[k] *= Complex.Conjugate(wanted[k]);
+            match.Real[k] = (spectrum.Real[k] * wanted.Real[k]) + (spectrum.Imaginary[k] * wanted.Imaginary[k]);
+            match.Imaginary[k] = (spectrum.Imaginary[k] * wanted.Real[k]) - (spectrum.Real[k] * wanted.Imaginary[k]);
+            (turned.Real[k], turned.Imaginary[k]) = (match.Imaginary[k], -match.Real[k]);
         }
 
-        fft.Inverse(spectrum, time);
-        for (var k = 0; k < spectrum.Length; k++)
-        {
-            spectrum[k] *= -Complex.ImaginaryOne;
-        }
-
-        fft.Inverse(spectrum, shifted);
+        fft.Inverse(match, time);
+        fft.Inverse(turned, shifted);
         var envelope = new float[span];
         for (var i = 0; i < span; i++)
         {

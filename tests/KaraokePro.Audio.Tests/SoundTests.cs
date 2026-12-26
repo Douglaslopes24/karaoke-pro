@@ -68,6 +68,40 @@ public sealed class SoundTests : IDisposable
         Assert.Contains("FFmpeg", Assert.Throws<SongSoundException>(() => new FfmpegSound(new MediaTools(null, null), path, false).Open(0)).Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Leitura_interrompida_no_meio_nao_se_passa_pelo_fim_da_musica(bool isDecoderKilled)
+    {
+        var path = Path.Combine(_folder, "longa.wav");
+        SampleFiles.Wav(path, 60);
+        if (!isDecoderKilled)
+        {
+            // O disco falha. O FFmpeg só comenta o erro e termina como se tudo tivesse dado certo.
+            SampleFiles.CutShort(path, 3);
+        }
+
+        using var source = new FfmpegSound(Signal.Tools, path, followVideo: false).Open(0);
+        var block = new float[48_000];
+        Assert.Equal(24_000, source.Read(block));
+        if (isDecoderKilled)
+        {
+            using var decoder = Process.GetProcessById(((FfmpegSound.Source)source).ProcessId);
+            decoder.Kill();
+        }
+
+        var frames = 24_000;
+        var error = Assert.Throws<SongSoundException>(() =>
+        {
+            while (source.Read(block) is > 0 and var read)
+            {
+                frames += read;
+            }
+        });
+        Assert.Contains("parou de ser lido", error.Message, StringComparison.Ordinal);
+        Assert.InRange(frames, 24_000, isDecoderKilled ? 59 * AudioFormat.SampleRate : 3 * AudioFormat.SampleRate);
+    }
+
     [Fact]
     public void Midi_toca_na_afinacao_certa_e_comeca_de_qualquer_ponto()
     {

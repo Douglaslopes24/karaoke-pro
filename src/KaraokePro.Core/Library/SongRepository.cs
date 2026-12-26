@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text;
 using KaraokePro.Core.Data;
+using KaraokePro.Core.Music;
 using Microsoft.Data.Sqlite;
 
 namespace KaraokePro.Core.Library;
@@ -29,16 +31,16 @@ public sealed class SongRepository(Database database)
     public Page<SongSummary> Search(SongQuery query)
     {
         var where = new List<string>();
-        var args = new List<(string, object?)> { ("$fav", query.FavoritesOf ?? 0) };
+        var args = new List<(string, object?)>();
         var match = MatchExpression(query.Text);
-        var from = Joins;
-        var snippet = "NULL";
+
+        // Primeiro só o que o filtro e a ordem usam; os dados completos, depois, e só das músicas da página.
+        var from = "FROM songs s";
         if (match is not null)
         {
-            from += "\nJOIN song_search ON song_search.rowid = s.id";
+            from = "FROM song_search JOIN songs s ON s.id = song_search.rowid";
             where.Add("song_search MATCH $match");
             args.Add(("$match", match));
-            snippet = "snippet(song_search, 4, '', '', '…', 10)";
         }
         else if (!string.IsNullOrWhiteSpace(query.Text))
         {
@@ -71,12 +73,18 @@ public sealed class SongRepository(Database database)
 
         if (query.OnlyScored)
         {
-            where.Add("r.song_id IS NOT NULL AND r.problem IS NULL");
+            where.Add("EXISTS (SELECT 1 FROM song_references r WHERE r.song_id = s.id AND r.problem IS NULL)");
         }
 
         if (query.OnlyFavorites)
         {
             where.Add("EXISTS (SELECT 1 FROM favorites f WHERE f.song_id = s.id AND COALESCE(f.participant_id, 0) = $fav)");
+            args.Add(("$fav", query.FavoritesOf ?? 0));
+        }
+
+        if (query.OnlyPlayed)
+        {
+            where.Add("s.play_count > 0");
         }
 
         if (!query.IncludeUnavailable)
@@ -94,30 +102,36 @@ public sealed class SongRepository(Database database)
             SongSort.Recent => "s.last_played_at DESC, s.sort_key",
             _ => "s.sort_key, a.sort_key",
         };
-        var page = args.Append(("$limit", Math.Clamp(query.Limit, 1, MaxPage))).Append(("$offset", Math.Max(0, query.Offset))).ToArray();
+        var artists = order.Contains("a.", StringComparison.Ordinal) ? "JOIN artists a ON a.id = s.artist_id" : "";
         var words = Words(query.Text);
-
         return database.Read(c =>
         {
             var total = c.Scalar<int>($"SELECT COUNT(*) {from} {filter}", [.. args]);
-            var items = c.Query(
-                $"SELECT {Summary}, {snippet} {from} {filter} ORDER BY {order}, s.id LIMIT $limit OFFSET $offset",
-                r => WithSnippet(Map(r), r.Text(15), words),
-                page);
-            return new Page<SongSummary>(total, items);
+            var ids = c.Query(
+                $"SELECT s.id {from} {artists} {filter} ORDER BY {order}, s.id LIMIT $limit OFFSET $offset",
+                r => r.GetInt64(0),
+                [.. args, ("$limit", Math.Clamp(query.Limit, 1, MaxPage)), ("$offset", Math.Max(0, query.Offset))]);
+            var found = FindMany(c, ids, query.FavoritesOf);
+            var snippets = match is null ? [] : Snippets(c, match, words, ids);
+            return new Page<SongSummary>(total, [.. ids.Where(found.ContainsKey).Select(id => WithSnippet(found[id], snippets.GetValueOrDefault(id), words))]);
         });
     }
+
+    /// <summary>O pedaço da letra em que a busca foi encontrada. Uma letra solta está em toda parte: não mostra nada.</summary>
+    private static Dictionary<long, string?> Snippets(SqliteConnection c, string match, string[] words, IEnumerable<long> ids) => words.All(w => w.Length < 2) ? [] : c.Query(
+        $"SELECT rowid, snippet(song_search, 4, '', '', '…', 10) FROM song_search WHERE song_search MATCH $match AND rowid IN ({List(ids)})",
+        r => (Id: r.GetInt64(0), Text: r.Text(1)),
+        ("$match", match)).ToDictionary(s => s.Id, s => s.Text);
 
     public SongSummary? Find(long id, long? favoritesOf = null) => database.Read(c => c.QueryFirst(
         $"SELECT {Summary} {Joins} WHERE s.id = $id", Map, ("$id", id), ("$fav", favoritesOf ?? 0)));
 
     /// <summary>Várias de uma vez, na mesma conexão de quem monta a fila ou uma lista.</summary>
-    internal IReadOnlyDictionary<long, SongSummary> FindMany(SqliteConnection c, IEnumerable<long> ids)
-    {
-        // Os identificadores são números vindos do próprio banco; não há texto de fora na consulta.
-        var list = string.Join(',', ids.Distinct().Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        return c.Query($"SELECT {Summary} {Joins} WHERE s.id IN ({list})", Map, ("$fav", 0)).ToDictionary(s => s.Id);
-    }
+    internal IReadOnlyDictionary<long, SongSummary> FindMany(SqliteConnection c, IEnumerable<long> ids, long? favoritesOf = null)
+        => c.Query($"SELECT {Summary} {Joins} WHERE s.id IN ({List(ids)})", Map, ("$fav", favoritesOf ?? 0)).ToDictionary(s => s.Id);
+
+    /// <summary>Os identificadores são números vindos do próprio banco; não há texto de fora na consulta.</summary>
+    private static string List(IEnumerable<long> ids) => string.Join(',', ids.Distinct().Select(id => id.ToString(CultureInfo.InvariantCulture)));
 
     public IReadOnlyList<SongFile> Files(long songId) => database.Read(c => c.Query(
         "SELECT role, path, size, modified_at FROM song_files WHERE song_id = $id",
@@ -166,11 +180,28 @@ public sealed class SongRepository(Database database)
             c.Execute(
                 "UPDATE songs SET duration_ms = $d, gain_db = $g, tuning_cents = $t, measured = 1 WHERE id = $id",
                 ("$id", songId), ("$d", durationMs), ("$g", gainDb), ("$t", tuningCents));
+            CheckLength(c, songId, durationMs);
             return Math.Abs(old - durationMs) >= 1000;
         });
         if (isDifferent)
         {
             Changed?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// A duração escrita num arquivo cortado é a que ele deveria ter. Só depois de ouvi-lo inteiro se sabe se
+    /// a melodia cabe nele.
+    /// </summary>
+    private static void CheckLength(SqliteConnection c, long songId, int durationMs)
+    {
+        var stored = c.Query(
+            "SELECT data, problem FROM song_references WHERE song_id = $id AND data <> '' AND (problem IS NULL OR problem = $long)",
+            r => (Data: r.GetString(0), Problem: r.Text(1)),
+            ("$id", songId), ("$long", Melody.TooLong));
+        if (stored is [var (data, before)] && Melody.TryFromJson(data) is { } melody && melody.FindProblem(durationMs) is var now && now != before)
+        {
+            c.Execute("UPDATE song_references SET problem = $p WHERE song_id = $id", ("$id", songId), ("$p", now));
         }
     }
 

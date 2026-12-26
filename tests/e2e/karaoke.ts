@@ -40,6 +40,10 @@ export class Karaoke {
     return `http://127.0.0.1:${this.port}`;
   }
 
+  get pid(): number {
+    return this.process!.pid!;
+  }
+
   async launch(): Promise<void> {
     const program = this.isRehearsal ? newest('ferramentas/Ensaio', 'karaokepro-ensaio.dll') : newest('src/KaraokePro.Console', 'karaokepro-servidor.dll');
     const args = [program, '--dados', join(this.folder, 'dados'), '--musicas', join(this.folder, 'musicas'), '--web', join(root, 'src/KaraokePro.Server/wwwroot')];
@@ -196,6 +200,20 @@ export class Remote {
 
   stage(): Promise<Stage> {
     return this.call('GET', '/api/stage');
+  }
+
+  /** Assina tópicos como uma tela faria, sem abrir um navegador. */
+  listen(topics: string[], heard: (topic: string, data: any) => void): WebSocket {
+    // O WebSocket do Node aceita os cabeçalhos que o do navegador manda sozinho.
+    const socket = new (WebSocket as unknown as new (url: string, options: object) => WebSocket)(`${this.url.replace('http', 'ws')}/ws`, { headers: { cookie: this.cookie, origin: this.url } });
+    socket.onopen = () => socket.send(JSON.stringify({ t: 'subscribe', topics }));
+    socket.onmessage = ({ data }) => {
+      const message = JSON.parse(data as string);
+      if (message.t === 'state') {
+        heard(message.topic, message.data);
+      }
+    };
+    return socket;
   }
 
   /** A apresentação mais recente que foi guardada. */

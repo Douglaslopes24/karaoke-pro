@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using KaraokePro.Audio.Devices;
+using KaraokePro.Audio.Playback;
+using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Library;
 using KaraokePro.Core.Queue;
@@ -175,6 +177,75 @@ public sealed class StageTests : IAsyncLifetime
         Assert.Contains("danificado", Stage.Problem, StringComparison.Ordinal);
         await PlayingAsync("Segunda");
         Assert.Empty(_server.Get<QueueRepository>().Waiting());
+    }
+
+    [Fact]
+    public async Task Musica_cortada_no_meio_diz_o_que_houve_e_a_festa_segue()
+    {
+        await using var socket = await _tablet.ConnectAsync("stage");
+        await AddAsync("Primeira");
+        await AddAsync("Segunda");
+        SampleFiles.CutShort(Path.Combine(_server.Music, "Ana - Primeira.wav"), 8);
+        await _tablet.PostAsync("/api/stage/play");
+        await PlayingAsync("Primeira");
+        await AdvanceAsync(7000);
+        Assert.Equal((StagePhase.Playing, null), (Stage.Phase, Stage.Problem));
+
+        // O programa ainda insiste por alguns segundos, e nesse meio-tempo a música espera calada.
+        await _server.UntilAsync(() => _server.Get<SongPlayer>().Error is not null, "o fim das tentativas", 20_000);
+        await UntilStageAsync(s => s.Phase == StagePhase.Idle);
+        Assert.Contains("Primeira: O arquivo parou de ser lido", Stage.Problem, StringComparison.Ordinal);
+        Assert.Equal("Primeira", (await socket.EventAsync("song-failed")).GetProperty("data").GetProperty("title").GetString());
+        Assert.Equal(0, Songs().Single(s => s.Title == "Primeira").PlayCount);
+        await PlayingAsync("Segunda");
+        Assert.Empty(_server.Get<QueueRepository>().Waiting());
+    }
+
+    [Fact]
+    public async Task Sem_conseguir_gravar_a_festa_explica_espera_e_segue_de_onde_parou()
+    {
+        await AddAsync("Primeira");
+        await AddAsync("Segunda");
+        await _tablet.PostAsync("/api/stage/play");
+        await PlayingAsync("Primeira");
+        var database = _server.Get<Database>();
+        database.Write(c => c.Execute("""
+            CREATE TRIGGER sem_espaco BEFORE UPDATE ON queue_items BEGIN SELECT RAISE(ABORT, 'sem espaço'); END;
+            CREATE TRIGGER sem_saida BEFORE DELETE ON queue_items BEGIN SELECT RAISE(ABORT, 'sem espaço'); END;
+            CREATE TRIGGER sem_conta BEFORE UPDATE ON songs BEGIN SELECT RAISE(ABORT, 'sem espaço'); END;
+            """));
+
+        await UntilStageAsync(s => s.Phase == StagePhase.Idle, step: 500);
+        Assert.Equal("O karaokê não conseguiu gravar os dados.", Stage.Problem);
+        var refused = await _tablet.PostAsync("/api/stage/start", new { itemId = _server.Get<QueueRepository>().Waiting().Single().Id }, HttpStatusCode.ServiceUnavailable);
+        Assert.Equal("dados_indisponiveis", refused.GetProperty("error").GetString());
+        await AdvanceAsync(12_000);
+        Assert.Equal(StagePhase.Idle, Stage.Phase);
+
+        // Liberado o espaço, a próxima entra sozinha, e a que já tocou não volta.
+        database.Write(c => c.Execute("DROP TRIGGER sem_espaco; DROP TRIGGER sem_saida; DROP TRIGGER sem_conta;"));
+        await PlayingAsync("Segunda");
+        Assert.Empty(_server.Get<QueueRepository>().Waiting());
+    }
+
+    [Fact]
+    public async Task Computador_que_dormiu_no_meio_da_musica_acorda_em_pausa()
+    {
+        await AddAsync("Primeira");
+        await AddAsync("Segunda");
+        await _tablet.PostAsync("/api/stage/play");
+        await PlayingAsync("Primeira");
+        await AdvanceAsync(3000);
+        var before = Stage.Position!.Ms;
+
+        _clock.Advance(3_600_000);
+        await _server.UntilAsync(() => Stage.Phase == StagePhase.Paused, "a pausa");
+        await AdvanceAsync(5000);
+        Assert.InRange(Stage.Position!.Ms, before, before + 1000);
+
+        await _tablet.PostAsync("/api/stage/play");
+        await AdvanceAsync(1000);
+        Assert.InRange(Stage.Position!.Ms, before + 800, before + 2000);
     }
 
     [Fact]

@@ -196,6 +196,40 @@ public sealed class CaptureTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(300, -300)]
+    [InlineData(-300, 300)]
+    public async Task Caixa_e_microfone_com_relogios_que_se_afastam_nao_tiram_nada_do_lugar(double speaker, double microphone)
+    {
+        // Em 24 s, 600 partes por milhão somam 14 ms, e numa música inteira passam de um décimo de segundo.
+        using var room = new Room(backend =>
+        {
+            backend.SetDrift("caixa", speaker);
+            backend.SetDrift("usb", microphone);
+        });
+        var voice = SungVoice.Scale(Start + 15_000, 700, 100, 57, 60, 62, 64, 60, 57, 55, 57, 60);
+        var music = VoiceDspTests.Music(new Random(8), 26 * VoiceAnalyzer.SampleRate);
+        room.Backend.AddMicrophone("usb", new VirtualSound((ms, _) => voice.At(ms) + (0.7 * room.Backend.Outputs[0].HeardAt(ms - 22))));
+        room.Use(new MicrophoneSetup("ana", "usb", "usb"));
+        room.UntilListening("ana");
+        await room.Player.LoadAsync(new PlainSound(music));
+        room.Player.Play();
+        room.Advance(24_000);
+
+        var frames = room.Frames("ana");
+        var alone = frames.Where(f => f.TimeMs > Start + 3000 && f.TimeMs < voice.Notes[0].StartMs - 50).ToList();
+        Assert.InRange(alone.Count(f => f.IsVoice) / (double)alone.Count, 0, 0.01);
+        var sung = frames.Where(f => voice.NoteAt(f.TimeMs, 20) is not null).ToList();
+        Assert.InRange(sung.Count(f => f.HasNote && Math.Abs(f.Note - voice.NoteAt(f.TimeMs)!.Value) < 0.5) / (double)sung.Count, 0.93, 1);
+
+        // O ponto da música que o programa diz é mesmo o que se ouve: a letra e as notas dependem dele.
+        var now = Start + 23_900;
+        double Heard(int i) => room.Backend.Outputs[0].HeardAt(now - 2000 + i);
+        double Song(int i, double error) => music[(int)Math.Round((room.Player.PositionAt(now - 2000 + i).Ms + error) * VoiceAnalyzer.SampleRate / 1000)];
+        var best = Enumerable.Range(-40, 81).Select(e => e / 4.0).MaxBy(error => Enumerable.Range(0, 1900).Sum(i => Heard(i) * Song(i, error)));
+        Assert.InRange(best, -1, 1);
+    }
+
     [Fact]
     public void Medidor_mostra_nivel_nota_estouro_e_mudo()
     {

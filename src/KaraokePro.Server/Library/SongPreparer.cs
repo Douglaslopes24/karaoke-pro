@@ -2,6 +2,7 @@ using System.Diagnostics;
 using KaraokePro.Audio.Playback;
 using KaraokePro.Core.Library;
 using KaraokePro.Core.Queue;
+using KaraokePro.Server.Diagnostics;
 using KaraokePro.Server.Stage;
 
 namespace KaraokePro.Server.Library;
@@ -11,7 +12,7 @@ namespace KaraokePro.Server.Library;
 /// deixa o vídeo num formato que a televisão mostra. Uma tarefa por vez e com prioridade baixa,
 /// para não disputar com a que está tocando.
 /// </summary>
-public sealed class SongPreparer(QueueRepository queue, SongRepository songs, SongSounds sounds, VideoStore videos, Screens screens, ILogger<SongPreparer> log) : BackgroundService
+public sealed class SongPreparer(QueueRepository queue, SongRepository songs, SongSounds sounds, VideoStore videos, Screens screens, ILogger<SongPreparer> log) : LastingService(log)
 {
     /// <summary>Converter esquenta o computador: só as próximas da fila, e não a noite inteira.</summary>
     private const int VideosAhead = 5;
@@ -25,16 +26,16 @@ public sealed class SongPreparer(QueueRepository queue, SongRepository songs, So
     /// <summary>A duração e o volume desta música acabaram de ser gravados.</summary>
     public event Action<long>? Measured;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task RunAsync(CancellationToken stopping)
     {
         queue.Changed += OnQueueChanged;
         songs.Changed += OnLibraryChanged;
         screens.Changed += Wake;
         try
         {
-            while (!stoppingToken.IsCancellationRequested)
+            while (!stopping.IsCancellationRequested)
             {
-                await _wake.WaitAsync(stoppingToken);
+                await _wake.WaitAsync(stopping);
                 if (_retryFailed)
                 {
                     _retryFailed = false;
@@ -44,13 +45,9 @@ public sealed class SongPreparer(QueueRepository queue, SongRepository songs, So
 
                 while (Next() is var (media, needsMeasure))
                 {
-                    await (needsMeasure ? MeasureAsync(media, stoppingToken) : PrepareVideoAsync(media, stoppingToken));
+                    await (needsMeasure ? MeasureAsync(media, stopping) : PrepareVideoAsync(media, stopping));
                 }
             }
-        }
-        catch (OperationCanceledException)
-        {
-            // Encerramento normal; o que faltou é feito na próxima vez.
         }
         finally
         {
@@ -107,7 +104,7 @@ public sealed class SongPreparer(QueueRepository queue, SongRepository songs, So
             // O sintetizador toca sempre no diapasão; o coro de alguns instrumentos é que confundiria a medida.
             var tuning = media.Media == MediaKind.Midi ? 0 : measure.TuningCents;
             songs.SetMeasured(media.Id, (int)Math.Round(measure.DurationMs), measure.GainDb, tuning);
-            log.LogInformation(
+            Log.LogInformation(
                 "Música {Id} medida em {Time:0} ms: {Duration:0.0} s, {Gain:+0.0;-0.0;0.0} dB, afinação {Tuning:+0;-0;0}",
                 media.Id, watch.Elapsed.TotalMilliseconds, measure.DurationMs / 1000, measure.GainDb ?? 0, tuning);
             Measured?.Invoke(media.Id);
@@ -116,7 +113,7 @@ public sealed class SongPreparer(QueueRepository queue, SongRepository songs, So
         {
             // Na vez dela o palco tenta abrir e, se não der, explica o motivo a quem está usando.
             _failed.Add(media.Id);
-            log.LogWarning(error, "A música {Id} não pôde ser medida", media.Id);
+            Log.LogWarning(error, "A música {Id} não pôde ser medida", media.Id);
         }
     }
 

@@ -30,6 +30,9 @@ public abstract class SimulatedRoom : IAsyncLifetime
 
     protected StageState Stage => Server.Get<StageService>().State;
 
+    /// <summary>Guardar tudo o que sai na caixa ocupa 23 MB por minuto.</summary>
+    protected virtual bool KeepsRecording => true;
+
     public async Task InitializeAsync()
     {
         CreateSongs(Directory.CreateDirectory(Path.Combine(_folder, "musicas")).FullName);
@@ -46,7 +49,7 @@ public abstract class SimulatedRoom : IAsyncLifetime
 
     protected async Task StartAsync(Action<VirtualBackend>? devices = null)
     {
-        Sound = new VirtualBackend(_clock) { Record = true };
+        Sound = new VirtualBackend(_clock) { Record = KeepsRecording };
         Sound.Add("caixa", isDefault: true);
         devices?.Invoke(Sound);
         Server = await TestServer.StartAsync(_folder, configure: services =>
@@ -109,6 +112,9 @@ public abstract class SimulatedRoom : IAsyncLifetime
             await Task.Delay(1);
         }
     }
+
+    /// <summary>O computador dorme: o relógio anda e mais nada.</summary>
+    protected void Sleep(TimeSpan time) => _clock.Advance(time.TotalMilliseconds);
 
     protected async Task<T> WhileAdvancingAsync<T>(Task<T> request)
     {

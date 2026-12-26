@@ -164,12 +164,64 @@ public sealed class PlayerTests : IDisposable
     {
         await Assert.ThrowsAsync<SongSoundException>(() => _player.LoadAsync(new CountingSound(10) { FailAfter = 0 }));
 
-        // Falha no meio: o que já estava pronto toca e a música termina ali.
-        await _player.LoadAsync(new CountingSound(10) { FailAfter = 48_000 });
+        // Falha no meio: o que já estava pronto toca, e enquanto ela insiste a música não acabou.
+        var sound = new CountingSound(10) { FailAfter = 48_000 };
+        await _player.LoadAsync(sound);
         _player.Play();
         _backend.Advance(2000);
+        Assert.False(_player.HasEnded);
+
+        await UntilAsync(() => _player.Error is not null);
+        _backend.Advance(100);
         Assert.True(_player.HasEnded);
         Assert.IsType<SongSoundException>(_player.Error);
+        Assert.Equal(6, sound.Opened);
+    }
+
+    [Fact]
+    public async Task Disco_que_volta_em_menos_de_um_segundo_nao_se_ouve_na_musica()
+    {
+        var sound = new CountingSound(10) { FailAfter = 110_400, Failures = 2 };
+        await _player.LoadAsync(sound);
+        _player.Play();
+        _backend.Advance(1500);
+        await UntilAsync(() => sound.Opened == 3);
+        await Task.Delay(50);
+        _backend.Advance(1500);
+
+        // O trecho aberto de novo emenda no anterior: nem buraco, nem repetição.
+        Assert.Equal(0, _player.Underruns);
+        Assert.Null(_player.Error);
+        for (var ago = 1000.0; ago >= 0; ago -= 7)
+        {
+            Assert.Equal(CountingSound.ValueAt(_player.PositionAt(_clock.NowMs - ago).Ms), Heard(_clock.NowMs - ago), 0.002);
+        }
+
+        Assert.InRange(_player.PositionAt(_clock.NowMs).Ms, 2950, 3000);
+    }
+
+    [Fact]
+    public async Task Musicas_e_saltos_reaproveitam_a_mesma_memoria()
+    {
+        for (var i = 0; i < 24; i++)
+        {
+            if (i % 3 == 0)
+            {
+                await _player.LoadAsync(new CountingSound(10));
+                _player.Play();
+            }
+            else
+            {
+                await _player.SeekAsync(i * 300);
+            }
+
+            _backend.Advance(200);
+            Assert.Equal(CountingSound.ValueAt(_player.PositionAt(_clock.NowMs).Ms), Heard(_clock.NowMs), 0.002);
+            await Task.Delay(130);
+        }
+
+        // Um tocando, um chegando e, no pior caso, um que ainda não foi devolvido.
+        Assert.InRange(_player.Rings.Created, 1, 4);
     }
 
     [Fact]
@@ -196,6 +248,15 @@ public sealed class PlayerTests : IDisposable
         _stream.Dispose();
         _player.Dispose();
         _backend.Dispose();
+    }
+
+    private static async Task UntilAsync(Func<bool> condition)
+    {
+        for (var waited = 0; !condition(); waited += 20)
+        {
+            Assert.True(waited < 15_000, "Demorou demais.");
+            await Task.Delay(20);
+        }
     }
 
     /// <summary>A amostra que saiu na caixa num instante.</summary>

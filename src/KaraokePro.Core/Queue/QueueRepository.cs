@@ -251,9 +251,8 @@ public sealed class QueueRepository(Database database, SongRepository songs)
         }
     }
 
-    private List<QueueItem> Load(string condition, params ReadOnlySpan<(string, object?)> args)
+    private List<QueueItem> Load(string condition, params (string, object?)[] args) => database.Read(c =>
     {
-        using var c = database.Open();
         var singers = c.Query(
                 $"""
                 SELECT q.item_id, q.microphone_id, {ParticipantRepository.Columns}
@@ -271,7 +270,7 @@ public sealed class QueueRepository(Database database, SongRepository songs)
                 Competition: r.Long(7) is { } k ? new CompetitionName(k, r.GetString(8)) : null),
             args);
         var catalog = songs.FindMany(c, rows.Select(r => r.SongId));
-        return [.. rows.Select(r => new QueueItem
+        return rows.ConvertAll(r => new QueueItem
         {
             Id = r.Id,
             Song = catalog[r.SongId],
@@ -282,6 +281,6 @@ public sealed class QueueRepository(Database database, SongRepository songs)
             AddedBy = r.By,
             AddedByName = r.ByName,
             AddedAt = r.At,
-        })];
-    }
+        });
+    });
 }

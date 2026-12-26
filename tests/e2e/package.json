@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "playwright test --trace off",
+    "gasto": "node --experimental-transform-types --disable-warning=ExperimentalWarning gasto.ts",
+    "noite": "node --experimental-transform-types --disable-warning=ExperimentalWarning noite.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using KaraokePro.Audio.Capture;
 using KaraokePro.Audio.Playback;
+using KaraokePro.Core.Data;
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Library;
 using KaraokePro.Core.Music;
@@ -12,6 +13,7 @@ using KaraokePro.Core.Queue;
 using KaraokePro.Core.Settings;
 using KaraokePro.Core.Time;
 using KaraokePro.Scoring;
+using KaraokePro.Server.Diagnostics;
 using KaraokePro.Server.Library;
 using KaraokePro.Server.Microphones;
 using KaraokePro.Server.Realtime;
@@ -40,7 +42,7 @@ public sealed record LiveScore(IReadOnlyList<int> Singers, double? Total, Criter
 /// refaz a nota enquanto a música anda e guarda o resultado. Corre fora das linhas do som e da análise da
 /// voz: se ela se atrasar, atrasa o número na tela, nunca a música.
 /// </summary>
-public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
+public sealed class PerformanceJudge : LastingService, IPerformanceJudge
 {
     private const int TickMs = 50;
     private const double ScoreEveryMs = 400;
@@ -50,6 +52,10 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
 
     /// <summary>Cada envio repete o final do anterior: a televisão pode perder alguns sem falhar a linha.</summary>
     private const double TraceMs = 600;
+
+    /// <summary>Com o banco preso ou o disco cheio, as notas esperam na memória. Mais que isto já é uma noite inteira.</summary>
+    private const double SaveAgainMs = 5000;
+    private const int MostUnsaved = 60;
 
     private readonly RealtimeHub _hub;
     private readonly StageService _stage;
@@ -61,13 +67,13 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
     private readonly ScoreboardRepository _scoreboard;
     private readonly SettingsStore _settings;
     private readonly IMonotonicClock _clock;
-    private readonly ILogger<PerformanceJudge> _log;
     private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
     private readonly Lock _following = new();
     private readonly ConcurrentQueue<Evaluation> _closing = new();
     private volatile Evaluation? _current;
     private volatile ScoreState? _state;
     private long _closedTake = -1;
+    private double _saveAt;
     private double _scoreAt;
     private double _scoredUntilMs = double.NaN;
     private double _tracedUntilMs = double.NaN;
@@ -85,6 +91,7 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
         SettingsStore settings,
         IMonotonicClock clock,
         ILogger<PerformanceJudge> log)
+        : base(log)
     {
         _hub = hub;
         _stage = stage;
@@ -96,7 +103,6 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
         _scoreboard = scoreboard;
         _settings = settings;
         _clock = clock;
-        _log = log;
 
         var anyone = new AccessRule(DeviceRole.Guest, AllowDisplay: true);
         hub.DefineTopic(Topics.Score, anyone, () => _state);
@@ -140,7 +146,7 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
             }
 
             _closedTake = take;
-            var isComplete = hasEnded || positionMs >= evaluation.EndMs;
+            var isComplete = evaluation.ReachesEnd(positionMs, hasEnded);
             if (!isComplete && !wasPlayed && evaluation.First is null)
             {
                 _current = null;
@@ -164,7 +170,7 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
         }
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task RunAsync(CancellationToken stopping)
     {
         try
         {
@@ -172,11 +178,11 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
             {
                 if (_current is null && _closing.IsEmpty)
                 {
-                    await _wake.Reader.ReadAsync(stoppingToken);
+                    await _wake.Reader.ReadAsync(stopping);
                 }
                 else
                 {
-                    await Task.Delay(TickMs, stoppingToken);
+                    await Task.Delay(TickMs, stopping);
                 }
 
                 try
@@ -186,7 +192,7 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
                 catch (Exception error)
                 {
                     // A nota pode falhar; a festa, não.
-                    _log.LogError(error, "Falha na avaliação");
+                    Log.LogError(error, "Falha na avaliação");
                 }
             }
         }
@@ -200,7 +206,10 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
 
             while (_closing.TryDequeue(out var evaluation))
             {
-                Finish(evaluation);
+                if (!Finish(evaluation))
+                {
+                    Log.LogError("A nota de {Title} se perdeu: o programa fechou sem conseguir gravar", evaluation.Item.Song.Title);
+                }
             }
         }
     }
@@ -224,13 +233,13 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
                 catch (Exception error)
                 {
                     evaluation.HasFailed = true;
-                    _log.LogError(error, "A nota de {Title} parou de ser calculada", evaluation.Item.Song.Title);
+                    Log.LogError(error, "A nota de {Title} parou de ser calculada", evaluation.Item.Song.Title);
                     ShowCurrent();
                 }
             }
         }
 
-        while (_closing.TryPeek(out var ended))
+        while (_clock.NowMs >= _saveAt && _closing.TryPeek(out var ended))
         {
             foreach (var turn in ended.Turns)
             {
@@ -242,8 +251,14 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
                 break;
             }
 
-            _closing.TryDequeue(out _);
-            Finish(ended);
+            if (Finish(ended) || _closing.Count > MostUnsaved)
+            {
+                _closing.TryDequeue(out _);
+            }
+            else
+            {
+                _saveAt = _clock.NowMs + SaveAgainMs;
+            }
         }
     }
 
@@ -314,7 +329,7 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
         catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
             // A música toca do mesmo jeito, só que sem nota.
-            _log.LogError(error, "A referência de {Title} está danificada; ler a biblioteca de novo a refaz", item.Song.Title);
+            Log.LogError(error, "A referência de {Title} está danificada; ler a biblioteca de novo a refaz", item.Song.Title);
         }
 
         return new Evaluation(
@@ -391,7 +406,8 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
         _hub.PublishLive(Topics.Voice, new { take = evaluation.Take, voices = (evaluation.First?.Voices ?? []).Select(_ => Array.Empty<double>()).Concat(drawn) });
     }
 
-    private void Finish(Evaluation evaluation)
+    /// <returns>Falso quando não deu para gravar agora, mas vale tentar de novo.</returns>
+    private bool Finish(Evaluation evaluation)
     {
         foreach (var turn in evaluation.Turns)
         {
@@ -424,20 +440,23 @@ public sealed class PerformanceJudge : BackgroundService, IPerformanceJudge
                 CompetitionId = evaluation.Item.Competition?.Id,
                 Analysis = analysis is null ? null : AnalysisFile.Write(analysis),
             });
-            _log.LogInformation(
+            Log.LogInformation(
                 "{Title}: {Result}",
                 evaluation.Item.Song.Title,
                 unscored is not null ? $"sem avaliação ({unscored})" : string.Join(" e ", cards.Select(c => c.Total is { } total ? $"{total:0.0}" : $"sem nota ({string.Join(", ", c.Issues)})")));
             ShowResult(new ScoreState(evaluation.Take, unscored, Live(voices, cards), evaluation.Record, performance, false, rules.ShowNotes, rules.ShowLiveScore));
             _hub.Notify(Topics.Score, "performance", performance);
+            return true;
         }
         catch (Exception error)
         {
-            _log.LogError(error, "A nota de {Title} não pôde ser fechada", evaluation.Item.Song.Title);
-            if (_state is { } state && state.Take == evaluation.Take)
+            Log.LogError(error, "A nota de {Title} não pôde ser fechada", evaluation.Item.Song.Title);
+            if (_state is { HasFailed: false } state && state.Take == evaluation.Take)
             {
                 ShowResult(state with { HasFailed = true });
             }
+
+            return !DatabaseTrouble.IsPassing(error);
         }
     }
 

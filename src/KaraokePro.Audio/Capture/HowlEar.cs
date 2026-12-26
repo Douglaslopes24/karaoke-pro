@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using KaraokePro.Audio.Devices;
 using KaraokePro.Audio.Dsp;
 
@@ -35,12 +36,20 @@ internal sealed class HowlEar
     private const double PureShare = 0.6;
     private const int MostPartials = 8;
 
+    /// <summary>Com ele, um seno na amplitude máxima vale 1.</summary>
+    private const double FullScale = 16.0 / Window / Window;
+
+    private static readonly int Row = Spectrum.Round(Bins);
+
     private readonly Fft _fft = new(Window);
     private readonly float[] _shape = [.. Enumerable.Range(0, Window).Select(i => (float)(0.5 - (0.5 * Math.Cos(Math.Tau * i / Window))))];
     private readonly float[] _recent = new float[Window];
     private readonly float[] _time = new float[Window];
-    private readonly Complex[][] _spectra = [.. Enumerable.Range(0, Memory).Select(_ => new Complex[Bins])];
-    private readonly double[] _power = new double[Bins];
+    private readonly Spectrum[] _spectra = [.. Enumerable.Range(0, Memory).Select(_ => new Spectrum(Bins))];
+
+    // A força de cada raia em cada janela, tudo em seguida na memória: acompanhar um tom é pular de janela
+    // em janela, e assim o processador adianta a leitura.
+    private readonly double[] _powers = new double[Memory * Row];
     private readonly int[] _peaks = new int[MostPeaks];
     private readonly double _faintest;
     private int _peakCount;
@@ -73,27 +82,27 @@ internal sealed class HowlEar
 
         _newest = (_newest + 1) % Memory;
         _fft.Forward(_time, _spectra[_newest]);
-        for (var k = 0; k < Bins; k++)
-        {
-            _power[k] = Power(k, 0);
-        }
-
+        var powers = _powers.AsSpan(_newest * Row, Row);
+        powers.Clear();
+        _spectra[_newest].AddPowerTo(powers);
+        Spectrum.Scale(powers, FullScale);
         FindPeaks();
         _recent.AsSpan(Hop).CopyTo(_recent);
         _filled = 0;
         return true;
     }
 
-    public double LevelDb(int k) => 10 * Math.Log10(_power[k] + 1e-12);
+    public double LevelDb(int k) => 10 * Math.Log10(Powers()[k] + 1e-12);
 
     /// <summary>O tom mais forte numa faixa, em decibéis.</summary>
     public double LevelAround(double hertz, double width)
     {
         var last = Math.Min(Bins - 1, (int)Math.Ceiling((hertz + (width / 2)) / BinHertz));
         var most = 1e-12;
+        var powers = Powers();
         for (var k = Math.Max(1, (int)Math.Floor((hertz - (width / 2)) / BinHertz)); k <= last; k++)
         {
-            most = Math.Max(most, _power[k]);
+            most = Math.Max(most, powers[k]);
         }
 
         return 10 * Math.Log10(most);
@@ -103,7 +112,10 @@ internal sealed class HowlEar
     /// <param name="ago">Há quantas janelas.</param>
     public double Hertz(int k, int ago = 0)
     {
-        var turned = (Spectrum(ago)[k] * Complex.Conjugate(Spectrum(ago + 1)[k])).Phase - (Math.Tau * k * Hop / Window);
+        var (now, before) = (At(ago), At(ago + 1));
+        var along = (now.Real[k] * before.Real[k]) + (now.Imaginary[k] * before.Imaginary[k]);
+        var across = (now.Imaginary[k] * before.Real[k]) - (now.Real[k] * before.Imaginary[k]);
+        var turned = Math.Atan2(across, along) - (Math.Tau * k * Hop / Window);
         turned -= Math.Tau * Math.Round(turned / Math.Tau);
         return (k + (turned * Window / (Math.Tau * Hop))) * BinHertz;
     }
@@ -115,12 +127,13 @@ internal sealed class HowlEar
     public bool IsPure(int k, int ago = 0)
     {
         var around = 0.0;
+        var powers = Powers(ago);
         for (var distance = 4; distance <= 9; distance++)
         {
-            around += Power(Math.Max(0, k - distance), ago) + Power(Math.Min(Bins - 1, k + distance), ago);
+            around += powers[Math.Max(0, k - distance)] + powers[Math.Min(Bins - 1, k + distance)];
         }
 
-        if (Power(k, ago) <= 8 * around / 12)
+        if (powers[k] <= 8 * around / 12)
         {
             return false;
         }
@@ -167,14 +180,17 @@ internal sealed class HowlEar
         for (var ago = 0; ago < frames; ago++)
         {
             var (power, moment) = (1e-12, 1e-12 * k);
+            var powers = Powers(ago);
             for (var at = first; at <= last; at++)
             {
-                var here = Power(at, ago);
+                var here = powers[at];
                 (power, moment) = (power + here, moment + (here * at));
             }
 
-            (levels[ago], centers[ago]) = (10 * Math.Log10(power), moment / power * BinHertz);
+            (levels[ago], centers[ago]) = (power, moment / power * BinHertz);
         }
+
+        ToDecibels(levels);
 
         // A volta quase nunca dura um número inteiro de janelas.
         for (var lap = (double)ShortestLap; lap <= LongestLap; lap += 0.5)
@@ -195,24 +211,49 @@ internal sealed class HowlEar
         return null;
     }
 
+    /// <summary>
+    /// Vários de uma vez. O logaritmo da biblioteca do sistema, chamado no meio das contas em vetores, chega
+    /// a demorar trinta vezes mais: o processador guarda e devolve os registradores a cada chamada.
+    /// </summary>
+    private static void ToDecibels(Span<double> powers)
+    {
+        const double PerOctave = 3.0102999566398120;
+        foreach (ref var some in MemoryMarshal.Cast<double, Vector<double>>(powers))
+        {
+            some = Vector.Log2(some) * PerOctave;
+        }
+    }
+
     /// <summary>Quanto a volta de agora é mais alta que a anterior; zero se não é a mesma, só que mais alta.</summary>
     private static double GainOf(ReadOnlySpan<double> levels, ReadOnlySpan<double> centers, double lap, int seen, double sway)
     {
         var (whole, part) = ((int)lap, lap - (int)lap);
-        var (sum, squares, moved) = (0.0, 0.0, 0.0);
-        for (var ago = 0; ago < seen; ago++)
+        var now = levels[..seen];
+        var before = levels.Slice(whole, seen);
+        var earlier = levels.Slice(whole + 1, seen);
+        var sum = 0.0;
+        for (var i = 0; i < now.Length; i++)
         {
-            var before = ago + whole;
-            var gain = levels[ago] - ((1 - part) * levels[before]) - (part * levels[before + 1]);
-            var move = centers[ago] - ((1 - part) * centers[before]) - (part * centers[before + 1]);
-            (sum, squares, moved) = (sum + gain, squares + (gain * gain), moved + (move * move));
+            sum += now[i] - ((1 - part) * before[i]) - (part * earlier[i]);
         }
 
+        // Quase sempre para aqui: a maioria dos sons não está crescendo.
         var mean = sum / seen;
+        if (mean < Math.Max(LapGainDb, lap * HopMs / 1000 * SlowestDbPerSecond))
+        {
+            return 0;
+        }
+
+        var (squares, moved) = (0.0, 0.0);
+        for (var i = 0; i < now.Length; i++)
+        {
+            var gain = now[i] - ((1 - part) * before[i]) - (part * earlier[i]);
+            var move = centers[i] - ((1 - part) * centers[i + whole]) - (part * centers[i + whole + 1]);
+            (squares, moved) = (squares + (gain * gain), moved + (move * move));
+        }
+
         var spread = Math.Min(MostSpreadDb, LapSpread * mean);
-        return mean >= Math.Max(LapGainDb, lap * HopMs / 1000 * SlowestDbPerSecond)
-            && (squares / seen) - (mean * mean) < spread * spread
-            && moved / seen < sway * sway ? mean : 0;
+        return (squares / seen) - (mean * mean) < spread * spread && moved / seen < sway * sway ? mean : 0;
     }
 
     /// <summary>Quanto de tudo o que se ouviu nas últimas janelas estava nesta faixa.</summary>
@@ -221,9 +262,10 @@ internal sealed class HowlEar
         var (here, all) = (0.0, 1e-12);
         for (var ago = 0; ago < frames; ago++)
         {
+            var powers = Powers(ago);
             for (var k = 1; k < Bins; k++)
             {
-                var power = Power(k, ago);
+                var power = powers[k];
                 all += power;
                 here += k >= first && k <= last ? power : 0;
             }
@@ -238,9 +280,10 @@ internal sealed class HowlEar
         for (var ago = 0; ago < frames; ago++)
         {
             var strongest = first;
+            var powers = Powers(ago);
             for (var k = first + 1; k <= last; k++)
             {
-                strongest = Power(k, ago) > Power(strongest, ago) ? k : strongest;
+                strongest = powers[k] > powers[strongest] ? k : strongest;
             }
 
             pure += IsPure(strongest, ago) ? 1 : 0;
@@ -257,32 +300,29 @@ internal sealed class HowlEar
             return false;
         }
 
-        at = Power(at - 1, ago) > Power(at, ago) ? at - 1 : Power(at + 1, ago) > Power(at, ago) ? at + 1 : at;
-        return Power(at, ago) > Power(k, ago) * 0.02 && Math.Abs(Hertz(at, ago) - hertz) < Math.Max(2.5, hertz * 0.004);
+        var powers = Powers(ago);
+        at = powers[at - 1] > powers[at] ? at - 1 : powers[at + 1] > powers[at] ? at + 1 : at;
+        return powers[at] > powers[k] * 0.02 && Math.Abs(Hertz(at, ago) - hertz) < Math.Max(2.5, hertz * 0.004);
     }
 
-    private Complex[] Spectrum(int ago) => _spectra[(_newest - ago + Memory) % Memory];
+    private Spectrum At(int ago) => _spectra[(_newest - ago + Memory) % Memory];
 
-    /// <summary>Um seno na amplitude máxima vale 1.</summary>
-    private double Power(int k, int ago)
-    {
-        var bin = Spectrum(ago)[k];
-        return ((bin.Real * bin.Real) + (bin.Imaginary * bin.Imaginary)) * 16.0 / Window / Window;
-    }
+    private ReadOnlySpan<double> Powers(int ago = 0) => _powers.AsSpan((_newest - ago + Memory) % Memory * Row, Row);
 
     private void FindPeaks()
     {
         _peakCount = 0;
+        var powers = Powers();
         for (var k = LowestBin; k <= HighestBin; k++)
         {
-            var power = _power[k];
-            if (power < _faintest || power <= _power[k - 1] || power < _power[k + 1])
+            var power = powers[k];
+            if (power < _faintest || power <= powers[k - 1] || power < powers[k + 1])
             {
                 continue;
             }
 
             var at = _peakCount;
-            while (at > 0 && _power[_peaks[at - 1]] < power)
+            while (at > 0 && powers[_peaks[at - 1]] < power)
             {
                 at--;
             }

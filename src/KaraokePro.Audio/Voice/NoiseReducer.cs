@@ -1,4 +1,3 @@
-using System.Numerics;
 using KaraokePro.Audio.Dsp;
 
 namespace KaraokePro.Audio.Voice;
@@ -15,6 +14,7 @@ public sealed class NoiseReducer
     public const int Delay = Window - Hop;
 
     private const int Window = 1024;
+    private const int Bins = (Window / 2) + 1;
     private const double NoiseFloor = 0.25;
     private const double MusicFloor = 0.06;
     private const double Falling = 0.85;
@@ -31,10 +31,10 @@ public sealed class NoiseReducer
     private readonly float[] _input = new float[Window];
     private readonly float[] _time = new float[Window];
     private readonly float[] _output = new float[Window];
-    private readonly Complex[] _spectrum = new Complex[(Window / 2) + 1];
-    private readonly double[] _smooth = new double[(Window / 2) + 1];
-    private readonly double[] _noise = new double[(Window / 2) + 1];
-    private readonly double[] _clean = new double[(Window / 2) + 1];
+    private readonly Spectrum _spectrum = new(Bins);
+    private readonly double[] _smooth = new double[Bins];
+    private readonly double[] _noise = new double[Bins];
+    private readonly double[] _clean = new double[Bins];
     private readonly int _from;
     private readonly int _to;
     private int _warmUp;
@@ -81,7 +81,7 @@ public sealed class NoiseReducer
         }
 
         var power = (double)ratio * ratio;
-        for (var k = 0; k < _spectrum.Length; k++)
+        for (var k = 0; k < Bins; k++)
         {
             _smooth[k] *= power;
             _clean[k] *= power;
@@ -104,9 +104,9 @@ public sealed class NoiseReducer
         _fft.Forward(_time, _spectrum);
         var rise = isVoice ? 1.003 : 1.03;
         double wanted = 0, unwanted = 1e-12, steady = 1e-12;
-        for (var k = 0; k < _spectrum.Length; k++)
+        for (var k = 0; k < Bins; k++)
         {
-            var power = (_spectrum[k].Real * _spectrum[k].Real) + (_spectrum[k].Imaginary * _spectrum[k].Imaginary);
+            var power = _spectrum.Power(k);
             Follow(k, power, rise);
             var rest = Music(music, k);
             var hum = _noise[k] + rest + 1e-12;
@@ -118,7 +118,8 @@ public sealed class NoiseReducer
             var floor = ((NoiseFloor * _noise[k]) + (MusicFloor * rest) + (NoiseFloor * 1e-12)) / hum;
             var gain = Math.Max(floor, ratio / (1 + ratio));
             _clean[k] = gain * gain * power;
-            _spectrum[k] *= gain;
+            _spectrum.Real[k] *= gain;
+            _spectrum.Imaginary[k] *= gain;
             if (k >= _from && k <= _to)
             {
                 wanted += Math.Max(0, power - (1.5 * hum));
@@ -147,7 +148,7 @@ public sealed class NoiseReducer
     {
         if (_warmUp > 0)
         {
-            _warmUp -= k == _spectrum.Length - 1 ? 1 : 0;
+            _warmUp -= k == Bins - 1 ? 1 : 0;
             _smooth[k] = _smooth[k] == 0 ? power : (0.8 * _smooth[k]) + (0.2 * power);
             _noise[k] = Math.Clamp(_smooth[k], Quietest, QuickToBelieve);
             return;

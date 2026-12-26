@@ -38,6 +38,17 @@ mensagens com carimbo de tempo.
 `KaraokePro.Core/Data/Migrations`. Antes de migrar um banco com dados, o servidor grava uma cópia
 em `copias/`. Uma migração publicada nunca é editada.
 
+**Uma cópia por dia, e a volta sozinha.** Com o palco parado, o servidor copia o banco quando a última
+cópia passa de 20 horas (`Housekeeping`), e guarda as quatro mais novas, separadas das que a pessoa pede
+pelo painel. Se o programa abre e o banco está estragado, ele troca pela cópia boa mais recente, guarda o
+arquivo estragado ao lado e conta isso no painel. Se o estrago acontece com o programa aberto, a música
+continua e o painel pede para reiniciar.
+
+**Nada morre calado.** Todo trabalho de fundo herda de `LastingService`: um erro inesperado vai para o
+registro e o serviço recomeça em cinco segundos. O FFmpeg roda em processos separados, amarrados ao do
+programa: se um morre ou o disco falha no meio da música, ele é reaberto no ponto em que parou, e se não
+der a música termina sem virar nota baixa.
+
 **Dados fora da pasta do programa.** Banco, capas, certificados, registros e cópias ficam em
 `%LOCALAPPDATA%\KaraokePro`. Atualizar ou reinstalar não toca neles. As músicas ficam nas pastas
 que a pessoa escolher e nunca são movidas nem alteradas.

@@ -83,15 +83,20 @@ public abstract class SingingRoom : SimulatedRoom
 
     private (TestServer Server, SongPlayer Player, VirtualBackend.VirtualOutput Speaker) Music()
     {
-        if (_music is { } music && music.Server == Server)
+        if (_music is { } music && music.Server == Server && !music.Speaker.IsStopped)
         {
             return music;
         }
 
         lock (_speakerLock)
         {
-            _music = music = (Server, Server.Get<SongPlayer>(), Sound.Outputs[0]);
-            return music;
+            // Enquanto a caixa troca de cabo não há saída nenhuma, e vale a última.
+            if (Sound.Outputs is [var speaker, ..])
+            {
+                _music = (Server, Server.Get<SongPlayer>(), speaker);
+            }
+
+            return _music!.Value;
         }
     }
 

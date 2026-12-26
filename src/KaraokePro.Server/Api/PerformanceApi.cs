@@ -48,7 +48,7 @@ internal static class PerformanceApi
         {
             if (performances.Find(id) is not { } performance || performances.Analysis(id) is not { } data)
             {
-                return ApiErrors.NotFound("Esta apresentação não tem análise.");
+                return NoDetails(performances.Find(id));
             }
 
             var analysis = AnalysisFile.Read(data);
@@ -59,7 +59,7 @@ internal static class PerformanceApi
         {
             if (performances.Find(id) is not { } performance || performances.Analysis(id) is not { } data)
             {
-                return ApiErrors.NotFound("Esta apresentação não tem análise.");
+                return NoDetails(performances.Find(id));
             }
 
             var cards = Scorer.Score(AnalysisFile.Read(data));
@@ -73,4 +73,8 @@ internal static class PerformanceApi
     }
 
     private static IResult NotFound() => ApiErrors.NotFound("Esta apresentação não existe.");
+
+    private static IResult NoDetails(Performance? performance) => ApiErrors.NotFound(performance is { Voices.Count: > 0 }
+        ? "O detalhe desta apresentação é antigo e não está mais guardado. A nota continua valendo."
+        : "Esta apresentação não tem análise.");
 }

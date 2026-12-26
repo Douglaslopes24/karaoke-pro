@@ -47,6 +47,21 @@ public static class SampleFiles
     }
 
     /// <summary>
+    /// Troca um arquivo por outro cuja leitura falha depois de um tempo, como num pen drive arrancado no meio
+    /// da música. Para o FFmpeg é uma emenda, e a segunda parte dela não existe.
+    /// </summary>
+    public static void CutShort(string path, double seconds)
+    {
+        var (size, date) = (File.Exists(path) ? new FileInfo(path).Length : 0, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.UtcNow);
+        var beginning = Path.GetFileNameWithoutExtension(path).Replace(" ", "", StringComparison.Ordinal) + ".comeco";
+        Wav(Path.Combine(Path.GetDirectoryName(path)!, beginning), seconds);
+        var text = $"ffconcat version 1.0\nfile {beginning}\nfile nao-existe\n#";
+        // Com o mesmo tamanho e a mesma data, a biblioteca não percebe a troca.
+        File.WriteAllText(path, text.PadRight((int)Math.Max(0, size - 1)) + "\n");
+        File.SetLastWriteTimeUtc(path, date);
+    }
+
+    /// <summary>
     /// Um MIDI com letra, melodia, baixo e bateria. As notas começam em <paramref name="startBeat"/>,
     /// uma por tempo de meio segundo.
     /// </summary>
@@ -117,7 +132,7 @@ public static class SampleFiles
     /// <summary>Faz um arquivo com o FFmpeg; o último argumento é o destino.</summary>
     public static void Ffmpeg(params string[] arguments)
     {
-        using var process = Process.Start(MediaTools.StartInfo(MediaTools.Locate().Ffmpeg!, ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", .. arguments]))!;
+        using var process = MediaTools.Start(MediaTools.Locate().Ffmpeg!, ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", .. arguments]);
         var errors = process.StandardError.ReadToEnd();
         process.WaitForExit();
         Assert.True(process.ExitCode == 0, errors);

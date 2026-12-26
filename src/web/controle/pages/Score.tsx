@@ -82,7 +82,7 @@ function Report({ result }: { result: PerformanceResult }) {
       )}
       {analysis && analyzed && <Comparison key={chosen} analysis={analysis} voice={analyzed} index={chosen} />}
       {problem && <p class="hint">{problem}</p>}
-      {hasAnalysis && <Proof id={result.id} />}
+      {hasAnalysis && !problem && <Proof id={result.id} />}
       {isOperator.value && <Corrections result={result} />}
     </div>
   );

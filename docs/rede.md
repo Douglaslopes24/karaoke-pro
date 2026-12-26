@@ -60,8 +60,15 @@ Do servidor:
 { "t": "access-changed" }
 ```
 
-`epoch` muda quando o servidor reinicia; é o sinal para zerar as revisões. `pong` devolve a hora do
-aparelho e a do servidor: o cliente fica com a medida de menor ida e volta do último minuto.
+`epoch` muda quando o servidor reinicia; é o sinal para zerar as revisões.
+
+`pong` devolve a hora do aparelho e a do servidor. O cliente mede ao conectar, ao voltar para a tela e a
+cada quatro segundos, e usa a medida em que menos se pode errar: a de menor ida e volta, com um desconto
+pelo tempo que já passou desde ela, porque dois relógios nunca andam exatamente juntos. Se o computador ou
+o aparelho dormiu, as medidas antigas deixam de combinar com a nova e são jogadas fora.
+
+Um aparelho que manda mais de 100 mensagens num segundo espera o segundo acabar; os outros não percebem.
+Uma tela que não responde por 15 segundos é desligada e volta quando puder.
 
 ## Tópicos
 

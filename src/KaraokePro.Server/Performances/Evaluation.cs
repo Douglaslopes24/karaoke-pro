@@ -76,6 +76,14 @@ internal sealed class Evaluation(long take, QueueItem item, Melody? melody, Lyri
     /// <summary>Quando acaba a última nota que vale pontos.</summary>
     public double EndMs => Voices.Count == 0 ? double.PositiveInfinity : Voices.Max(v => v.Lane.EndMs);
 
+    /// <summary>
+    /// Cantaram até a última nota? Uma música que acaba bem antes dela está cortada, e ninguém perde pontos
+    /// pelo que não teve como cantar.
+    /// </summary>
+    /// <param name="hasEnded">Tocou até o fim; se não, parou em <paramref name="positionMs"/>.</param>
+    public bool ReachesEnd(double positionMs, bool hasEnded)
+        => Voices.Count == 0 ? hasEnded : positionMs >= EndMs - (hasEnded ? Melody.MostBeyondMs : 0);
+
     /// <summary>Por que não haverá nota; nulo quando dá para avaliar.</summary>
     public UnscoredReason? Problem(ScoringSettings rules) => !rules.Enabled ? UnscoredReason.Disabled
         : melody is null ? UnscoredReason.NoReference

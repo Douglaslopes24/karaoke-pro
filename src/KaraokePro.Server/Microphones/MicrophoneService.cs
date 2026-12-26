@@ -11,6 +11,7 @@ using KaraokePro.Core.People;
 using KaraokePro.Core.Queue;
 using KaraokePro.Core.Settings;
 using KaraokePro.Core.Time;
+using KaraokePro.Server.Diagnostics;
 using KaraokePro.Server.Realtime;
 using KaraokePro.Server.Security;
 using KaraokePro.Server.Stage;
@@ -28,7 +29,7 @@ public sealed record StageMicrophones(long Take, IReadOnlyList<string?> Micropho
 /// Liga os microfones cadastrados ao palco, às caixas e às telas: abre quando alguém vai cantar ou
 /// testar, decide quem usa qual, mede o atraso e avisa quando o som de algum está ruim.
 /// </summary>
-public sealed class MicrophoneService : BackgroundService
+public sealed class MicrophoneService : LastingService
 {
     private const int MeterMs = 50;
     private const double OpeningMs = 12_000;
@@ -52,7 +53,6 @@ public sealed class MicrophoneService : BackgroundService
     private readonly StageService _stage;
     private readonly ParticipantRepository _people;
     private readonly IMonotonicClock _clock;
-    private readonly ILogger<MicrophoneService> _log;
     private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
     private readonly Dictionary<string, MicrophoneHealth> _health = [];
     private readonly Lock _applying = new();
@@ -73,6 +73,7 @@ public sealed class MicrophoneService : BackgroundService
         ParticipantRepository people,
         IMonotonicClock clock,
         ILogger<MicrophoneService> log)
+        : base(log)
     {
         _hub = hub;
         _settings = settings;
@@ -82,7 +83,6 @@ public sealed class MicrophoneService : BackgroundService
         _stage = stage;
         _people = people;
         _clock = clock;
-        _log = log;
 
         hub.DefineTopic(Topics.Microphones, new AccessRule(DeviceRole.Guest, AllowDisplay: true), State);
         hub.DefineTopic(Topics.Meters, new AccessRule(DeviceRole.Operator, AllowDisplay: false), () => null);
@@ -264,7 +264,7 @@ public sealed class MicrophoneService : BackgroundService
             {
                 Microphones = [.. s.Microphones.Select(p => p.Id == id ? p with { Delays = [result, .. p.Delays.Where(d => d.OutputId != output.Id)] } : p)],
             });
-            _log.LogInformation("Atraso de {Microphone} com {Output}: {Delay:0.0} ms, variando {Spread:0.0} ms", id, output.Name, total, measured.SpreadMs);
+            Log.LogInformation("Atraso de {Microphone} com {Output}: {Delay:0.0} ms, variando {Spread:0.0} ms", id, output.Name, total, measured.SpreadMs);
             return result;
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
@@ -289,35 +289,20 @@ public sealed class MicrophoneService : BackgroundService
         base.Dispose();
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task RunAsync(CancellationToken stopping)
     {
-        try
+        while (true)
         {
-            while (true)
+            if (_bank.Statuses.Values.Any(s => s.State == MicrophoneState.Listening))
             {
-                if (_bank.Statuses.Values.Any(s => s.State == MicrophoneState.Listening))
-                {
-                    await Task.Delay(MeterMs, stoppingToken);
-                }
-                else
-                {
-                    await _wake.Reader.ReadAsync(stoppingToken);
-                }
-
-                try
-                {
-                    Measure();
-                }
-                catch (Exception error)
-                {
-                    // Os medidores podem falhar; a festa, não.
-                    _log.LogError(error, "Falha nos medidores dos microfones");
-                }
+                await Task.Delay(MeterMs, stopping);
             }
-        }
-        catch (OperationCanceledException)
-        {
-            // Encerramento normal.
+            else
+            {
+                await _wake.Reader.ReadAsync(stopping);
+            }
+
+            Measure();
         }
     }
 
@@ -374,7 +359,7 @@ public sealed class MicrophoneService : BackgroundService
             _warnings = warnings;
             foreach (var (id, warning) in warnings.Where(w => before.GetValueOrDefault(w.Key) != w.Value))
             {
-                _log.LogWarning("Microfone {Id}: {Warning}", id, warning);
+                Log.LogWarning("Microfone {Id}: {Warning}", id, warning);
             }
 
             _hub.Publish(Topics.Microphones);

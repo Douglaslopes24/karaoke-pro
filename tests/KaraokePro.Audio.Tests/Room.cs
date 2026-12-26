@@ -12,9 +12,10 @@ internal sealed class Room : IDisposable
 {
     private readonly Dictionary<string, List<VoiceFrame>> _frames = [];
 
-    public Room()
+    public Room(Action<VirtualBackend>? prepare = null)
     {
         Backend = new VirtualBackend(Clock) { Record = true };
+        prepare?.Invoke(Backend);
         Backend.Add("caixa", isDefault: true);
         Output = new AudioOutput(Backend, new OutputChoice(), NullLogger<AudioOutput>.Instance);
         Player = new SongPlayer(Clock);

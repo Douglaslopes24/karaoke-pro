@@ -196,6 +196,9 @@ public sealed record SongQuery
 
     public bool OnlyFavorites { get; init; }
 
+    /// <summary>Só as que já foram cantadas aqui.</summary>
+    public bool OnlyPlayed { get; init; }
+
     /// <summary>De quem são as favoritas consultadas e marcadas. Nulo: as da casa.</summary>
     public long? FavoritesOf { get; init; }
 

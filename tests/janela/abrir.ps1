@@ -66,9 +66,24 @@ foreach ($i in 1..60) {
 }
 Start-Sleep -Seconds 2
 Fotografar 'televisao'
+
+# O navegador interno cai no meio da festa: a televisão tem de voltar sozinha, com o servidor no ar o tempo todo.
+function Conexoes { (Get-ChildItem (Join-Path $dados 'registros') | ForEach-Object { Get-Content $_.FullName } | Select-String 'Televisão do PC conectou').Count }
+$antes = Conexoes
+Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe' AND ParentProcessId = $($processo.Id)" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+$voltou = $false
+foreach ($i in 1..60) {
+    if ((Conexoes) -gt $antes) { $voltou = $true; break }
+    Start-Sleep -Milliseconds 500
+}
+Start-Sleep -Seconds 2
+Fotografar 'televisao-de-volta'
+if ($processo.HasExited) { Falhar 'O programa fechou junto com o navegador interno.' }
+if ($conectado -and -not $voltou) { Falhar 'A televisão não voltou depois da queda do navegador interno.' }
+
 Start-Process $Programa -ArgumentList (@('--encerrar') + $opcoes) -Wait
 if (-not $conectado) { Falhar 'A janela da televisão não se conectou ao servidor.' }
 
 $erros = Get-ChildItem (Join-Path $dados 'registros') | ForEach-Object { Get-Content $_.FullName } | Select-String ' (ERRO|GRAVE) '
 if ($erros) { Falhar "O registro tem erros: $($erros[0])" }
-Write-Output "::notice title=Janela do Windows::Painel, televisão, segunda execução e encerramento conferidos."
+Write-Output "::notice title=Janela do Windows::Painel, televisão, queda do navegador, segunda execução e encerramento conferidos."

@@ -172,6 +172,18 @@ public sealed class HistoryTests : IDisposable
         Issues = [],
     };
 
+    [Fact]
+    public void Detalhes_antigos_dao_lugar_aos_novos_e_as_notas_ficam()
+    {
+        var ids = Enumerable.Range(0, 5).Select(i => _history.Add(Draft(_songs[0], (_ana, 0)) with { Analysis = [(byte)i] }).Id).ToList();
+
+        Assert.Equal(0, _history.ForgetDetails(5));
+        Assert.Equal(2, _history.ForgetDetails(3));
+        Assert.Equal([null, null, 2, 3, 4], ids.Select(id => _history.Analysis(id)?[0] is { } first ? (int?)first : null));
+        Assert.All(ids, id => Assert.NotNull(_history.Find(id)!.Voices[0].Total));
+        Assert.Equal(0, _history.ForgetDetails(3));
+    }
+
     private static PerformanceDraft Draft(long song, params (long, int?)[] singers) => new()
     {
         SongId = song,

@@ -37,7 +37,7 @@ public sealed class FfmpegSound(MediaTools tools, string path, bool followVideo)
         }
 
         arguments.AddRange(["-ac", "2", "-ar", "48000", "-f", "f32le", "pipe:1"]);
-        var process = Process.Start(MediaTools.StartInfo(ffmpeg, arguments)) ?? throw new SongSoundException("O FFmpeg não abriu.");
+        var process = MediaTools.Start(ffmpeg, arguments);
         if (IsBackground)
         {
             MediaTools.LowerPriority(process);
@@ -46,7 +46,7 @@ public sealed class FfmpegSound(MediaTools tools, string path, bool followVideo)
         return new Source(process);
     }
 
-    private sealed class Source : IAudioSource
+    internal sealed class Source : IAudioSource
     {
         private readonly Process _process;
         private readonly Task<string> _errors;
@@ -59,6 +59,8 @@ public sealed class FfmpegSound(MediaTools tools, string path, bool followVideo)
             process.StandardInput.Close();
             _errors = process.StandardError.ReadToEndAsync();
         }
+
+        internal int ProcessId => _process.Id;
 
         public int Read(Span<float> stereo)
         {
@@ -86,11 +88,9 @@ public sealed class FfmpegSound(MediaTools tools, string path, bool followVideo)
             }
 
             _hasRead |= filled > 0;
-            if (!_hasRead && !_disposed)
+            if (filled < 8 && !_disposed)
             {
-                _process.WaitForExit(2000);
-                var reason = _errors.Wait(500) ? _errors.Result.Trim() : "";
-                throw new SongSoundException("O áudio desta música está danificado ou não é suportado.", reason.Length > 0 ? new IOException(reason) : null);
+                CheckEnd();
             }
 
             return filled / 8;
@@ -98,9 +98,45 @@ public sealed class FfmpegSound(MediaTools tools, string path, bool followVideo)
 
         public void Dispose()
         {
-            _disposed = true;
-            MediaTools.KillQuietly(_process);
-            _process.Dispose();
+            if (!_disposed)
+            {
+                _disposed = true;
+                MediaTools.KillQuietly(_process);
+                _process.Dispose();
+            }
+        }
+
+        /// <summary>O cano fechou: porque a música acabou, ou porque algo a interrompeu?</summary>
+        private void CheckEnd()
+        {
+            bool hasFailed;
+            var reason = "";
+            try
+            {
+                hasFailed = _process.WaitForExit(2000) && _process.ExitCode != 0;
+                reason = _errors.Wait(500) ? _errors.Result.Trim() : "";
+            }
+            catch (InvalidOperationException) when (_disposed)
+            {
+                return;
+            }
+
+            if (_disposed)
+            {
+                return;
+            }
+
+            var detail = reason.Length > 0 ? new IOException(reason) : null;
+            if (!_hasRead)
+            {
+                throw new SongSoundException("O áudio desta música está danificado ou não é suportado.", detail);
+            }
+
+            // Se a leitura do disco falha no meio, o FFmpeg só escreve isto e termina como se fosse o fim da música.
+            if (hasFailed || reason.Contains("Error during demuxing", StringComparison.Ordinal))
+            {
+                throw new SongSoundException("O arquivo parou de ser lido no meio da música.", detail);
+            }
         }
     }
 }

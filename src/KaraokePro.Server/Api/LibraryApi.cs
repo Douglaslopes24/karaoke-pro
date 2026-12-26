@@ -78,8 +78,8 @@ internal static partial class LibraryApi
         app.MapGet("/api/home", (SongRepository songs) => new
         {
             total = songs.Count(),
-            popular = songs.Search(new SongQuery { Sort = SongSort.Popular, Limit = HomeShelf }).Items.Where(s => s.PlayCount > 0),
-            recent = songs.Search(new SongQuery { Sort = SongSort.Recent, Limit = HomeShelf }).Items.Where(s => s.PlayCount > 0),
+            popular = songs.Search(new SongQuery { OnlyPlayed = true, Sort = SongSort.Popular, Limit = HomeShelf }).Items,
+            recent = songs.Search(new SongQuery { OnlyPlayed = true, Sort = SongSort.Recent, Limit = HomeShelf }).Items,
             added = songs.Search(new SongQuery { Sort = SongSort.Added, Limit = HomeShelf }).Items,
             favorites = songs.Search(new SongQuery { OnlyFavorites = true, Sort = SongSort.Popular, Limit = HomeShelf }).Items,
             genres = songs.Genres().Take(12),

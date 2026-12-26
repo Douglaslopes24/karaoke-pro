@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Text.Json;
 using KaraokePro.Core.Settings;
@@ -18,6 +19,9 @@ namespace KaraokePro.Server.Realtime;
 public sealed class RealtimeHub(IMonotonicClock clock, ILogger<RealtimeHub> log)
 {
     private const int MaxIncomingMessage = 16 * 1024;
+
+    /// <summary>Uma tela manda poucas mensagens por segundo. Quem passa disto espera, e não tira o lugar dos outros.</summary>
+    private const int MostPerSecond = 100;
 
     private readonly ConcurrentDictionary<long, ClientConnection> _clients = new();
     private readonly ConcurrentDictionary<string, Topic> _topics = new();
@@ -138,10 +142,24 @@ public sealed class RealtimeHub(IMonotonicClock clock, ILogger<RealtimeHub> log)
     private async Task ReceiveLoopAsync(ClientConnection client)
     {
         var buffer = ArrayPool<byte>.Shared.Rent(MaxIncomingMessage);
+        var second = Stopwatch.StartNew();
+        var heard = 0;
         try
         {
             while (client.Socket.State == WebSocketState.Open)
             {
+                if (heard == MostPerSecond)
+                {
+                    var rest = TimeSpan.FromSeconds(1) - second.Elapsed;
+                    if (rest > TimeSpan.Zero)
+                    {
+                        await Task.Delay(rest, client.Closing.Token);
+                    }
+
+                    second.Restart();
+                    heard = 0;
+                }
+
                 var length = 0;
                 ValueWebSocketReceiveResult part;
                 do
@@ -162,6 +180,7 @@ public sealed class RealtimeHub(IMonotonicClock clock, ILogger<RealtimeHub> log)
                 }
                 while (!part.EndOfMessage);
 
+                heard++;
                 HandleMessage(client, buffer.AsMemory(0, length));
             }
         }

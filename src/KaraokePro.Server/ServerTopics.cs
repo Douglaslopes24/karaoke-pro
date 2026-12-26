@@ -1,5 +1,6 @@
 using KaraokePro.Core.Devices;
 using KaraokePro.Core.Settings;
+using KaraokePro.Server.Diagnostics;
 using KaraokePro.Server.Discovery;
 using KaraokePro.Server.Realtime;
 using KaraokePro.Server.Security;
@@ -9,7 +10,7 @@ using QRCoder;
 namespace KaraokePro.Server;
 
 /// <summary>Publica os tópicos do próprio servidor: endereços, pareamento, aparelhos e janelas.</summary>
-public sealed class ServerTopics : BackgroundService
+public sealed class ServerTopics : LastingService
 {
     private readonly RealtimeHub _hub;
     private readonly SettingsStore _settings;
@@ -21,7 +22,8 @@ public sealed class ServerTopics : BackgroundService
     private readonly KaraokeServerOptions _options;
     private string _publishedTicket = "";
 
-    public ServerTopics(RealtimeHub hub, SettingsStore settings, ServerAddresses addresses, ServerIdentity identity, PairingService pairing, DeviceDirectory devices, MdnsResponder discovery, IDesktopShell shell, KaraokeServerOptions options)
+    public ServerTopics(RealtimeHub hub, SettingsStore settings, ServerAddresses addresses, ServerIdentity identity, PairingService pairing, DeviceDirectory devices, MdnsResponder discovery, IDesktopShell shell, KaraokeServerOptions options, ILogger<ServerTopics> log)
+        : base(log)
     {
         _hub = hub;
         _settings = settings;
@@ -115,23 +117,16 @@ public sealed class ServerTopics : BackgroundService
         });
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task RunAsync(CancellationToken stopping)
     {
         // O bilhete do QR troca com o tempo; republica quando a tela está mostrando um antigo.
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
-        try
+        while (await timer.WaitForNextTickAsync(stopping))
         {
-            while (await timer.WaitForNextTickAsync(stoppingToken))
+            if (_hub.HasSubscribers(Topics.Pairing) && _pairing.CurrentQrTicket() != _publishedTicket)
             {
-                if (_hub.HasSubscribers(Topics.Pairing) && _pairing.CurrentQrTicket() != _publishedTicket)
-                {
-                    _hub.Publish(Topics.Pairing);
-                }
+                _hub.Publish(Topics.Pairing);
             }
-        }
-        catch (OperationCanceledException)
-        {
-            // Encerramento normal.
         }
     }
 

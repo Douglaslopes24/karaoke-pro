@@ -20,6 +20,7 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
     private readonly List<AudioDevice> _devices = [];
     private readonly List<VirtualStream> _streams = [];
     private readonly Dictionary<string, VirtualSound> _sounds = [];
+    private readonly Dictionary<string, double> _paces = [];
 
     public event Action? DevicesChanged;
 
@@ -71,6 +72,18 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
         lock (_lock)
         {
             _sounds[id] = sound;
+        }
+    }
+
+    /// <summary>
+    /// Adianta (ou atrasa, se negativo) o relógio de um dispositivo, em partes por milhão, a partir da próxima
+    /// vez que abrir. Nenhuma placa de verdade anda exatamente no passo do computador.
+    /// </summary>
+    public void SetDrift(string id, double partsPerMillion)
+    {
+        lock (_lock)
+        {
+            _paces[id] = 1 + (partsPerMillion / 1e6);
         }
     }
 
@@ -198,6 +211,8 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
             _failed = failed;
             _clock = clock;
             StartMs = clock.NowMs;
+            Pace = owner._paces.GetValueOrDefault(device.Id, 1);
+            _owed = 1 - Pace;
         }
 
         public AudioDevice Device { get; }
@@ -208,15 +223,19 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
 
         private protected double StartMs { get; }
 
+        /// <summary>O passo do relógio da placa em relação ao do computador.</summary>
+        private protected double Pace { get; }
+
         /// <summary>Blocos já feitos.</summary>
         private protected long Blocks { get; private set; }
 
         /// <summary>Quantos blocos além do instante atual já precisam estar prontos: a saída anda na frente do som.</summary>
         private protected virtual int Ahead => 0;
 
-        private protected bool IsStopped => Volatile.Read(ref _stopped);
+        public bool IsStopped => Volatile.Read(ref _stopped);
 
         private bool _stopped;
+        private double _owed;
 
         public void Dispose()
         {
@@ -240,12 +259,13 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
             }
         }
 
+        /// <summary>Dez milissegundos do computador: um bloco, e de vez em quando nenhum ou dois se a placa anda em outro passo.</summary>
         internal void Step()
         {
-            if (!IsStopped)
+            SkipSleep();
+            for (_owed += Pace; _owed >= 1 && !IsStopped; _owed--)
             {
-                Handle();
-                Blocks++;
+                Make();
             }
         }
 
@@ -257,22 +277,33 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
 
         private protected abstract void Handle();
 
+        private long Due => (long)((_clock.NowMs - StartMs) * Pace / BlockMs) + Ahead;
+
+        /// <summary>Atrasado demais (computador suspenso): recomeça daqui em vez de correr atrás.</summary>
+        private void SkipSleep()
+        {
+            if (Due - Blocks > 500 / BlockMs)
+            {
+                Blocks = Due;
+            }
+        }
+
+        private void Make()
+        {
+            Handle();
+            Blocks++;
+        }
+
         private void Run()
         {
             try
             {
                 while (!IsStopped)
                 {
-                    // Atrasado demais (computador suspenso): recomeça daqui em vez de correr atrás.
-                    var due = (long)((_clock.NowMs - StartMs) / BlockMs) + Ahead;
-                    if (due - Blocks > 500 / BlockMs)
+                    SkipSleep();
+                    for (var due = Due; Blocks < due && !IsStopped;)
                     {
-                        Blocks = due;
-                    }
-
-                    while (Blocks < due && !IsStopped)
-                    {
-                        Step();
+                        Make();
                     }
 
                     Thread.Sleep(BlockMs / 2);
@@ -323,7 +354,7 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
         /// <summary>O que se ouvia na caixa num instante dos últimos segundos, com os dois lados somados.</summary>
         public double HeardAt(double timeMs)
         {
-            var frame = (long)Math.Round((timeMs - RecordingStartMs) * AudioFormat.FramesPerMs);
+            var frame = (long)Math.Round((timeMs - RecordingStartMs) * Pace * AudioFormat.FramesPerMs);
             var played = Volatile.Read(ref _played);
             return frame >= 0 && frame < played && frame >= played - Remembered ? _recent[frame & (Remembered - 1)] : 0;
         }
@@ -332,7 +363,7 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
         {
             Span<float> block = stackalloc float[(int)(BlockMs * AudioFormat.FramesPerMs) * 2];
             block.Clear();
-            _render(block, RecordingStartMs + (Blocks * BlockMs));
+            _render(block, RecordingStartMs + (Blocks * BlockMs / Pace));
             for (var i = 0; i < block.Length / 2; i++)
             {
                 _recent[(_played + i) & (Remembered - 1)] = (block[i * 2] + block[(i * 2) + 1]) / 2;
@@ -381,10 +412,11 @@ public sealed class VirtualBackend(IMonotonicClock clock) : IAudioBackend
             // Os quadros são contados desde a abertura: numa frequência como 44,1 kHz eles não cabem certo num bloco.
             var from = FrameAt(Blocks * BlockMs);
             var samples = new float[(FrameAt((Blocks + 1) * BlockMs) - from) * Device.Channels];
-            var startsAtMs = StartMs + (from * 1000.0 / Device.SampleRate);
+            var frameMs = 1000.0 / (Device.SampleRate * Pace);
+            var startsAtMs = StartMs + (from * frameMs);
             for (var i = 0; sound is not null && i < samples.Length; i++)
             {
-                samples[i] = (float)Math.Clamp(sound.Signal(startsAtMs + (i / Device.Channels * 1000.0 / Device.SampleRate), i % Device.Channels), -1, 1);
+                samples[i] = (float)Math.Clamp(sound.Signal(startsAtMs + (i / Device.Channels * frameMs), i % Device.Channels), -1, 1);
             }
 
             _waiting.Add((samples, startsAtMs + ((_shake.NextDouble() - 0.5) * 2 * (sound?.JitterMs ?? 0))));

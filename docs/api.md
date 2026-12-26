@@ -20,6 +20,7 @@ em `camelCase`. Cada linha diz o papel mínimo; um teste confere esta página co
 | 404 | o item não existe mais |
 | 409 | o comando não faz sentido agora: pular sem ninguém no palco, por exemplo |
 | 429 | PIN errado vezes demais; `retryAfterSeconds` diz quanto esperar |
+| 503 | o banco não aceitou agora (`dados_indisponiveis`): disco cheio, arquivo preso por outro programa ou estragado; a mensagem diz qual |
 
 ## Aparelhos
 
@@ -121,7 +122,7 @@ A nota da música do palco vem no tópico [`score`](rede.md#tópicos). Como ela 
 | `GET /api/performances/{id}` | convidado, TV | uma apresentação: quem cantou, as notas e os motivos quando não há nota |
 | `DELETE /api/performances/{id}` | operador | apaga do histórico; recordes, rankings e competições se refazem sem ela |
 | `PUT /api/performances/{id}/singers` | operador | corrige quem cantou, na mesma ordem: `{ participants: [id, …] }`, a mesma quantidade de pessoas |
-| `GET /api/performances/{id}/analysis` | convidado, TV | a comparação com a melodia: cada nota, cada linha e o traço da voz |
+| `GET /api/performances/{id}/analysis` | convidado, TV | a comparação com a melodia: cada nota, cada linha e o traço da voz; 404 se não há mais o detalhe, que fica guardado das 2000 apresentações mais novas |
 | `POST /api/performances/{id}/verify` | operador | refaz a conta a partir das medidas guardadas: `{ matches, engine, voices }` |
 | `GET /api/ranking` | convidado, TV | `period` (`night`, até as 6 da manhã; `month`; `all`) e `by` (`best`, `average`, `duels`): `{ since, singers }` |
 
@@ -192,7 +193,7 @@ trazido para dentro dos limites: dois aparelhos mexendo ao mesmo tempo não desf
 
 | Rota | Papel | O que faz |
 | --- | --- | --- |
-| `GET /api/system` | administrador | versão, memória, banco, sistema |
+| `GET /api/system` | administrador | versão, memória, processador, linhas de execução, arquivos abertos, banco, sistema; em `copiedAt`, a última cópia do banco; `isDamaged` e `restoration` dizem se ele está estragado e de que cópia voltou |
 | `GET /api/system/log` | administrador | últimos registros |
 | `POST /api/system/backup` | administrador | copia o banco agora |
 | `POST /api/shell/tv` | administrador | abre ou fecha a janela da televisão: `{ enabled }` |

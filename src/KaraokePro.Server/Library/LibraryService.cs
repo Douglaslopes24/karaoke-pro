@@ -3,6 +3,7 @@ using KaraokePro.Audio.Playback;
 using KaraokePro.Core.Library.Import;
 using KaraokePro.Core.Media;
 using KaraokePro.Core.Settings;
+using KaraokePro.Server.Diagnostics;
 
 namespace KaraokePro.Server.Library;
 
@@ -10,7 +11,7 @@ namespace KaraokePro.Server.Library;
 public sealed record ScanState(bool Running, ScanProgress? Progress, ScanResult? Last, DateTimeOffset? FinishedAt, string? Error);
 
 /// <summary>Mantém a biblioteca em dia: varre ao abrir, quando uma pasta muda e quando alguém pede.</summary>
-public sealed class LibraryService(LibraryScanner scanner, SettingsStore settings, KaraokeServerOptions options, MediaTools tools, SoundFontStore fonts, ILogger<LibraryService> log) : BackgroundService
+public sealed class LibraryService(LibraryScanner scanner, SettingsStore settings, KaraokeServerOptions options, MediaTools tools, SoundFontStore fonts, ILogger<LibraryService> log) : LastingService(log)
 {
     private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(2.5);
     private static readonly TimeSpan LookForAbsent = TimeSpan.FromSeconds(20);
@@ -60,24 +61,20 @@ public sealed class LibraryService(LibraryScanner scanner, SettingsStore setting
         }
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task RunAsync(CancellationToken stopping)
     {
         settings.Changed += OnSettingsChanged;
         try
         {
             CreateFirstFolder();
-            while (!stoppingToken.IsCancellationRequested)
+            while (!stopping.IsCancellationRequested)
             {
                 Watch();
-                if (await TakeRequestAsync(stoppingToken) is { } rereadAll)
+                if (await TakeRequestAsync(stopping) is { } rereadAll)
                 {
-                    await ScanAsync(rereadAll, stoppingToken);
+                    await ScanAsync(rereadAll, stopping);
                 }
             }
-        }
-        catch (OperationCanceledException)
-        {
-            // Encerramento normal: o que já foi lido está gravado.
         }
         finally
         {
@@ -134,7 +131,7 @@ public sealed class LibraryService(LibraryScanner scanner, SettingsStore setting
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            log.LogError(error, "A varredura da biblioteca falhou");
+            Log.LogError(error, "A varredura da biblioteca falhou");
             Set(_state with { Running = false, Progress = null, FinishedAt = DateTimeOffset.UtcNow, Error = "A leitura das pastas falhou. O detalhe está no registro." });
         }
     }
@@ -155,7 +152,7 @@ public sealed class LibraryService(LibraryScanner scanner, SettingsStore setting
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            log.LogWarning(error, "A pasta de músicas {Folder} não pôde ser criada", folder);
+            Log.LogWarning(error, "A pasta de músicas {Folder} não pôde ser criada", folder);
             settings.Update<LibrarySettings>(s => s with { Folders = [] });
         }
     }
@@ -194,7 +191,7 @@ public sealed class LibraryService(LibraryScanner scanner, SettingsStore setting
             catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
             {
                 StopWatching(path);
-                log.LogInformation("As mudanças em {Folder} não podem ser acompanhadas ({Error}); use o botão de atualizar", path, error.Message);
+                Log.LogInformation("As mudanças em {Folder} não podem ser acompanhadas ({Error}); use o botão de atualizar", path, error.Message);
             }
         }
     }

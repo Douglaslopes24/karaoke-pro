@@ -125,6 +125,12 @@ public sealed class PerformanceRepository(Database database, SongRepository song
     /// <summary>As medidas, a melodia e as regras que deram a nota; nulo quando não houve avaliação.</summary>
     public byte[]? Analysis(long id) => database.Read(c => c.QueryFirst("SELECT data FROM performance_analyses WHERE performance_id = $id", r => (byte[])r[0], ("$id", id)));
 
+    /// <summary>Descarta o detalhe das apresentações mais antigas. As notas delas ficam.</summary>
+    /// <returns>De quantas.</returns>
+    public int ForgetDetails(int keep) => database.Write(c => c.Execute(
+        "DELETE FROM performance_analyses WHERE performance_id <= (SELECT id FROM performances ORDER BY id DESC LIMIT 1 OFFSET $keep)",
+        ("$keep", keep)));
+
     private Performance Settled(SqliteConnection c, long id)
     {
         var performance = Load(c, "WHERE p.id = $id", ("$id", id))[0];

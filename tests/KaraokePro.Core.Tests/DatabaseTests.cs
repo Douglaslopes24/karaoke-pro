@@ -47,6 +47,72 @@ public sealed class DatabaseTests : IDisposable
         Assert.Equal("1", restored.Read(c => c.Scalar<string>("SELECT value FROM settings WHERE section = 'x'")));
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(5000, true)]
+    public void Banco_estragado_volta_a_ultima_copia_boa(int damageAt, bool hasCrashed)
+    {
+        var file = _temp.File("festa.db");
+        using (var database = new Database(file))
+        {
+            database.Migrate();
+            Put(database, "ontem");
+            database.Backup(Database.AutomaticCopy);
+            Put(database, "hoje");
+            Assert.Null(database.Restoration);
+        }
+
+        // Uma cópia mais nova, mas que também não presta.
+        var copies = _temp.File("copias");
+        Damage(File.OpenWrite(Path.Combine(copies, "festa-29990101-000000-000-manual.db")), 0);
+        Damage(File.OpenWrite(file), damageAt);
+        if (hasCrashed)
+        {
+            // O começo do arquivo está bom: só quem confere tudo percebe, e isso é feito depois de uma queda.
+            File.WriteAllText(file + ".aberto", "");
+        }
+
+        using var restored = new Database(file);
+        restored.Migrate();
+
+        Assert.True(Has(restored, "ontem"));
+        Assert.False(Has(restored, "hoje"));
+        Assert.NotNull(restored.Restoration?.CopiedAt);
+        Assert.True(File.Exists(restored.Restoration.DamagedFile));
+        Assert.False(restored.IsDamaged);
+    }
+
+    [Fact]
+    public void Sem_nenhuma_copia_boa_recomeca_vazio_e_guarda_o_arquivo_estragado()
+    {
+        var file = _temp.File("festa.db");
+        File.WriteAllText(file, "isto não é um banco");
+        using var database = new Database(file);
+        database.Migrate();
+
+        Assert.Null(database.Restoration!.CopiedAt);
+        Assert.Equal("isto não é um banco", File.ReadAllText(database.Restoration.DamagedFile));
+        Put(database, "vida nova");
+        Assert.True(Has(database, "vida nova"));
+    }
+
+    [Fact]
+    public void Cada_tipo_de_copia_tem_o_seu_limite()
+    {
+        var database = _temp.CreateDatabase();
+        database.Backup(Database.AutomaticCopy);
+        for (var i = 0; i < 7; i++)
+        {
+            database.Backup(Database.ManualCopy);
+        }
+
+        var copies = Directory.GetFiles(_temp.File("copias")).Select(Path.GetFileName).ToList();
+        Assert.Equal(4, copies.Count(c => c!.Contains("manual", StringComparison.Ordinal)));
+        Assert.Single(copies, c => c!.Contains("automatica", StringComparison.Ordinal));
+        Assert.Equal(5, copies.Count);
+        Assert.InRange(DateTimeOffset.UtcNow - database.LastCopyAt(Database.AutomaticCopy)!.Value, TimeSpan.Zero, TimeSpan.FromMinutes(1));
+    }
+
     [Fact]
     public void Erro_no_meio_da_gravacao_desfaz_tudo()
     {
@@ -97,5 +163,20 @@ public sealed class DatabaseTests : IDisposable
         Assert.Equal("Karaokê da Sala", reloaded.Name);
         Assert.Equal(80, reloaded.HttpPort);
         Assert.Equal(["server"], changes);
+    }
+
+    private static void Put(Database database, string section)
+        => database.Write(c => c.Execute("INSERT INTO settings (section, value, updated_at) VALUES ($s, '1', 0)", ("$s", section)));
+
+    private static bool Has(Database database, string section)
+        => database.Read(c => c.Scalar<int>("SELECT COUNT(*) FROM settings WHERE section = $s", ("$s", section))) == 1;
+
+    private static void Damage(FileStream file, int at)
+    {
+        using (file)
+        {
+            file.Position = at;
+            file.Write(Enumerable.Repeat((byte)0xA5, 6000).ToArray());
+        }
     }
 }

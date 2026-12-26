@@ -182,6 +182,30 @@ public sealed class RealtimeTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending);
     }
 
+    [Fact]
+    public async Task Enxurrada_de_um_aparelho_espera_a_vez_e_nao_atrasa_os_outros()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var noisy = await server.PairAsync(name: "Barulhento");
+        using var calm = await server.PairAsync(name: "Calmo");
+        await using var flood = await noisy.ConnectAsync();
+        await using var other = await calm.ConnectAsync();
+        await flood.MessageAsync("hello");
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 250; i++)
+        {
+            await flood.SendAsync(new { t = "ping", c = i });
+        }
+
+        await other.SendAsync(new { t = "ping", c = 7 });
+        await other.MessageAsync("pong");
+        Assert.InRange(flood.Received.Count(m => m.GetProperty("t").GetString() == "pong"), 0, 249);
+
+        await server.UntilAsync(() => flood.Received.Count(m => m.GetProperty("t").GetString() == "pong") == 250, "todas as respostas");
+        Assert.InRange(watch.ElapsedMilliseconds, 1900, 10_000);
+    }
+
     private sealed class StuckSocket : WebSocket
     {
         private readonly List<string> _sent = [];

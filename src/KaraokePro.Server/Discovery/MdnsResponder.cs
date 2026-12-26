@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using KaraokePro.Core.Settings;
+using KaraokePro.Server.Diagnostics;
 
 namespace KaraokePro.Server.Discovery;
 
@@ -8,7 +9,7 @@ namespace KaraokePro.Server.Discovery;
 /// Anuncia o servidor na rede local por mDNS/DNS-SD: responde pelo nome "karaoke.local" e
 /// publica o serviço "_karaokepro._tcp". Funciona sem internet e sem configurar o roteador.
 /// </summary>
-public sealed class MdnsResponder(ServerAddresses addresses, SettingsStore settings, ILogger<MdnsResponder> log) : BackgroundService
+public sealed class MdnsResponder(ServerAddresses addresses, SettingsStore settings, ILogger<MdnsResponder> log) : LastingService(log)
 {
     internal const string ServiceType = "_karaokepro._tcp.local";
     private const string WebServiceType = "_http._tcp.local";
@@ -31,7 +32,7 @@ public sealed class MdnsResponder(ServerAddresses addresses, SettingsStore setti
 
     public event Action? StatusChanged;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task RunAsync(CancellationToken stopping)
     {
         void Wake()
         {
@@ -44,24 +45,20 @@ public sealed class MdnsResponder(ServerAddresses addresses, SettingsStore setti
         addresses.Changed += Wake;
         try
         {
-            while (!stoppingToken.IsCancellationRequested)
+            while (!stopping.IsCancellationRequested)
             {
                 try
                 {
-                    await RunOnceAsync(stoppingToken);
+                    await RunOnceAsync(stopping);
                 }
                 catch (SocketException error)
                 {
                     SetActive(false);
-                    log.LogWarning(error, "Não foi possível anunciar {Name} na rede. O acesso por IP e QR Code continua funcionando", addresses.LocalName);
+                    Log.LogWarning(error, "Não foi possível anunciar {Name} na rede. O acesso por IP e QR Code continua funcionando", addresses.LocalName);
                     // Tenta de novo quando a rede mudar ou depois de um tempo.
-                    await _networkChanged.WaitAsync(TimeSpan.FromSeconds(30), stoppingToken);
+                    await _networkChanged.WaitAsync(TimeSpan.FromSeconds(30), stopping);
                 }
             }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            // Encerramento normal.
         }
         finally
         {
@@ -94,7 +91,7 @@ public sealed class MdnsResponder(ServerAddresses addresses, SettingsStore setti
             }
 
             SetActive(true);
-            log.LogInformation("Servidor anunciado como {Name} em {Count} interface(s)", addresses.LocalName, lan.Count);
+            Log.LogInformation("Servidor anunciado como {Name} em {Count} interface(s)", addresses.LocalName, lan.Count);
 
             var changed = _networkChanged.WaitAsync(session.Token);
             await await Task.WhenAny(receiving, changed);
@@ -149,7 +146,7 @@ public sealed class MdnsResponder(ServerAddresses addresses, SettingsStore setti
                 return;
             }
 
-            log.LogWarning("O nome {Name} já está em uso na rede; tentando o próximo", name);
+            Log.LogWarning("O nome {Name} já está em uso na rede; tentando o próximo", name);
         }
     }
 
@@ -350,7 +347,7 @@ public sealed class MdnsResponder(ServerAddresses addresses, SettingsStore setti
         }
         catch (Exception error) when (error is SocketException or ObjectDisposedException)
         {
-            log.LogDebug(error, "Falha ao enviar mDNS para {Target}", target);
+            Log.LogDebug(error, "Falha ao enviar mDNS para {Target}", target);
         }
     }
 

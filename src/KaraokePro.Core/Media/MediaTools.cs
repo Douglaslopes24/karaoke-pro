@@ -141,7 +141,8 @@ public sealed class MediaTools(string? ffmpeg, string? ffprobe)
     internal async Task<bool> TryAsync(IEnumerable<string> arguments, CancellationToken cancellation)
         => Ffmpeg is not null && (await RunAsync(Ffmpeg, ["-hide_banner", "-loglevel", "error", .. arguments], null, cancellation)).ExitCode == 0;
 
-    public static ProcessStartInfo StartInfo(string program, IEnumerable<string> arguments)
+    /// <summary>Abre o programa com as entradas e saídas ligadas a este.</summary>
+    public static Process Start(string program, IEnumerable<string> arguments)
     {
         var start = new ProcessStartInfo(program)
         {
@@ -157,7 +158,13 @@ public sealed class MediaTools(string? ffmpeg, string? ffprobe)
             start.ArgumentList.Add(argument);
         }
 
-        return start;
+        var process = Process.Start(start) ?? throw new InvalidOperationException($"{program} não abriu.");
+        if (OperatingSystem.IsWindows())
+        {
+            ChildProcesses.Adopt(process);
+        }
+
+        return process;
     }
 
     public static void KillQuietly(Process process)
@@ -192,7 +199,7 @@ public sealed class MediaTools(string? ffmpeg, string? ffprobe)
 
     private static async Task<(int ExitCode, byte[] Data, string Errors)> RunAsync(string program, IEnumerable<string> arguments, ReadOnlyMemory<byte>? input, CancellationToken cancellation)
     {
-        using var process = Process.Start(StartInfo(program, arguments)) ?? throw new InvalidOperationException($"{program} não abriu.");
+        using var process = Start(program, arguments);
         using var kill = cancellation.Register(() => KillQuietly(process));
         LowerPriority(process);
         using var output = new MemoryStream();

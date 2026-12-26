@@ -71,17 +71,17 @@ public sealed class EchoCanceller
 
     private readonly int _parts;
     private readonly Fft _fft = new(Block * 2);
-    private readonly Complex[][] _music;
+    private readonly Spectrum[] _music;
     private readonly Route _careful;
     private readonly Route _scout;
     private readonly Route _trial;
     private readonly double[][] _doubt;
-    private readonly Complex[] _spectrum = new Complex[Bins];
-    private readonly double[] _loudness = new double[Bins];
-    private readonly double[] _scale = new double[Bins];
-    private readonly double[] _residue = new double[Bins];
+    private readonly Spectrum _spectrum = new(Bins);
+    private readonly double[] _loudness = Spectrum.Values(Bins);
+    private readonly double[] _scale = Spectrum.Values(Bins);
+    private readonly double[] _residue = Spectrum.Values(Bins);
     private readonly double[][] _playing;
-    private readonly double[][] _heard = Rows<double>(HeardBlocks, Bands.Length - 1);
+    private readonly double[][] _heard = Rows(HeardBlocks, () => new double[Bands.Length - 1]);
     private readonly double[] _leak = new double[Bands.Length - 1];
     private readonly float[] _musicFrame = new float[Block * 2];
     private readonly float[] _time = new float[Block * 2];
@@ -97,9 +97,9 @@ public sealed class EchoCanceller
     public EchoCanceller(int parts = 24)
     {
         _parts = parts;
-        _music = Rows<Complex>(parts, Bins);
-        _playing = Rows<double>(parts, Bands.Length - 1);
-        _doubt = Rows<double>(parts, Bins);
+        _music = Rows(parts, () => new Spectrum(Bins));
+        _playing = Rows(parts, () => new double[Bands.Length - 1]);
+        _doubt = Rows(parts, () => Spectrum.Values(Bins));
         _careful = new Route(parts);
         _scout = new Route(parts);
         _trial = new Route(parts);
@@ -107,16 +107,16 @@ public sealed class EchoCanceller
     }
 
     /// <summary>Energia da música que ainda pode restar em cada raia da saída, pela própria estimativa de erro.</summary>
-    public ReadOnlySpan<double> Residue => _residue;
+    public ReadOnlySpan<double> Residue => _residue.AsSpan(0, Bins);
 
     /// <summary>Quanto da entrada do último bloco era música, de 0 a 1.</summary>
     public double MusicShare { get; private set; }
 
     public void Reset()
     {
-        foreach (var row in _music)
+        foreach (var music in _music)
         {
-            Array.Clear(row);
+            music.Clear();
         }
 
         foreach (var row in _playing.Concat(_heard))
@@ -146,10 +146,10 @@ public sealed class EchoCanceller
         _trial.Rescale(ratio);
         foreach (var row in _doubt.Concat(_heard))
         {
-            Multiply(row, power);
+            Spectrum.Scale(row, power);
         }
 
-        Multiply(_leak, power);
+        Spectrum.Scale(_leak, power);
         _left = (_left.Input * power, _left.Careful * power, _left.Trial * power);
         (_recentInput, _recentOutput) = (_recentInput * power, _recentOutput * power);
     }
@@ -185,7 +185,7 @@ public sealed class EchoCanceller
         _fft.Forward(_musicFrame, _music[_newest]);
         for (var b = 0; b < _leak.Length; b++)
         {
-            _playing[_newest][b] = Energy(_music[_newest].AsSpan(Bands[b]..Bands[b + 1]));
+            _playing[_newest][b] = Energy(_music[_newest], b);
         }
     }
 
@@ -194,10 +194,7 @@ public sealed class EchoCanceller
         Array.Clear(_loudness);
         foreach (var music in _music)
         {
-            for (var k = 0; k < Bins; k++)
-            {
-                _loudness[k] += Power(music[k]);
-            }
+            music.AddPowerTo(_loudness);
         }
 
         var output = Subtract(_careful, microphone);
@@ -243,14 +240,10 @@ public sealed class EchoCanceller
     /// <summary>Tira do microfone a música prevista por um dos caminhos. Devolve a energia do que sobrou.</summary>
     private double Subtract(Route route, ReadOnlySpan<float> microphone)
     {
-        Array.Clear(_spectrum);
+        _spectrum.Clear();
         for (var p = 0; p < _parts; p++)
         {
-            var (music, path) = (_music[(_newest + p) % _parts], route.Path[p]);
-            for (var k = 0; k < Bins; k++)
-            {
-                _spectrum[k] += music[k] * path[k];
-            }
+            _spectrum.AddProduct(Music(p), route.Path[p]);
         }
 
         _fft.Inverse(_spectrum, _time);
@@ -262,7 +255,10 @@ public sealed class EchoCanceller
         return Energy(route.Left);
     }
 
-    private void Transform(ReadOnlySpan<float> block, Complex[] spectrum)
+    /// <summary>A música de há tantos blocos.</summary>
+    private Spectrum Music(int ago) => _music[(_newest + ago) % _parts];
+
+    private void Transform(ReadOnlySpan<float> block, Spectrum spectrum)
     {
         _time.AsSpan(0, Block).Clear();
         block.CopyTo(_time.AsSpan(Block));
@@ -274,7 +270,7 @@ public sealed class EchoCanceller
         Transform(route.Left, route.Spectrum);
         for (var k = 0; k < Bins; k++)
         {
-            route.Near[k] = (0.7 * route.Near[k]) + (0.3 * Power(route.Spectrum[k]));
+            route.Near[k] = (0.7 * route.Near[k]) + (0.3 * route.Spectrum.Power(k));
         }
     }
 
@@ -284,11 +280,7 @@ public sealed class EchoCanceller
         Array.Clear(_residue);
         for (var p = 0; p < _parts; p++)
         {
-            var (music, doubt) = (_music[(_newest + p) % _parts], _doubt[p]);
-            for (var k = 0; k < Bins; k++)
-            {
-                _residue[k] += doubt[k] * Power(music[k]);
-            }
+            AddDoubt(_doubt[p], Music(p), _residue);
         }
 
         var trust = _scale;
@@ -298,16 +290,50 @@ public sealed class EchoCanceller
             _residue[k] /= 2;
         }
 
-        const double Keep = Persistence * Persistence;
         for (var p = 0; p < _parts; p++)
         {
-            var (music, path, doubt) = (_music[(_newest + p) % _parts], _careful.Path[p], _doubt[p]);
-            for (var k = 0; k < Bins; k++)
-            {
-                var step = doubt[k] * trust[k];
-                path[k] += step * Complex.Conjugate(music[k]) * _careful.Spectrum[k];
-                doubt[k] = (Keep * (1 - (0.5 * step * Power(music[k]))) * doubt[k]) + ((1 - Keep) * Power(path[k]));
-            }
+            Correct(_careful.Path[p], _doubt[p], trust, Music(p), _careful.Spectrum);
+        }
+    }
+
+    /// <summary>A música que pode sobrar por causa do que ainda não se sabe de uma parte do caminho.</summary>
+    private static void AddDoubt(double[] doubt, Spectrum music, double[] residue)
+    {
+        ref var doubts = ref Spectrum.First(doubt);
+        ref var real = ref Spectrum.First(music.Real);
+        ref var imaginary = ref Spectrum.First(music.Imaginary);
+        ref var total = ref Spectrum.First(residue);
+        for (nuint k = 0; k < (nuint)residue.Length; k += (nuint)Vector<double>.Count)
+        {
+            var (a, b) = (Vector.LoadUnsafe(ref real, k), Vector.LoadUnsafe(ref imaginary, k));
+            (Vector.LoadUnsafe(ref total, k) + (Vector.LoadUnsafe(ref doubts, k) * ((a * a) + (b * b)))).StoreUnsafe(ref total, k);
+        }
+    }
+
+    /// <summary>Corrige uma parte do caminho com o que sobrou no microfone, tanto mais quanto maior a dúvida que se tem dela.</summary>
+    private static void Correct(Spectrum path, double[] doubt, double[] trust, Spectrum music, Spectrum left)
+    {
+        const double Keep = Persistence * Persistence;
+        ref var pathReal = ref Spectrum.First(path.Real);
+        ref var pathImaginary = ref Spectrum.First(path.Imaginary);
+        ref var doubts = ref Spectrum.First(doubt);
+        ref var trusts = ref Spectrum.First(trust);
+        ref var musicReal = ref Spectrum.First(music.Real);
+        ref var musicImaginary = ref Spectrum.First(music.Imaginary);
+        ref var leftReal = ref Spectrum.First(left.Real);
+        ref var leftImaginary = ref Spectrum.First(left.Imaginary);
+        for (nuint k = 0; k < (nuint)doubt.Length; k += (nuint)Vector<double>.Count)
+        {
+            var before = Vector.LoadUnsafe(ref doubts, k);
+            var step = before * Vector.LoadUnsafe(ref trusts, k);
+            var (a, b) = (Vector.LoadUnsafe(ref musicReal, k), Vector.LoadUnsafe(ref musicImaginary, k));
+            var (c, d) = (Vector.LoadUnsafe(ref leftReal, k), Vector.LoadUnsafe(ref leftImaginary, k));
+            var real = Vector.LoadUnsafe(ref pathReal, k) + (step * ((a * c) + (b * d)));
+            var imaginary = Vector.LoadUnsafe(ref pathImaginary, k) + (step * ((a * d) - (b * c)));
+            real.StoreUnsafe(ref pathReal, k);
+            imaginary.StoreUnsafe(ref pathImaginary, k);
+            var learned = Vector<double>.One - (0.5 * step * ((a * a) + (b * b)));
+            ((Keep * learned * before) + ((1 - Keep) * ((real * real) + (imaginary * imaginary)))).StoreUnsafe(ref doubts, k);
         }
     }
 
@@ -323,11 +349,7 @@ public sealed class EchoCanceller
 
         for (var p = 0; p < _parts; p++)
         {
-            var (music, path) = (_music[(_newest + p) % _parts], _scout.Path[p]);
-            for (var k = 0; k < Bins; k++)
-            {
-                path[k] += step[k] * Complex.Conjugate(music[k]) * _scout.Spectrum[k];
-            }
+            _scout.Path[p].AddMatch(step, Music(p), _scout.Spectrum);
         }
     }
 
@@ -335,12 +357,12 @@ public sealed class EchoCanceller
     {
         for (var k = 0; k < Bins; k++)
         {
-            var now = Power(_music[_newest][k]);
+            var now = Music(0).Power(k);
             if (now * (_parts - 1) > NewTone * (_loudness[k] - now))
             {
                 for (var p = 0; p < _parts; p++)
                 {
-                    _doubt[p][k] = Math.Max(_doubt[p][k], NewToneDoubt * Power(_careful.Path[p][k]));
+                    _doubt[p][k] = Math.Max(_doubt[p][k], NewToneDoubt * _careful.Path[p].Power(k));
                 }
             }
         }
@@ -356,9 +378,11 @@ public sealed class EchoCanceller
         Array.Clear(_scale);
         foreach (var doubt in _doubt)
         {
-            for (var k = 0; k < Bins; k++)
+            ref var doubts = ref Spectrum.First(doubt);
+            ref var total = ref Spectrum.First(_scale);
+            for (nuint k = 0; k < (nuint)doubt.Length; k += (nuint)Vector<double>.Count)
             {
-                _scale[k] += doubt[k];
+                (Vector.LoadUnsafe(ref total, k) + Vector.LoadUnsafe(ref doubts, k)).StoreUnsafe(ref total, k);
             }
         }
 
@@ -372,7 +396,7 @@ public sealed class EchoCanceller
             }
 
             // Cada bloco do microfone tem metade do tamanho do quadro da música.
-            _heard[_newestHeard][b] = 2 * Energy(_spectrum.AsSpan(Bands[b]..Bands[b + 1]));
+            _heard[_newestHeard][b] = 2 * Energy(_spectrum, b);
             var heard = 0.0;
             foreach (var bands in _heard)
             {
@@ -389,9 +413,11 @@ public sealed class EchoCanceller
 
         foreach (var doubt in _doubt)
         {
-            for (var k = 0; k < Bins; k++)
+            ref var doubts = ref Spectrum.First(doubt);
+            ref var scales = ref Spectrum.First(_scale);
+            for (nuint k = 0; k < (nuint)doubt.Length; k += (nuint)Vector<double>.Count)
             {
-                doubt[k] *= _scale[k];
+                (Vector.LoadUnsafe(ref doubts, k) * Vector.LoadUnsafe(ref scales, k)).StoreUnsafe(ref doubts, k);
             }
         }
     }
@@ -419,15 +445,7 @@ public sealed class EchoCanceller
         Array.Fill(_leak, StrongestLeak);
     }
 
-    private static T[][] Rows<T>(int rows, int length) => [.. Enumerable.Range(0, rows).Select(_ => new T[length])];
-
-    private static void Multiply(double[] values, double factor)
-    {
-        for (var i = 0; i < values.Length; i++)
-        {
-            values[i] *= factor;
-        }
-    }
+    private static T[] Rows<T>(int rows, Func<T> create) => [.. Enumerable.Range(0, rows).Select(_ => create())];
 
     private static double Energy(ReadOnlySpan<float> samples)
     {
@@ -440,28 +458,26 @@ public sealed class EchoCanceller
         return sum;
     }
 
-    private static double Energy(ReadOnlySpan<Complex> spectrum)
+    private static double Energy(Spectrum spectrum, int band)
     {
         var sum = 0.0;
-        foreach (var bin in spectrum)
+        for (var k = Bands[band]; k < Bands[band + 1]; k++)
         {
-            sum += Power(bin);
+            sum += spectrum.Power(k);
         }
 
         return sum;
     }
 
-    private static double Power(Complex value) => (value.Real * value.Real) + (value.Imaginary * value.Imaginary);
-
     /// <summary>Um caminho entre as caixas e o microfone, e o que sobra do microfone quando se desconta a música por ele.</summary>
     private sealed class Route(int parts)
     {
-        public Complex[][] Path { get; } = Rows<Complex>(parts, Bins);
+        public Spectrum[] Path { get; } = Rows(parts, () => new Spectrum(Bins));
 
         /// <summary>O que sobrou no último bloco, no tempo e em frequência.</summary>
         public float[] Left { get; } = new float[Block];
 
-        public Complex[] Spectrum { get; } = new Complex[Bins];
+        public Spectrum Spectrum { get; } = new(Bins);
 
         /// <summary>A força do que sobra em cada raia, na média dos últimos blocos.</summary>
         public double[] Near { get; } = new double[Bins];
@@ -472,7 +488,7 @@ public sealed class EchoCanceller
         {
             foreach (var part in Path)
             {
-                Array.Clear(part);
+                part.Clear();
             }
 
             Array.Clear(Near);
@@ -482,11 +498,11 @@ public sealed class EchoCanceller
         {
             for (var p = 0; p < Path.Length; p++)
             {
-                other.Path[p].CopyTo(Path[p], 0);
+                other.Path[p].CopyTo(Path[p]);
             }
 
             other.Left.CopyTo(Left, 0);
-            other.Spectrum.CopyTo(Spectrum, 0);
+            other.Spectrum.CopyTo(Spectrum);
             other.Near.CopyTo(Near, 0);
         }
 
@@ -494,13 +510,10 @@ public sealed class EchoCanceller
         {
             foreach (var part in Path)
             {
-                for (var k = 0; k < Bins; k++)
-                {
-                    part[k] *= ratio;
-                }
+                part.Scale(ratio);
             }
 
-            Multiply(Near, ratio * ratio);
+            Spectrum.Scale(Near, ratio * ratio);
         }
     }
 }

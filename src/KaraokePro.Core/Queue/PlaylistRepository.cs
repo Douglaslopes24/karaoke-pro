@@ -19,9 +19,8 @@ public sealed class PlaylistRepository(Database database, SongRepository songs)
         """,
         r => new Playlist(r.GetInt64(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3), (r.Text(4) ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries).Distinct().Take(4).ToArray())));
 
-    public (string Name, IReadOnlyList<SongSummary> Songs)? Find(long id)
+    public (string Name, IReadOnlyList<SongSummary> Songs)? Find(long id) => database.Read<(string, IReadOnlyList<SongSummary>)?>(c =>
     {
-        using var c = database.Open();
         var name = c.Scalar<string>("SELECT name FROM playlists WHERE id = $id", ("$id", id));
         if (name is null)
         {
@@ -31,7 +30,7 @@ public sealed class PlaylistRepository(Database database, SongRepository songs)
         var ids = c.Query("SELECT song_id FROM playlist_items WHERE playlist_id = $id ORDER BY position", r => r.GetInt64(0), ("$id", id));
         var catalog = songs.FindMany(c, ids);
         return (name, [.. ids.Select(i => catalog[i])]);
-    }
+    });
 
     public long Create(string name, IReadOnlyList<long> songIds)
     {

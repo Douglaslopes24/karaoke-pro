@@ -26,6 +26,9 @@ public sealed class LibraryScanner(Database database, SongRepository songs, Song
     private const int BatchSize = 40;
     private static readonly TimeSpan BatchTime = TimeSpan.FromSeconds(1.5);
 
+    /// <summary>Quem está escolhendo uma música relê a lista a cada aviso: numa leitura longa, eles vêm espaçados.</summary>
+    private static readonly TimeSpan AnnounceTime = TimeSpan.FromSeconds(10);
+
     private static readonly EnumerationOptions Everything = new()
     {
         IgnoreInaccessible = true,
@@ -161,6 +164,7 @@ public sealed class LibraryScanner(Database database, SongRepository songs, Song
         int added = 0, updated = 0, failed = 0, done = 0;
         var batch = new List<(SongSource Source, SongDraft? Draft, string? Problem)>();
         var lastSave = Environment.TickCount64;
+        var lastAnnounce = long.MinValue / 2;
         progress?.Invoke(new ScanProgress(pending.Count, 0, 0, 0, 0));
 
         var results = Channel.CreateBounded<(SongSource Source, SongDraft? Draft, string? Problem)>(BatchSize);
@@ -204,7 +208,12 @@ public sealed class LibraryScanner(Database database, SongRepository songs, Song
                     Save(batch);
                     batch.Clear();
                     lastSave = Environment.TickCount64;
-                    songs.NotifyChanged();
+                    if (lastSave - lastAnnounce > AnnounceTime.TotalMilliseconds)
+                    {
+                        songs.NotifyChanged();
+                        lastAnnounce = lastSave;
+                    }
+
                     progress?.Invoke(new ScanProgress(pending.Count, done, added, updated, failed));
                 }
             }

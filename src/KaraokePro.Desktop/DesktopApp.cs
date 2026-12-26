@@ -1,3 +1,4 @@
+using KaraokePro.Core.Data;
 using KaraokePro.Core.Settings;
 using KaraokePro.Server;
 using KaraokePro.Server.Shell;
@@ -124,7 +125,7 @@ internal sealed class DesktopApp : ApplicationContext, IDesktopShell
         catch (Exception error)
         {
             MessageBox.Show(
-                $"O servidor de karaokê não conseguiu abrir.\n\n{error.Message}\n\nO registro completo está em:\n{Path.Combine(_options.DataDirectory, "registros")}",
+                $"O servidor de karaokê não conseguiu abrir.\n\n{DatabaseTrouble.Explain(error) ?? error.Message}\n\nO registro completo está em:\n{Path.Combine(_options.DataDirectory, "registros")}",
                 "Karaokê Pro", MessageBoxButtons.OK, MessageBoxIcon.Error);
             ExitCode = 1;
             ExitThread();
